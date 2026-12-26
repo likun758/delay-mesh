@@ -70,7 +70,10 @@ check_paths() {
 check_files() {
   if [[ $2 != draft ]]; then
     [[ -f $base/$3 ]] || problem "$1 is '$2', but its spec does not exist: $3"
-    [[ -f $base/$4 ]] || problem "$1 is '$2', but its acceptance does not exist: $4"
+    # The acceptance of a milestone starts the service, which its first iterations do not have yet.
+    if [[ $1 != milestone* || $2 == 'done' ]]; then
+      [[ -f $base/$4 ]] || problem "$1 is '$2', but its acceptance does not exist: $4"
+    fi
   fi
 }
 

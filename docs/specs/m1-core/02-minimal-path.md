@@ -37,7 +37,7 @@
 | 通过三个可覆盖的方法替换环节 | 各模块互不依赖，只有测试代码能同时看到它们 |
 | 时间由测试推进 | 30 天的延时也能在毫秒内测完，结果不受机器快慢影响 |
 | 不检验并发、故障和性能 | 它们属于各模块自己的测试；这里只回答"能不能接起来" |
-| 扩展 01 的 `RecordingSink`，使它能通过配置控制结果，并把投递写入文件 | 08 之后的验收使用独立进程，测试代码无法直接读取另一个进程的内存 |
+| 扩展 01 的 `RecordingSink`，使它把投递写入文件 | 08 之后的验收使用独立进程，测试代码无法直接读取另一个进程的内存 |
 
 ---
 
@@ -51,7 +51,7 @@
 |---|---|
 | `MinimalPathContract` 及三个替换点 | 04、06、09 |
 | `SimpleTimeWheels`、`SimpleDelivery` | 06、08、09 的测试 |
-| `RecordingSink` 的配置和文件输出 | 08 ~ 11 的验收，M1、M2 的里程碑验收 |
+| `RecordingSink` 的文件输出 | 08 ~ 11 的验收，M1、M2 的里程碑验收 |
 
 ---
 
@@ -113,22 +113,12 @@ public interface DeliveryStage extends AutoCloseable {
 }
 ```
 
-`RecordingSink` 的 `sink_type` 为 `test`，配置为：
-
-```java
-public record RecordingSinkConfig(
-        String destination,                // 必填，用于下游隔离
-        Integer failTimes,                 // 前几次投递返回可重试失败，默认 0
-        Boolean permanentFailure,          // 为 true 时返回不可重试失败
-        Integer responseMillis)            // 返回结果前等待的时间，默认 0
-        implements SinkConfig {}
-```
+`RecordingSink` 及其配置由[迭代 01 §5.6](01-domain-model.md#56-测试支持) 定义，本迭代不改变它的接口。
 
 ---
 
 ## 6. 数据与规则
 
-- 投递是否失败只由 `attempt` 和配置决定（`attempt <= failTimes` 时失败），不使用计数器，因此进程重启后行为不变。
 - 设置了系统属性 `delaymesh.test.sink.file` 时，每次投递在返回结果之前向该文件追加一行 JSON：`message_id`、`attempt`、`destination`、`deliver_at`、`started_at`、`node_id`（取自系统属性 `delaymesh.test.node`）和 `result`。一行一次写入，多个进程可以写同一个文件。
 - `RecordingSink` 通过 `META-INF/services/com.delaymesh.spi.Sink` 注册。验收脚本把 `delaymesh-test-support` 加入 classpath 后，服务端即可使用它；发布包中没有这个模块。
 
@@ -192,6 +182,6 @@ delaymesh-test-support/**
 
 - [ ] `MinimalPathContract`、`TimeWheelStage`、`DeliveryStage`；
 - [ ] `SimpleTimeWheels`、`SimpleDelivery`；
-- [ ] `RecordingSink` 的配置、文件输出和 `ServiceLoader` 注册；
+- [ ] `RecordingSink` 的文件输出和 `ServiceLoader` 注册；
 - [ ] 内存实现的测试，以及三种错误实现的反向测试；
 - [ ] `CHANGELOG.md` 中的变更说明。

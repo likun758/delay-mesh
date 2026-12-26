@@ -92,7 +92,7 @@
 
 ### 4.1 状态转换
 
-只允许以下六种转换，由 `MessageStatus.canTransitionTo` 表达。每种转换只能通过对应的存储方法完成：
+消息由 `create` 创建，之后只允许六种转换，由 `MessageStatus.canTransitionTo` 表达。每种转换只能通过对应的存储方法完成：
 
 | 从 | 到 | 方法 | 触发 |
 |---|---|---|---|
@@ -299,18 +299,36 @@ public interface StoragePlugin extends AutoCloseable {
 | `reserve` | 键不存在时登记；已存在时返回原记录，不修改 |
 | `replace` | 当前记录与 `expected` 完全相同时替换并返回 `true` |
 | `claim` | 只有 `pending` 可以取得；成功时 `attempt` 加一，记录 `attempt_id`、`attempt_epoch` 和 `lease_until`；否则为空 |
-| `complete` | 状态为 `delivering` 且 `attempt_id` 相同时更新并返回 `true`；否则返回 `false`。**不检查任期**。重试时 `retry_count` 加一 |
-| `recover` | 状态为 `delivering`、`attempt_id` 相同，并且租约已过期或 `attempt_epoch` 小于 `epoch` 时，改为 `pending`，`next_attempt_at` 设为当前时间；不增加 `retry_count` |
-| `redeliver` | 只有内容仍存在的 `failed` 可以重新投递；`retry_count` 归零，`next_attempt_at` 设为当前时间，`attempt` 继续累加 |
+| `complete` | 状态为 `delivering` 且 `attempt_id` 相同时更新并返回 `true`；否则返回 `false`，包括消息或时间轮不存在时。**不检查任期** |
+| `recover` | 状态为 `delivering`、`attempt_id` 相同，并且租约已过期或 `attempt_epoch` 小于 `epoch` 时，改为 `pending`，`next_attempt_at` 设为当前时间，返回 `true`；否则返回 `false` |
+| `redeliver` | 只有内容仍存在的 `failed` 可以重新投递；其他状态返回 `STATE_CONFLICT` 和当前状态 |
 | `takeOver` | 把任期更新为 `epoch`；与当前值相等时不做修改；小于当前值时抛出 `StaleEpochException`。传入 `CLOSED_EPOCH` 表示永久关闭该时间轮 |
 | `currentEpoch` | 返回当前任期，供 Controller 核对，不用于写入前的判断 |
 | `scanPending` | 返回 `next_attempt_at` 在范围内的 `pending` 消息。按小时从早到晚，同一小时内不保证顺序；扫描期间新增的消息不保证返回 |
-| `findInterrupted` | 返回租约在 `now` 之前过期，或 `attempt_epoch` 小于 `epochBefore` 的投递；`epochBefore` 传 0 时只按租约判断 |
+| `findInterrupted` | 返回租约在 `now` 已过期，或 `attempt_epoch` 小于 `epochBefore` 的投递；`epochBefore` 传 0 时只按租约判断 |
 | `stat` | 读取当前计数，允许有偏差 |
 | `recount` | 根据索引重新统计待投递数并校正，返回新值 |
 | `loadMeta` | 没有任何时间轮时，返回空列表和编号 1 |
 | `saveTimeWheel` | 重复调用没有影响；已存在的 `hashTag` 不会被覆盖，下一个编号只增不减 |
 | `deleteTimeWheel` | 删除元数据；不存在时忽略 |
+
+**租约的边界**：`lease_until <= 当前时间` 即为已过期。`findInterrupted` 使用参数 `now`，`recover` 使用插件的时钟，规则相同。
+
+**各操作更新的字段**。"当前时间"来自插件的时钟；没有列出的字段保持不变：
+
+| 操作 | `next_attempt_at` | `retry_count` | `attempt` | `last_error` | `delivered_at` |
+|---|---|---|---|---|---|
+| `create` | `deliver_at` | 0 | 0 | 空 | 空 |
+| `claim` | 不变 | 不变 | 加一 | 不变 | 不变 |
+| `complete`：成功 | 不变 | 不变 | 不变 | 不变，保留最近一次错误 | `finishedAt` |
+| `complete`：重试 | `nextAttemptAt` | 加一 | 不变 | 本次错误 | 不变 |
+| `complete`：失败 | 不变 | 不变 | 不变 | 本次错误 | 不变 |
+| `recover` | 当前时间 | 不变 | 不变 | 不变 | 不变 |
+| `cancel` | 不变 | 不变 | 不变 | 不变 | 不变 |
+| `redeliver` | 当前时间 | 0 | 不变 | 不变 | 不变 |
+
+- `attempt_id`、`attempt_epoch` 和 `lease_until` 由 `claim` 写入，离开 `delivering` 时清空。
+- `last_error` 的格式为 `<errorCode>: <errorSummary>`；没有摘要时只有错误码。
 
 **元数据中没有的时间轮**：读方法返回空，带 `epoch` 的写方法按"已永久关闭"处理，抛出 `isClosed()` 为真的 `StaleEpochException`。时间轮删除后，迟到的写入因此不会留下无主的数据。
 
@@ -412,7 +430,9 @@ public record TimeWheelStat(long pending, long inflight, long latestStateExpiry)
 
 public record TimeWheelMeta(String twId, String hashTag) {}
 
-public record ClusterMeta(List<TimeWheelMeta> timeWheels, long nextTwId) {}
+public record ClusterMeta(List<TimeWheelMeta> timeWheels, long nextTwId) {
+    public ClusterMeta { timeWheels = List.copyOf(timeWheels); }
+}
 ```
 
 异常：
@@ -624,12 +644,87 @@ public interface DelayMeshMetrics {
 
 | 类型 | 作用 |
 |---|---|
-| `InMemoryStoragePlugin` | 完整实现 `StoragePlugin`，包括任期检查和按时钟过期；可以模拟不可用和超时 |
-| `StoragePluginContract` | 存储契约的抽象测试类。每个存储插件继承它并提供实例，迭代 04 的 Redis 插件也使用它。时钟的起点由子类指定，等待过期的步骤可以覆盖，因为 Redis 按真实时间过期 |
+| `InMemoryStoragePlugin` | 完整实现 `StoragePlugin`，`type()` 为 `memory`，包括任期检查和按时钟过期；可以模拟不可用和超时 |
+| `StoragePluginContract` | 存储契约的抽象测试类。每个存储插件继承它并提供实例，迭代 04 的 Redis 插件也使用它 |
 | `MutableClock` | 由测试控制的时钟 |
-| `RecordingSink` | `sink_type` 为 `test`，记录收到的请求，返回预先设定的结果 |
+| `RecordingSink` | `sink_type` 为 `test`，记录收到的请求，按消息的 `sink_config` 返回结果 |
 | `RecordingDueMessageHandler` | 记录到期通知 |
 | `FixedClusterView` | 由测试指定节点、Leader 和哈希环 |
+
+包 `com.delaymesh.testsupport`。下面省略了各类对已有接口的实现：
+
+```java
+public final class MutableClock extends Clock {                      // 时区为 UTC
+    public MutableClock(Instant start) { /* ... */ }
+    public void advance(Duration duration) { /* ... */ }
+    public void set(Instant instant) { /* ... */ }                   // 可以向前或向后，用于模拟时钟调整
+}
+
+public final class InMemoryStoragePlugin implements StoragePlugin {
+    public InMemoryStoragePlugin() { /* ... */ }
+
+    /** 使接下来 times 次 operation 失败。同一操作再次设置时覆盖，times 为 0 时取消。 */
+    public void failNext(Operation operation, Fault fault, int times) { /* ... */ }
+
+    /** 除 type、init 和 close 外，StoragePlugin 的每个方法对应一个值。 */
+    public enum Operation {
+        CREATE, FIND_STATE, CANCEL, RESERVE, FIND_IDEMPOTENCY, REPLACE,
+        CLAIM, COMPLETE, RECOVER, REDELIVER,
+        TAKE_OVER, CURRENT_EPOCH, SCAN_PENDING, FIND_INTERRUPTED,
+        STAT, RECOUNT, LOAD_META, SAVE_TIME_WHEEL, DELETE_TIME_WHEEL
+    }
+
+    public enum Fault {
+        UNAVAILABLE,                 // 没有执行，抛出 StorageUnavailableException
+        TIMEOUT_NOT_APPLIED,         // 没有执行，抛出 StorageTimeoutException
+        TIMEOUT_APPLIED              // 已经执行，仍抛出 StorageTimeoutException
+    }
+}
+
+public abstract class StoragePluginContract {
+    /** 创建一个尚未初始化的插件。每个用例调用一次，由契约测试负责 init 和 close。 */
+    protected abstract StoragePlugin createPlugin();
+
+    /** 插件需要的其他配置，如 Redis 地址。 */
+    protected Map<String, String> config() { return Map.of(); }
+
+    /** 过期用例的开始时间；lifetime 是从开始到数据过期的时长。 */
+    protected Instant expiryTestStart(Duration lifetime) { return Instant.now(); }
+
+    /** 使数据过期：把时钟设到 expiresAt 之后。按真实时间过期的插件还要等待。 */
+    protected void awaitExpiry(MutableClock clock, Instant expiresAt) { clock.set(expiresAt.plusMillis(1)); }
+}
+
+public record RecordingSinkConfig(
+        String destination,          // 必填，不能为空白
+        Integer failTimes,           // 可空，默认 0：attempt 不大于它时返回可重试失败
+        Boolean permanentFailure,    // 可空，默认 false：为 true 时总是返回不可重试失败
+        Integer responseMillis)      // 可空，默认 0，最大 30,000：返回结果前等待的时间
+        implements SinkConfig {}
+
+public final class RecordingSink implements Sink<RecordingSinkConfig> {
+    public RecordingSink() { /* ... */ }
+    public List<DeliveryRequest> requests() { /* ... */ }            // 按收到的顺序，返回副本
+}
+
+public final class RecordingDueMessageHandler implements DueMessageHandler {
+    public RecordingDueMessageHandler() { /* ... */ }
+    public List<ScheduleEntry> entries() { /* ... */ }               // 按收到的顺序，返回副本
+    public void setAccepting(boolean accepting) { /* ... */ }        // onDue 的返回值，默认 true
+}
+
+public final class FixedClusterView implements ClusterView {
+    public FixedClusterView(LocalNode localNode) { /* ... */ }       // 可空，表示尚未注册
+    public void setLocalNode(LocalNode localNode) { /* ... */ }      // 可空
+    public void setLeader(Leadership leadership) { /* ... */ }       // 直接覆盖；learn 只接受更新的
+    public void removeLeader(String twId) { /* ... */ }
+    public void setRing(HashRing ring) { /* ... */ }                 // 设置之前，版本为 0，没有时间轮
+}
+```
+
+- **契约测试只使用 `StoragePlugin` 的方法**，不调用具体插件的类。每个用例使用不同的 `clusterName`，因此插件之间不会互相影响，也不需要清空数据。
+- **`TIMEOUT_APPLIED` 用于 `scanPending` 时**，先把消息传给 `consumer`，再抛出异常。
+- **`RecordingSink` 的结果只由 `attempt` 和配置决定**，不使用计数器，因此进程重启后行为不变。错误码为 `TEST_RETRYABLE` 和 `TEST_PERMANENT`；`validate` 拒绝空白的 `destination`、负数和超出上限的值。
 
 ---
 
@@ -658,12 +753,12 @@ public interface DelayMeshMetrics {
 
 ### 6.3 保留时间
 
-存储插件通过 `PluginContext.config()` 中的 `status-retention`（毫秒）取得保留时间：
+存储插件通过 `PluginContext.config()` 中的 `status-retention`（毫秒）取得保留时间，没有配置时为 `604800000`（7 天），不是正整数时 `init` 抛出 `IllegalArgumentException`：
 
 | 数据 | 至少保留到 |
 |---|---|
 | 未完成的消息 | `next_attempt_at` + 7 天 |
-| 终态消息的状态 | 进入终态的时间 + 保留时间；带幂等键的，还要晚于幂等记录过期后 1 小时 |
+| 终态消息的状态 | 进入终态的时间（插件的当前时间）+ 保留时间；带幂等键的，还要晚于幂等记录过期后 1 小时 |
 | `failed` 消息的内容 | 与状态相同 |
 | 幂等记录 | `deliver_at` + 保留时间 |
 
@@ -673,17 +768,29 @@ public interface DelayMeshMetrics {
 
 ## 7. 验收
 
+**最可能出错的情况**：
+
+- 契约测试遗漏了某种场景，或断言过宽，有缺陷的存储也能通过；
+- 先检查状态再检查任期，旧 Leader 得到"状态冲突"而不是"任期已过期"，继续工作；
+- 被拒绝的操作已经改变了一部分字段、索引或任期；
+- 恢复或重新投递后没有清空 `attempt_id`，迟到的结果覆盖了新的投递；
+- 租约恰好到期时，`findInterrupted` 能查到，`recover` 却拒绝；
+- 提前取消的幂等消息按普通消息过期，重试时被重新创建；
+- `toString()` 或异常信息中带出 payload 或 `sinkConfig`。
+
 运行 `./scripts/verify.sh 01`，以下各项全部通过：
 
 | 编号 | 验收项 | 判定方式 |
 |---|---|---|
-| 1 | 第 5 节的类型全部存在，名称、包和签名一致 | 编译 `acceptance/m1-core/01-domain-model/` 中引用全部契约的代码 |
+| 1 | 第 5 节的类型全部存在，名称、包和签名一致 | 编译 `acceptance/m1-core/01-domain-model/` 中引用全部契约的代码，包括 §5.6 |
 | 2 | 状态转换与 §4.1 一致，其余组合全部被拒绝 | 遍历 5 × 5 种组合 |
 | 3 | `MessageRef` 正确解析合法 ID，拒绝空字符串、缺少编号、前导零、非数字、多余分隔符和超出范围的值 | 参数化测试 |
 | 4 | 模型的构造校验生效，如成功的结果不能带错误码 | 单元测试 |
-| 5 | `InMemoryStoragePlugin` 通过全部存储契约测试 | 运行 `StoragePluginContract` |
+| 5 | `InMemoryStoragePlugin` 符合存储契约 | 运行 `StoragePluginContract`；验收程序另外用自己的用例检查投递权、任期、恢复、字段更新和过期，不依赖前者 |
 | 6 | `CreateCommand`、`ClaimedMessage`、`DeliveryRequest`、`SubmitRequest` 的 `toString()` 不包含 payload 和 `sinkConfig` | 单元测试 |
-| 7 | 模块依赖方向符合第 3 节，`spi` 没有第三方依赖 | ArchUnit，并检查 Maven 依赖 |
+| 7 | `StoragePluginContract` 能发现错误 | 对至少五种故意写错的存储运行它，每种都至少有一个用例失败：重复取得投递权、不检查任期、不核对 `attempt_id`、恢复时增加 `retry_count`、`saveTimeWheel` 覆盖 `hashTag` |
+| 8 | 三种模拟故障符合 §5.6：抛出的异常、是否已执行、次数用完后恢复正常 | 单元测试 |
+| 9 | 模块依赖方向符合第 3 节，`spi` 没有第三方依赖 | ArchUnit，并检查 Maven 依赖 |
 
 `StoragePluginContract` 必须覆盖以下场景：
 
@@ -693,10 +800,11 @@ public interface DelayMeshMetrics {
 | 取消 | `claim` 与 `cancel` 同时执行，只有一个成功 |
 | 创建 | 重复提交返回 `DUPLICATE` 和原状态；ID 冲突不覆盖原消息 |
 | 幂等键 | 同一个键同时登记，所有调用方得到相同的 `message_id`；`expected` 不匹配时 `replace` 不生效 |
-| 任期 | 旧任期的 `create`、`cancel`、`claim`、`recover`、`redeliver` 都被拒绝，且没有修改数据；旧 Leader 仍能用 `complete` 写回已取得的投递 |
-| 恢复 | 租约过期后可以恢复；任期增加后可以立即恢复；租约未过期且属于当前任期的不能恢复；恢复后原来的结果写回失败 |
+| 任期 | 旧任期的 `create`、`cancel`、`claim`、`recover`、`redeliver`、`takeOver`、`recount` 都被拒绝，且没有修改数据；旧 Leader 仍能用 `complete` 写回已取得的投递 |
+| 恢复 | 租约过期后可以恢复，`lease_until` 等于当前时间时也可以；任期增加后可以立即恢复；租约未过期且属于当前任期的不能恢复；恢复后原来的结果写回失败 |
 | 重试 | 重试后 `retry_count` 加一，`scanPending` 按新的时间返回；重新投递后 `retry_count` 归零，`attempt` 继续累加 |
-| 未知的时间轮 | 元数据中没有的时间轮：查询为空，创建被拒绝且 `isClosed()` 为真 |
+| 字段 | 每个操作之后的状态与 §5.3 的字段更新表一致 |
+| 未知的时间轮 | 元数据中没有的时间轮：查询为空，创建被拒绝且 `isClosed()` 为真，`complete` 返回 `false` |
 | 关闭 | `takeOver` 传入 `CLOSED_EPOCH` 后，创建被拒绝，且 `isClosed()` 为真 |
 | 过期 | 保留期内可以查询，过期后查不到；提前取消的幂等消息，状态晚于幂等记录过期 |
 | 统计 | 消息因过期被清理后，`recount` 能校正待投递数 |
