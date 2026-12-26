@@ -1,0 +1,29 @@
+# Copyright The DelayMesh Authors
+# SPDX-License-Identifier: Apache-2.0
+
+# Changes to these paths need a maintainer.
+
+# Protected: an iteration must not change them (scripts/lib.sh).
+/acceptance/     @likun758
+/docs/init/      @likun758
+/docs/specs/     @likun758
+/.github/        @likun758
+/scripts/        @likun758
+/AGENTS.md       @likun758
+/loop.yaml       @likun758
+
+# Public contracts.
+/delaymesh-spi/                    @likun758
+/delaymesh-common/                 @likun758
+/delaymesh-rpc/src/main/proto/     @likun758
+/openapi/                          @likun758
+
+# What the build downloads and runs, and how the project is run.
+/pom.xml         @likun758
+/mvnw            @likun758
+/mvnw.cmd        @likun758
+/.mvn/           @likun758
+/LICENSE         @likun758
+/NOTICE          @likun758
+/GOVERNANCE.md   @likun758
+/SECURITY.md     @likun758

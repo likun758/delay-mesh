@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 660" width="1600" height="660">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8A94A6"/></marker><marker id="ahs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#55617A"/></marker></defs>
+<rect width="1600" height="660" fill="#FFFFFF"/>
+<text x="800.0" y="40" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="26" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">链路上下文</text>
+<text x="800.0" y="75" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">提交和每次投递是独立的链路，通过保存在消息中的上下文关联</text>
+<rect x="40" y="110" width="720" height="340" rx="12" fill="#fff" stroke="#4A7BD0" stroke-width="2"/>
+<path d="M40 150 v-28 a12 12 0 0 1 12 -12 h696 a12 12 0 0 1 12 12 v28 z" fill="#4A7BD0"/>
+<text x="400.0" y="131" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">提交链路  trace_id = A</text>
+<rect x="65" y="190" width="200" height="84" rx="8" fill="#EEF4FD" stroke="#4A7BD0" stroke-width="1.4"/>
+<text x="165.0" y="221.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">接收请求的节点</text>
+<text x="165.0" y="245.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">接受或新建 traceparent</text>
+<rect x="299" y="190" width="200" height="84" rx="8" fill="#EEF4FD" stroke="#4A7BD0" stroke-width="1.4"/>
+<text x="399.0" y="221.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">Leader 节点</text>
+<text x="399.0" y="245.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">gRPC metadata 传递</text>
+<rect x="533" y="190" width="200" height="84" rx="8" fill="#FDF1F0" stroke="#CF544C" stroke-width="1.4"/>
+<text x="633.0" y="221.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">Redis</text>
+<text x="633.0" y="245.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">trace_parent = A</text>
+<polyline points="265,232 296,232" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="499,232 530,232" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="65" y="320" width="670" height="100" rx="8" fill="#F5F6F8" stroke="#C9D1DF" stroke-width="1.4"/>
+<text x="400" y="346" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">日志</text>
+<text x="400" y="374" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="400" text-anchor="middle" dominant-baseline="middle">message.submitted  trace_id=A</text>
+<text x="400" y="398" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="400" text-anchor="middle" dominant-baseline="middle">message.created  trace_id=A</text>
+<rect x="860" y="110" width="700" height="150" rx="12" fill="#fff" stroke="#D08A3C" stroke-width="2"/>
+<path d="M860 150 v-28 a12 12 0 0 1 12 -12 h676 a12 12 0 0 1 12 12 v28 z" fill="#D08A3C"/>
+<text x="1210.0" y="131" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">第 1 次投递  trace_id = B</text>
+<rect x="860" y="300" width="700" height="150" rx="12" fill="#fff" stroke="#D08A3C" stroke-width="2"/>
+<path d="M860 340 v-28 a12 12 0 0 1 12 -12 h676 a12 12 0 0 1 12 12 v28 z" fill="#D08A3C"/>
+<text x="1210.0" y="321" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">第 2 次投递  trace_id = C</text>
+<rect x="885" y="166" width="200" height="74" rx="8" fill="#FDF5EA" stroke="#D08A3C" stroke-width="1.4"/>
+<text x="985.0" y="192.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">投递</text>
+<text x="985.0" y="216.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">新建链路</text>
+<rect x="1330" y="166" width="205" height="74" rx="8" fill="#fff" stroke="#8A94A6" stroke-width="1.4"/>
+<text x="1432.5" y="192.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">下游</text>
+<text x="1432.5" y="216.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">收到本次的上下文</text>
+<polyline points="1085,203 1327,203" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="1207" y="188" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">traceparent = B</text>
+<rect x="885" y="356" width="200" height="74" rx="8" fill="#FDF5EA" stroke="#D08A3C" stroke-width="1.4"/>
+<text x="985.0" y="382.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">投递</text>
+<text x="985.0" y="406.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">新建链路</text>
+<rect x="1330" y="356" width="205" height="74" rx="8" fill="#fff" stroke="#8A94A6" stroke-width="1.4"/>
+<text x="1432.5" y="382.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">下游</text>
+<text x="1432.5" y="406.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">收到本次的上下文</text>
+<polyline points="1085,393 1327,393" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="1207" y="378" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">traceparent = C</text>
+<polyline points="633,190 633,164 810,164 810,203 882,203" fill="none" stroke="#7E5BC8" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#ah)"/>
+<polyline points="810,203 810,393 882,393" fill="none" stroke="#7E5BC8" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#ah)"/>
+<text x="812" y="480" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#4A3180" font-weight="700" text-anchor="middle" dominant-baseline="middle">Span Link → A</text>
+<rect x="40" y="510" width="1520" height="110" rx="12" fill="#F6F3FD" stroke="#7E5BC8" stroke-width="1.4"/>
+<text x="800" y="540" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#4A3180" font-weight="700" text-anchor="middle" dominant-baseline="middle">用提交时的 trace_id = A 搜索日志</text>
+<text x="800" y="570" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="400" text-anchor="middle" dominant-baseline="middle">trace_id=A 找到提交和创建；origin_trace_id=A 找到全部投递</text>
+<text x="800" y="597" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">没有导出或没有被采样时，日志中仍有这两个字段</text>
+</svg>

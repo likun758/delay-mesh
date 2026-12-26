@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 700" width="1600" height="700">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8A94A6"/></marker><marker id="ahs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#55617A"/></marker></defs>
+<rect width="1600" height="700" fill="#FFFFFF"/>
+<text x="800.0" y="40" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="26" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">M2 协作</text>
+<text x="800.0" y="75" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">Controller 根据当前状态计算下一步，每一步都写入 ETCD，节点自行执行</text>
+<rect x="40" y="110" width="360" height="480" rx="12" fill="#fff" stroke="#4A7BD0" stroke-width="2"/>
+<path d="M40 150 v-28 a12 12 0 0 1 12 -12 h336 a12 12 0 0 1 12 12 v28 z" fill="#4A7BD0"/>
+<text x="220.0" y="131" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">触发</text>
+<rect x="60" y="172" width="320" height="82" rx="8" fill="#EEF4FD" stroke="#4A7BD0" stroke-width="1.4"/>
+<text x="220.0" y="202.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">节点故障</text>
+<text x="220.0" y="226.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">Lease 过期或 instance 改变</text>
+<rect x="60" y="274" width="320" height="82" rx="8" fill="#EEF4FD" stroke="#4A7BD0" stroke-width="1.4"/>
+<text x="220.0" y="304.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">节点退出</text>
+<text x="220.0" y="328.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">状态改为 draining</text>
+<rect x="60" y="376" width="320" height="82" rx="8" fill="#EEF4FD" stroke="#4A7BD0" stroke-width="1.4"/>
+<text x="220.0" y="406.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">节点加入</text>
+<text x="220.0" y="430.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">稳定 30 秒后</text>
+<rect x="60" y="478" width="320" height="82" rx="8" fill="#EEF4FD" stroke="#4A7BD0" stroke-width="1.4"/>
+<text x="220.0" y="508.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">管理员减少时间轮</text>
+<text x="220.0" y="532.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">填写剩余的节点数</text>
+<rect x="520" y="110" width="560" height="480" rx="12" fill="#fff" stroke="#D08A3C" stroke-width="2"/>
+<path d="M520 150 v-28 a12 12 0 0 1 12 -12 h536 a12 12 0 0 1 12 12 v28 z" fill="#D08A3C"/>
+<text x="800.0" y="131" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">Controller：只有前一项不需要处理，才看下一项</text>
+<rect x="540" y="172" width="520" height="82" rx="8" fill="#FDF5EA" stroke="#D08A3C" stroke-width="1.4"/>
+<text x="800.0" y="202.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">更换 Leader</text>
+<text x="800.0" y="226.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">Follower 优先；10 秒未接管则换一个</text>
+<circle cx="574" cy="213" r="17" fill="#D08A3C"/>
+<text x="574" y="214" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">10</text>
+<polyline points="800,254 800,271" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="540" y="274" width="520" height="82" rx="8" fill="#FDF5EA" stroke="#D08A3C" stroke-width="1.4"/>
+<text x="800.0" y="304.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">补上 Follower</text>
+<text x="800.0" y="328.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">与 Leader 不在同一节点</text>
+<circle cx="574" cy="315" r="17" fill="#D08A3C"/>
+<text x="574" y="316" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">11</text>
+<polyline points="800,356 800,373" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="540" y="376" width="520" height="82" rx="8" fill="#FDF5EA" stroke="#D08A3C" stroke-width="1.4"/>
+<text x="800.0" y="406.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">均衡 Leader</text>
+<text x="800.0" y="430.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">同时最多交接 2 个</text>
+<circle cx="574" cy="417" r="17" fill="#D08A3C"/>
+<text x="574" y="418" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">11</text>
+<polyline points="800,458 800,475" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="540" y="478" width="520" height="82" rx="8" fill="#FDF5EA" stroke="#D08A3C" stroke-width="1.4"/>
+<text x="800.0" y="508.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">增减时间轮</text>
+<text x="800.0" y="532.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">先就绪再加入哈希环，先退出再删除</text>
+<circle cx="574" cy="519" r="17" fill="#D08A3C"/>
+<text x="574" y="520" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">11</text>
+<polyline points="400,350 517,350" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="1080,350 1197,350" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="1139" y="334" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#4A3180" font-weight="700" text-anchor="middle" dominant-baseline="middle">ETCD 事务</text>
+<rect x="1200" y="110" width="360" height="480" rx="12" fill="#fff" stroke="#4E9A5B" stroke-width="2"/>
+<path d="M1200 150 v-28 a12 12 0 0 1 12 -12 h336 a12 12 0 0 1 12 12 v28 z" fill="#4E9A5B"/>
+<text x="1380.0" y="131" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">节点执行</text>
+<rect x="1220" y="172" width="320" height="82" rx="8" fill="#F4FAF5" stroke="#4E9A5B" stroke-width="1.4"/>
+<text x="1380.0" y="202.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">新 Leader</text>
+<text x="1380.0" y="226.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">更新任期 → 加载 → 调度</text>
+<rect x="1220" y="274" width="320" height="82" rx="8" fill="#F4FAF5" stroke="#4E9A5B" stroke-width="1.4"/>
+<text x="1380.0" y="304.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">旧 Leader</text>
+<text x="1380.0" y="328.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">停止调度，写回已发出的投递</text>
+<rect x="1220" y="376" width="320" height="82" rx="8" fill="#F4FAF5" stroke="#4E9A5B" stroke-width="1.4"/>
+<text x="1380.0" y="406.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">正在退出的节点</text>
+<text x="1380.0" y="430.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">等待交接和投递完成</text>
+<rect x="1220" y="478" width="320" height="82" rx="8" fill="#F4FAF5" stroke="#4E9A5B" stroke-width="1.4"/>
+<text x="1380.0" y="508.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">关闭时间轮的 Leader</text>
+<text x="1380.0" y="532.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">确认为空，epoch 设为最大值</text>
+<rect x="40" y="620" width="1520" height="50" rx="8" fill="#F5F6F8" stroke="#C9D1DF" stroke-width="1.4"/>
+<text x="800" y="645" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#3B4558" font-weight="700" text-anchor="middle" dominant-baseline="middle">安全由 Redis 中的任期检查保证：Controller 判断错误或中断，也不会出现两个能写入的 Leader</text>
+</svg>

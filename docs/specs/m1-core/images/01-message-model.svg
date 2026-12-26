@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 660" width="1600" height="660">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8A94A6"/></marker><marker id="ahs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#55617A"/></marker></defs>
+<rect width="1600" height="660" fill="#FFFFFF"/>
+<text x="800.0" y="40" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="26" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">消息模型</text>
+<text x="800.0" y="75" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">内容创建后不变，状态随投递更新；两部分分开保存，查询只读取状态</text>
+<rect x="40" y="110" width="440" height="390" rx="12" fill="#fff" stroke="#7E5BC8" stroke-width="2"/>
+<path d="M40 150 v-28 a12 12 0 0 1 12 -12 h416 a12 12 0 0 1 12 12 v28 z" fill="#7E5BC8"/>
+<text x="260.0" y="131" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">内容</text>
+<rect x="60" y="168" width="400" height="30" rx="6" fill="#F7F4FD" stroke="#D5DBE6" stroke-width="1"/>
+<text x="74" y="184" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="700" text-anchor="start" dominant-baseline="middle">sink_type</text>
+<text x="446" y="184" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="end" dominant-baseline="middle">投递目标的类型</text>
+<rect x="60" y="204" width="400" height="30" rx="6" fill="#F7F4FD" stroke="#D5DBE6" stroke-width="1"/>
+<text x="74" y="220" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="700" text-anchor="start" dominant-baseline="middle">sink_config</text>
+<text x="446" y="220" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="end" dominant-baseline="middle">可能含认证信息</text>
+<rect x="60" y="240" width="400" height="30" rx="6" fill="#F7F4FD" stroke="#D5DBE6" stroke-width="1"/>
+<text x="74" y="256" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="700" text-anchor="start" dominant-baseline="middle">payload</text>
+<text x="446" y="256" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="end" dominant-baseline="middle">不超过 64 KB</text>
+<text x="260.0" y="480" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#7E5BC8" font-weight="700" text-anchor="middle" dominant-baseline="middle">只在取得投递权时返回</text>
+<rect x="520" y="110" width="560" height="390" rx="12" fill="#fff" stroke="#4A7BD0" stroke-width="2"/>
+<path d="M520 150 v-28 a12 12 0 0 1 12 -12 h536 a12 12 0 0 1 12 12 v28 z" fill="#4A7BD0"/>
+<text x="800.0" y="131" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">状态</text>
+<rect x="540" y="168" width="520" height="30" rx="6" fill="#EEF4FD" stroke="#D5DBE6" stroke-width="1"/>
+<text x="554" y="184" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="700" text-anchor="start" dominant-baseline="middle">status</text>
+<text x="1046" y="184" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="end" dominant-baseline="middle">五种状态</text>
+<rect x="540" y="204" width="520" height="30" rx="6" fill="#EEF4FD" stroke="#D5DBE6" stroke-width="1"/>
+<text x="554" y="220" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="700" text-anchor="start" dominant-baseline="middle">created_at / deliver_at</text>
+<text x="1046" y="220" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="end" dominant-baseline="middle">创建后不变</text>
+<rect x="540" y="240" width="520" height="30" rx="6" fill="#EEF4FD" stroke="#D5DBE6" stroke-width="1"/>
+<text x="554" y="256" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="700" text-anchor="start" dominant-baseline="middle">next_attempt_at</text>
+<text x="1046" y="256" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="end" dominant-baseline="middle">重试时更新</text>
+<rect x="540" y="276" width="520" height="30" rx="6" fill="#EEF4FD" stroke="#D5DBE6" stroke-width="1"/>
+<text x="554" y="292" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="700" text-anchor="start" dominant-baseline="middle">delivered_at</text>
+<text x="1046" y="292" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="end" dominant-baseline="middle">投递成功时写入</text>
+<rect x="540" y="312" width="520" height="30" rx="6" fill="#EEF4FD" stroke="#D5DBE6" stroke-width="1"/>
+<text x="554" y="328" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="700" text-anchor="start" dominant-baseline="middle">retry_count / last_error</text>
+<text x="1046" y="328" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="end" dominant-baseline="middle">下游失败时更新</text>
+<rect x="540" y="348" width="520" height="30" rx="6" fill="#EEF4FD" stroke="#D5DBE6" stroke-width="1"/>
+<text x="554" y="364" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="700" text-anchor="start" dominant-baseline="middle">sink_type / business_tag</text>
+<text x="1046" y="364" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="end" dominant-baseline="middle">用于检索</text>
+<rect x="540" y="384" width="520" height="30" rx="6" fill="#EEF4FD" stroke="#D5DBE6" stroke-width="1"/>
+<text x="554" y="400" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="700" text-anchor="start" dominant-baseline="middle">idempotency_hash</text>
+<text x="1046" y="400" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="end" dominant-baseline="middle">区分重复提交和 ID 冲突</text>
+<text x="800.0" y="480" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#4A7BD0" font-weight="700" text-anchor="middle" dominant-baseline="middle">查询消息时返回</text>
+<rect x="1120" y="110" width="440" height="390" rx="12" fill="#fff" stroke="#D08A3C" stroke-width="2"/>
+<path d="M1120 150 v-28 a12 12 0 0 1 12 -12 h416 a12 12 0 0 1 12 12 v28 z" fill="#D08A3C"/>
+<text x="1340.0" y="131" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">内部状态</text>
+<rect x="1140" y="168" width="400" height="30" rx="6" fill="#FDF5EA" stroke="#D5DBE6" stroke-width="1"/>
+<text x="1154" y="184" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="700" text-anchor="start" dominant-baseline="middle">destination</text>
+<text x="1526" y="184" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="end" dominant-baseline="middle">下游隔离</text>
+<rect x="1140" y="204" width="400" height="30" rx="6" fill="#FDF5EA" stroke="#D5DBE6" stroke-width="1"/>
+<text x="1154" y="220" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="700" text-anchor="start" dominant-baseline="middle">attempt</text>
+<text x="1526" y="220" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="end" dominant-baseline="middle">投递次数</text>
+<rect x="1140" y="240" width="400" height="30" rx="6" fill="#FDF5EA" stroke="#D5DBE6" stroke-width="1"/>
+<text x="1154" y="256" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="700" text-anchor="start" dominant-baseline="middle">attempt_id / attempt_epoch</text>
+<text x="1526" y="256" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="end" dominant-baseline="middle">本次投递的标识和任期</text>
+<rect x="1140" y="276" width="400" height="30" rx="6" fill="#FDF5EA" stroke="#D5DBE6" stroke-width="1"/>
+<text x="1154" y="292" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="700" text-anchor="start" dominant-baseline="middle">lease_until</text>
+<text x="1526" y="292" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="end" dominant-baseline="middle">投递租约</text>
+<rect x="1140" y="312" width="400" height="30" rx="6" fill="#FDF5EA" stroke="#D5DBE6" stroke-width="1"/>
+<text x="1154" y="328" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="700" text-anchor="start" dominant-baseline="middle">trace_parent</text>
+<text x="1526" y="328" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="end" dominant-baseline="middle">关联提交链路</text>
+<text x="1340.0" y="480" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#D08A3C" font-weight="700" text-anchor="middle" dominant-baseline="middle">只在服务端内部使用</text>
+<polyline points="260.0,500 260.0,542" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="40" y="545" width="440" height="70" rx="8" fill="#fff" stroke="#7E5BC8" stroke-width="1.4"/>
+<text x="260.0" y="569.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">claim</text>
+<text x="260.0" y="593.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">取得投递权 → ClaimedMessage</text>
+<polyline points="800.0,500 800.0,542" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="520" y="545" width="560" height="70" rx="8" fill="#fff" stroke="#4A7BD0" stroke-width="1.4"/>
+<text x="800.0" y="569.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">findState</text>
+<text x="800.0" y="593.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">查询 → MessageState</text>
+<polyline points="1340.0,500 1340.0,542" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="1120" y="545" width="440" height="70" rx="8" fill="#fff" stroke="#D08A3C" stroke-width="1.4"/>
+<text x="1340.0" y="569.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">claim · complete · recover</text>
+<text x="1340.0" y="593.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">投递过程中更新</text>
+<text x="800" y="642" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#3B4558" font-weight="700" text-anchor="middle" dominant-baseline="middle">message_id = &lt;时间轮编号&gt;-&lt;Snowflake&gt;，两部分都用它定位</text>
+</svg>
