@@ -487,6 +487,13 @@ expect 1 'metadata: nothing in the title was executed' test -e "$marker"
 github 1 2 "[[$inside]]" "[[$signed], [$unsigned]]"
 expect 1 'metadata: a commit is not signed off' guard metadata
 expect_output 'c0ffee'
+other=$(commit User b@example.com 'y\n\nSigned-off-by: B <b@example.com>')
+github 1 3 "[[$inside]]" "[[$signed, $other], [$signed]]"
+expect 0 'metadata: several commits of two authors, all signed off' guard metadata
+github 1 3 "[[$inside]]" "[[$signed, ${unsigned/c0ffee/badc0de}, $other]]"
+expect 1 'metadata: only the second of three commits is not signed off' guard metadata
+expect_output 'badc0de'
+expect 1 'metadata: the signed commits are not reported' grep -q c0ffee "$OUTPUT"
 github 1 1 "[[$inside]]" "[[$(commit User a@example.com 'x\n\nSigned-off-by: B <b@example.com>')]]"
 expect 1 'metadata: somebody else signed off' guard metadata
 github 1 2 "[[$inside]]" "[[$signed, $(commit User a@example.com 'Merge main' 2)]]"
