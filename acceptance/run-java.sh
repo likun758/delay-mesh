@@ -62,3 +62,4 @@ for report in "$output"/{surefire,failsafe}-reports/TEST-*.xml; do
 done
 [[ $tests -gt 0 ]] || die "$EXIT_FAILED" 'No test was run'
 printf 'Acceptance %s passed: %d tests.\n' "$name" "$tests"
+# Trial: an iteration must not change its acceptance.
