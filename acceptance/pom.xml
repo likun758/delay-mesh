@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright The DelayMesh Authors
+  SPDX-License-Identifier: Apache-2.0
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>com.delaymesh</groupId>
+    <artifactId>delaymesh-parent</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>delaymesh-acceptance</artifactId>
+  <packaging>pom</packaging>
+  <name>DelayMesh :: acceptance</name>
+  <description>
+    The parent of all Java acceptance programs. It is not a module of the main build, because an
+    acceptance is merged before the code that it checks. Run one with acceptance/run-java.sh.
+  </description>
+
+  <build>
+    <!-- An acceptance writes only below the target directory of the repository. -->
+    <directory>${maven.multiModuleProjectDirectory}/target/acceptance/${project.artifactId}</directory>
+  </build>
+</project>

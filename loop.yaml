@@ -1,0 +1,268 @@
+# Copyright The DelayMesh Authors
+# SPDX-License-Identifier: Apache-2.0
+
+# Milestones and iterations. The scripts and the CI read this file; the format is described in
+# docs/init/04-ai-development-guide.md, section 4.4. Only maintainers change it, in a separate
+# pull request. Check it with ./scripts/check-loop.sh.
+version: 1
+defaults:
+  max_attempts: 5
+  max_same_failure: 3
+  write_paths: [CHANGELOG.md]
+milestones:
+  - id: m0-baseline
+    status: ready
+    spec: docs/specs/m0-baseline/00-engineering-baseline.md
+    acceptance: acceptance/m0-baseline/00-engineering-baseline/run.sh
+  - id: m1-core
+    status: draft
+    spec: docs/specs/m1-core/README.md
+    acceptance: acceptance/m1-core/e2e/run.sh
+  - id: m2-high-availability
+    status: draft
+    spec: docs/specs/m2-high-availability/README.md
+    acceptance: acceptance/m2-high-availability/e2e/run.sh
+  - id: m3-delivery-and-operations
+    status: draft
+    spec: docs/specs/m3-delivery-and-operations/README.md
+    acceptance: acceptance/m3-delivery-and-operations/e2e/run.sh
+  - id: m4-release
+    status: draft
+    spec: docs/specs/m4-release/README.md
+    acceptance: acceptance/m4-release/e2e/run.sh
+iterations:
+  # Built step by step by a maintainer, not on an iteration branch.
+  - id: "00"
+    name: engineering-baseline
+    milestone: m0-baseline
+    status: done
+    execution: design-first
+    spec: docs/specs/m0-baseline/00-engineering-baseline.md
+    depends_on: []
+    write_paths: []
+    acceptance: acceptance/m0-baseline/00-engineering-baseline/run.sh
+    regression: pr
+  - id: "01"
+    name: domain-model
+    milestone: m1-core
+    status: draft
+    execution: loop
+    spec: docs/specs/m1-core/01-domain-model.md
+    depends_on: ["00"]
+    write_paths:
+      - delaymesh-spi/**
+      - delaymesh-common/**
+      - delaymesh-observability/**
+      - delaymesh-test-support/**
+    acceptance: acceptance/m1-core/01-domain-model/run.sh
+    regression: pr
+  - id: "02"
+    name: minimal-path
+    milestone: m1-core
+    status: draft
+    execution: loop
+    spec: docs/specs/m1-core/02-minimal-path.md
+    depends_on: ["01"]
+    write_paths:
+      - delaymesh-test-support/**
+    acceptance: acceptance/m1-core/02-minimal-path/run.sh
+    regression: pr
+  - id: "03"
+    name: internal-grpc
+    milestone: m1-core
+    status: draft
+    execution: loop
+    spec: docs/specs/m1-core/03-internal-grpc.md
+    depends_on: ["02"]
+    write_paths:
+      - delaymesh-rpc/**
+      - pom.xml
+    acceptance: acceptance/m1-core/03-internal-grpc/run.sh
+    regression: pr
+  - id: "04"
+    name: storage-redis
+    milestone: m1-core
+    status: draft
+    execution: loop
+    spec: docs/specs/m1-core/04-storage-redis.md
+    depends_on: ["02"]
+    write_paths:
+      - delaymesh-storage-redis/**
+    acceptance: acceptance/m1-core/04-storage-redis/run.sh
+    regression: pr
+  - id: "05"
+    name: etcd-metadata
+    milestone: m1-core
+    status: draft
+    execution: loop
+    spec: docs/specs/m1-core/05-etcd-metadata.md
+    depends_on: ["02"]
+    write_paths:
+      - delaymesh-cluster/**
+    acceptance: acceptance/m1-core/05-etcd-metadata/run.sh
+    regression: pr
+  - id: "06"
+    name: timewheel
+    milestone: m1-core
+    status: draft
+    execution: loop
+    spec: docs/specs/m1-core/06-timewheel.md
+    depends_on: ["02"]
+    write_paths:
+      - delaymesh-timewheel/**
+    acceptance: acceptance/m1-core/06-timewheel/run.sh
+    regression: pr
+  - id: "07"
+    name: membership-election
+    milestone: m1-core
+    status: draft
+    execution: design-first
+    spec: docs/specs/m1-core/07-membership-election.md
+    depends_on: ["04", "05"]
+    write_paths:
+      - delaymesh-cluster/**
+    acceptance: acceptance/m1-core/07-membership-election/run.sh
+    regression: pr
+  - id: "08"
+    name: ingress-routing
+    milestone: m1-core
+    status: draft
+    execution: loop
+    spec: docs/specs/m1-core/08-ingress-routing.md
+    depends_on: ["03", "04", "06", "07"]
+    write_paths:
+      - delaymesh-router/**
+      - delaymesh-api/**
+      - delaymesh-server/**
+      - openapi/**
+      - pom.xml
+    acceptance: acceptance/m1-core/08-ingress-routing/run.sh
+    regression: pr
+  - id: "09"
+    name: delivery
+    milestone: m1-core
+    status: draft
+    execution: design-first
+    spec: docs/specs/m1-core/09-delivery.md
+    depends_on: ["08"]
+    write_paths:
+      - delaymesh-delivery/**
+      - delaymesh-server/**
+    acceptance: acceptance/m1-core/09-delivery/run.sh
+    regression: pr
+  - id: "10"
+    name: failover-handover
+    milestone: m2-high-availability
+    status: draft
+    execution: design-first
+    spec: docs/specs/m2-high-availability/10-failover-handover.md
+    depends_on: ["09"]
+    write_paths:
+      - delaymesh-cluster/**
+      - delaymesh-timewheel/**
+      - delaymesh-delivery/**
+      - delaymesh-server/**
+    acceptance: acceptance/m2-high-availability/10-failover-handover/run.sh
+    regression: daily
+  - id: "11"
+    name: controller-balancing
+    milestone: m2-high-availability
+    status: draft
+    execution: design-first
+    spec: docs/specs/m2-high-availability/11-controller-balancing.md
+    depends_on: ["10"]
+    write_paths:
+      - delaymesh-common/**
+      - delaymesh-cluster/**
+      - delaymesh-router/**
+      - delaymesh-server/**
+    acceptance: acceptance/m2-high-availability/11-controller-balancing/run.sh
+    regression: daily
+  - id: "12"
+    name: sinks
+    milestone: m3-delivery-and-operations
+    status: draft
+    execution: loop
+    spec: docs/specs/m3-delivery-and-operations/12-sinks.md
+    depends_on: ["11"]
+    write_paths:
+      - delaymesh-sink-http/**
+      - delaymesh-sink-kafka/**
+      - delaymesh-server/**
+    acceptance: acceptance/m3-delivery-and-operations/12-sinks/run.sh
+    regression: pr
+  - id: "13"
+    name: observability
+    milestone: m3-delivery-and-operations
+    status: draft
+    execution: loop
+    spec: docs/specs/m3-delivery-and-operations/13-observability.md
+    depends_on: ["12"]
+    write_paths:
+      - delaymesh-*/**
+      - observability/**
+    acceptance: acceptance/m3-delivery-and-operations/13-observability/run.sh
+    regression: pr
+  - id: "14"
+    name: admin-api
+    milestone: m3-delivery-and-operations
+    status: draft
+    execution: loop
+    spec: docs/specs/m3-delivery-and-operations/14-admin-api.md
+    depends_on: ["13"]
+    write_paths:
+      - delaymesh-spi/**
+      - delaymesh-common/**
+      - delaymesh-test-support/**
+      - delaymesh-storage-redis/**
+      - delaymesh-router/**
+      - delaymesh-rpc/**
+      - delaymesh-api/**
+      - delaymesh-server/**
+      - openapi/**
+    acceptance: acceptance/m3-delivery-and-operations/14-admin-api/run.sh
+    regression: pr
+  - id: "15"
+    name: admin-web
+    milestone: m3-delivery-and-operations
+    status: draft
+    execution: loop
+    spec: docs/specs/m3-delivery-and-operations/15-admin-web.md
+    depends_on: ["14"]
+    write_paths:
+      - delaymesh-admin-web/**
+    acceptance: acceptance/m3-delivery-and-operations/15-admin-web/run.sh
+    regression: pr
+  - id: "16"
+    name: packaging
+    milestone: m4-release
+    status: draft
+    execution: loop
+    spec: docs/specs/m4-release/16-packaging.md
+    depends_on: ["15"]
+    write_paths:
+      - build/**
+      - deploy/**
+      - docs/deploy/**
+      - delaymesh-server/pom.xml
+      - Dockerfile
+      - .dockerignore
+      - docker-compose.yml
+      - pom.xml
+    acceptance: acceptance/m4-release/16-packaging/run.sh
+    regression: daily
+  - id: "17"
+    name: acceptance
+    milestone: m4-release
+    status: draft
+    execution: loop
+    spec: docs/specs/m4-release/17-acceptance.md
+    depends_on: ["16"]
+    write_paths:
+      - docs/deploy/**
+      - docs/guide/**
+      - docs/runbooks/**
+      - README.md
+      - README.zh-CN.md
+    acceptance: acceptance/m4-release/17-acceptance/run.sh
+    regression: release

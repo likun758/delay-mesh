@@ -1,0 +1,217 @@
+#!/usr/bin/env bash
+# Copyright The DelayMesh Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Runs all checks: the build, the tests and the acceptances of finished iterations.
+
+set -euo pipefail
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+# shellcheck source=scripts/lib.sh
+source "$root/scripts/lib.sh"
+cd "$root"
+
+readonly REPORT_DIR=target/verify
+
+usage() {
+  cat <<'USAGE'
+Usage: ./scripts/verify.sh [--level pr|daily|release] [<iteration> | <milestone>]
+
+  (no argument)     before every commit
+  06                an iteration: also checks the scope of the change and runs its acceptance
+  m1-core           a finished milestone: also runs its end-to-end acceptance
+  --level daily     includes acceptances that are too slow for every pull request (default: pr)
+
+Exit code:
+  0  everything passed
+  1  the build, a test or an acceptance failed
+  2  the environment is not usable, for example yq, JDK 21 or Docker is missing
+  3  the change touches files outside of its scope
+
+The logs and result.json are in target/verify.
+USAGE
+}
+
+level='pr'
+target=''
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --level)
+      level=${2:-}
+      shift
+      [[ $# -gt 0 ]] && shift
+      ;;
+    -*) die "$EXIT_ENVIRONMENT" "Unknown option: $1 (see --help)" ;;
+    *)
+      [[ -z $target ]] || die "$EXIT_ENVIRONMENT" 'Only one iteration or milestone can be given'
+      target=$1
+      shift
+      ;;
+  esac
+done
+[[ $level =~ ^(pr|daily|release)$ ]] || die "$EXIT_ENVIRONMENT" "Unknown level: $level"
+[[ -z $target || $target =~ ^([0-9][0-9]|m[0-9]-[a-z0-9-]+)$ ]] ||
+  die "$EXIT_ENVIRONMENT" "Not an iteration or milestone: $target"
+
+steps=''
+started=$SECONDS
+
+write_result() {
+  local code=$? commit dirty=false
+  trap - EXIT
+  commit=$(git rev-parse HEAD 2>/dev/null || true)
+  if [[ -n $(git status --porcelain 2>/dev/null || true) ]]; then
+    dirty=true
+  fi
+  # Every value has been validated or is produced here, so nothing has to be escaped.
+  cat >"$REPORT_DIR/result.json" <<JSON
+{
+  "target": "$target",
+  "level": "$level",
+  "commit": "$commit",
+  "uncommittedChanges": $dirty,
+  "exitCode": $code,
+  "seconds": $((SECONDS - started)),
+  "steps": [$steps
+  ]
+}
+JSON
+  if [[ $code -eq 0 ]]; then
+    printf 'Verification passed in %d s.\n' "$((SECONDS - started))"
+  else
+    printf 'Verification failed with exit code %d. See %s.\n' "$code" "$REPORT_DIR" >&2
+  fi
+  exit "$code"
+}
+
+# run_step <name> <command>...: runs the command and stops the script if it fails.
+run_step() {
+  local name=$1 log="$REPORT_DIR/$1.log" begin=$SECONDS code=0
+  shift
+  printf '==> %s\n' "$name"
+  # In a subshell, so that a step that exits still gets reported. Without standard input, so that
+  # it cannot consume the list of the remaining steps.
+  ("$@") >"$log" 2>&1 </dev/null || code=$?
+  steps+="${steps:+,}
+    {\"name\": \"$name\", \"exitCode\": $code, \"seconds\": $((SECONDS - begin)), \"log\": \"$log\"}"
+  if [[ $code -ne 0 ]]; then
+    tail -n 40 "$log" >&2
+    printf 'FAILED: %s (full log: %s)\n' "$name" "$log" >&2
+    exit "$code"
+  fi
+}
+
+check_environment() {
+  local java=java
+  require_yq
+  git rev-parse --git-dir >/dev/null || die "$EXIT_ENVIRONMENT" 'Not a Git repository'
+  if [[ -n ${JAVA_HOME:-} ]]; then
+    java=$JAVA_HOME/bin/java
+  fi
+  [[ "$("$java" -version 2>&1 || true)" == *'version "21'* ]] ||
+    die "$EXIT_ENVIRONMENT" 'JDK 21 is required. Point JAVA_HOME to a JDK 21.'
+  # Integration tests use Testcontainers. Acceptances check what they need themselves.
+  if compgen -G 'delaymesh-*/src/test/java' >/dev/null &&
+    [[ -n $(find delaymesh-*/src/test/java -name '*IT.java' | head -n 1) ]]; then
+    docker info >/dev/null 2>&1 ||
+      die "$EXIT_ENVIRONMENT" 'Docker is required by the integration tests, but it is not running'
+  fi
+}
+
+check_scope() {
+  # GitHub checks out a detached commit, and passes the branch of the pull request separately.
+  local branch=${GITHUB_HEAD_REF:-} base work=$REPORT_DIR
+  if [[ -z $branch ]]; then
+    branch=$(git symbolic-ref --quiet --short HEAD) ||
+      die "$EXIT_ENVIRONMENT" 'No branch is checked out'
+  fi
+  [[ $branch == "iter/$target-"* ]] ||
+    die "$EXIT_ENVIRONMENT" "Iteration $target is verified on its own branch, not on $branch"
+  base=$(git merge-base origin/main HEAD) ||
+    die "$EXIT_ENVIRONMENT" 'No common commit with origin/main. Run git fetch origin first.'
+  git show origin/main:loop.yaml >"$work/loop.yaml" ||
+    die "$EXIT_ENVIRONMENT" 'origin/main has no loop.yaml'
+  # Committed, staged, unstaged and untracked changes. Without rename detection, a renamed file
+  # is listed with both of its paths.
+  {
+    git diff -z --name-only --no-renames "$base" HEAD &&
+      git diff -z --name-only --no-renames --cached "$base" &&
+      git diff -z --name-only --no-renames "$base" &&
+      git ls-files -z --others --exclude-standard
+  } >"$work/changes" || die "$EXIT_ENVIRONMENT" 'The changes cannot be determined'
+  sort -zu "$work/changes" | scripts/check-scope.sh "$branch" "$work/loop.yaml"
+}
+
+build() {
+  ./mvnw -B -ntp verify || return "$(maven_failure_code "$REPORT_DIR/build.log")"
+}
+
+# acceptance <script>
+acceptance() {
+  local code=0
+  if [[ ! -f $1 ]]; then
+    printf 'Not found: %s\n' "$1"
+    return "$EXIT_FAILED"
+  fi
+  bash "$1" || code=$?
+  case $code in
+    0 | "$EXIT_ENVIRONMENT") return "$code" ;;
+    *) return "$EXIT_FAILED" ;;
+  esac
+}
+
+# Old class files and reports could hide a problem.
+rm -rf target delaymesh-*/target
+mkdir -p "$REPORT_DIR"
+trap write_result EXIT
+trap 'exit 130' INT TERM
+
+printf '==> environment\n'
+check_environment
+if [[ $target =~ ^[0-9] ]]; then
+  run_step scope check_scope
+fi
+run_step manifest scripts/check-loop.sh
+
+target_acceptance=''
+if [[ $target == m* ]]; then
+  target_acceptance=$(ID=$target yq '.milestones[] | select(.id == strenv(ID)) | .acceptance' loop.yaml)
+  open=$(ID=$target yq '.iterations[] | select(.milestone == strenv(ID) and .status != "done") | .id' \
+    loop.yaml)
+  [[ -z $open ]] ||
+    die "$EXIT_ENVIRONMENT" "Milestone $target still has unfinished iterations: ${open//$'\n'/ }"
+elif [[ -n $target ]]; then
+  target_acceptance=$(ID=$target yq '.iterations[] | select(.id == strenv(ID)) | .acceptance' loop.yaml)
+fi
+if [[ -n $target && -z $target_acceptance ]]; then
+  die "$EXIT_ENVIRONMENT" "Not in loop.yaml: $target"
+fi
+
+run_step build build
+
+# Acceptances of this run share the JARs that the first of them installs below target.
+export DELAYMESH_REUSE_JARS=true
+
+case $level in
+  pr) levels='^pr$' ;;
+  daily) levels='^(pr|daily)$' ;;
+  release) levels='^(pr|daily|release)$' ;;
+esac
+finished=$(LEVELS=$levels yq '.iterations[] |
+  select(.status == "done" and (.regression | test(strenv(LEVELS)))) |
+  .id + " " + .acceptance' loop.yaml)
+while read -r id script; do
+  if [[ -n $id ]]; then
+    run_step "acceptance-$id" acceptance "$script"
+  fi
+  if [[ $script == "$target_acceptance" ]]; then
+    target_acceptance='' # M0 uses the acceptance of its only iteration.
+  fi
+done <<<"$finished"
+if [[ -n $target_acceptance ]]; then
+  run_step "acceptance-$target" acceptance "$target_acceptance"
+fi
