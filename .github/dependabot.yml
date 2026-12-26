@@ -1,0 +1,38 @@
+# Copyright The DelayMesh Authors
+# SPDX-License-Identifier: Apache-2.0
+
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /
+    schedule:
+      interval: weekly
+    # A broken or malicious release is usually noticed within days. Security updates do not wait.
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+      include: scope
+    open-pull-requests-limit: 5
+    groups:
+      maven-plugins:
+        patterns: ['org.apache.maven.plugins:*', 'org.jacoco:*', 'com.diffplug.spotless:*']
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Follows the version that jetcd is built with, see pom.xml.
+      - dependency-name: 'io.grpc:*'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor', 'version-update:semver-patch']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      actions:
+        patterns: ['*']
