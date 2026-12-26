@@ -126,6 +126,15 @@ invalid 'a missing spec' '.iterations[1].name = "gone" |
   .iterations[1].spec = "docs/specs/m1-core/06-gone.md"' 'its spec does not exist'
 invalid 'a missing acceptance' '.iterations[1].name = "gone" |
   .iterations[1].acceptance = "acceptance/m1-core/06-gone/run.sh"' 'its acceptance does not exist'
+milestone_without_acceptance='.milestones[1].acceptance = "acceptance/m1-core/e2e/run.sh"'
+yq "$milestone_without_acceptance" "$fixture/valid.yaml" >"$fixture/ready.yaml"
+expect 0 'accepts a ready milestone without an acceptance' \
+  scripts/check-loop.sh "$fixture/ready.yaml"
+invalid 'a finished milestone without an acceptance' \
+  "$milestone_without_acceptance | .milestones[1].status = \"done\"" \
+  "milestone m1-core is 'done', but its acceptance does not exist"
+invalid 'a ready milestone without a spec' '.milestones[1].spec = "docs/specs/m1-core/gone.md"' \
+  "milestone m1-core is 'ready', but its spec does not exist"
 invalid 'an acceptance in another place' '.iterations[1].acceptance = "delaymesh-timewheel/run.sh"' \
   'unexpected acceptance'
 invalid 'a ready iteration in a draft milestone' '.milestones[1].status = "draft"' \
