@@ -1,0 +1,43 @@
+name: Plugin proposal
+description: Propose a new Sink or storage plugin
+labels: [plugin]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options: [Sink, Storage]
+    validations:
+      required: true
+  - type: input
+    id: target
+    attributes:
+      label: Target system and versions
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Behavior
+      description: |
+        For a Sink: when a delivery counts as successful, which errors can be retried, and how it stays within 30 seconds.
+        For storage: how state changes are made atomic and how `epoch` is checked.
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies and their licenses
+    validations:
+      required: true
+  - type: dropdown
+    id: home
+    attributes:
+      label: Where should it live?
+      options: [In its own repository, In this repository, Not sure]
+    validations:
+      required: true
+  - type: textarea
+    id: maintenance
+    attributes:
+      label: Who will maintain it?
