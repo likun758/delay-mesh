@@ -78,8 +78,10 @@ check_metadata() {
   fetch pull
   require_complete commits commits
   # Merge commits only bring in what has been checked before.
+  # The array keeps the fields of one commit together: without it, yq lists the first field of all
+  # commits, then the second one of all commits, and so on.
   json '.[][] | select((.parents | length) < 2) |
-    (.sha, .author.type // "", .commit.author.email, .commit.message)' commits --nul-output \
+    [.sha, .author.type // "", .commit.author.email, .commit.message] | .[]' commits --nul-output \
     >"$work/fields"
   while IFS= read -r -d '' sha && IFS= read -r -d '' type && IFS= read -r -d '' email &&
     IFS= read -r -d '' message; do
