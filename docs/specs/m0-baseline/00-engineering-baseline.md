@@ -367,6 +367,8 @@ Java 验收程序统一由 `acceptance/run-java.sh <目录>` 编译和运行，�
 | 从 fork 提交的 PR | 检查正常运行，日志中没有任何密钥 |
 | 提交缺少 DCO 签名的 PR | `metadata` 失败，不能合并 |
 
+从 fork 提交的 PR 需要另一个 GitHub 账号，M0 完成时**尚未验证**。工作流不使用自定义密钥，令牌只读，因此不影响 M0 完成；第一个来自 fork 的 PR 到来时，由维护者按上表确认。
+
 ---
 
 ## 8. 边界
@@ -399,10 +401,10 @@ Java 验收程序统一由 `acceptance/run-java.sh <目录>` 编译和运行，�
 
 ## 10. 交付物
 
-- [ ] 根 `pom.xml`、Maven Wrapper、14 个 Java 模块的骨架和管理台目录；
-- [ ] 格式、许可证头、依赖规则和覆盖率检查；
-- [ ] `scripts/verify.sh`、`scripts/check-scope.sh`、`scripts/check-loop.sh`、`scripts/pr-guard.sh`、`scripts/check-contracts.sh`、`scripts/check-secrets.sh`；
-- [ ] `loop.yaml`、`acceptance/run-java.sh`、`acceptance/pom.xml` 和 `acceptance/m0-baseline/00-engineering-baseline/`；
-- [ ] `AGENTS.md`、`CLAUDE.md`，以及 §6.3 要求的治理文件；
-- [ ] `ci.yml`、`pr-guard.yml`、`CODEOWNERS`、Issue 和 PR 模板、Dependabot 配置；
-- [ ] 仓库设置和试运行结果，记录在 M0 最后一个 PR 中。
+- [x] 根 `pom.xml`、Maven Wrapper、14 个 Java 模块的骨架和管理台目录；
+- [x] 格式、许可证头、依赖规则和覆盖率检查；
+- [x] `scripts/verify.sh`、`scripts/check-scope.sh`、`scripts/check-loop.sh`、`scripts/pr-guard.sh`、`scripts/check-contracts.sh`、`scripts/check-secrets.sh`；
+- [x] `loop.yaml`、`acceptance/run-java.sh`、`acceptance/pom.xml` 和 `acceptance/m0-baseline/00-engineering-baseline/`；
+- [x] `AGENTS.md`、`CLAUDE.md`，以及 §6.3 要求的治理文件；
+- [x] `ci.yml`、`pr-guard.yml`、`CODEOWNERS`、Issue 和 PR 模板、Dependabot 配置；
+- [x] 仓库设置和试运行结果，记录在 M0 最后一个 PR 中。

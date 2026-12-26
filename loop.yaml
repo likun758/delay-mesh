@@ -11,7 +11,7 @@ defaults:
   write_paths: [CHANGELOG.md]
 milestones:
   - id: m0-baseline
-    status: ready
+    status: done
     spec: docs/specs/m0-baseline/00-engineering-baseline.md
     acceptance: acceptance/m0-baseline/00-engineering-baseline/run.sh
   - id: m1-core

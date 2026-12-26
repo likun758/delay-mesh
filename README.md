@@ -11,7 +11,7 @@ DelayMesh is an open-source, self-hosted delayed delivery service. Submit a mess
 
 | Milestone | Goal | Status |
 |---|---|---|
-| M0 | Engineering baseline: build, rules, CI | In progress |
+| M0 | Engineering baseline: build, rules, CI | Done |
 | M1 | Core: submit, query, cancel and deliver on a single node | Specs drafted |
 | M2 | High availability: failover, handover, balancing | Specs drafted |
 | M3 | HTTP and Kafka delivery, observability, admin console | Specs drafted |
