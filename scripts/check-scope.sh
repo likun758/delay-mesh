@@ -38,6 +38,27 @@ if [[ ${#changes[@]} -gt $MAX_CHANGES ]]; then
   reject "more than $MAX_CHANGES changed paths cannot be checked"
 fi
 
+# list <title> <path>...
+list() {
+  printf '%s\n' "$1"
+  shift
+  local path
+  for path in "$@"; do
+    printf '  - %s\n' "$(printable "$path")"
+  done
+}
+
+# Listed first, so that they are also reported when the branch itself is rejected.
+protected=()
+for path in ${changes[@]+"${changes[@]}"}; do
+  if matches_any "$path" "${PROTECTED_PATHS[@]}"; then
+    protected+=("$path")
+  fi
+done
+if [[ ${#protected[@]} -gt 0 ]]; then
+  list 'Protected files:' "${protected[@]}"
+fi
+
 is_iteration=false
 allowed=()
 if [[ $branch == iter/* ]]; then
@@ -66,29 +87,15 @@ if [[ $branch == iter/* ]]; then
   [[ ${#allowed[@]} -gt 0 ]] || reject "iteration $id has no write_paths"
 fi
 
-protected=()
 outside=()
-for path in ${changes[@]+"${changes[@]}"}; do
-  if matches_any "$path" "${PROTECTED_PATHS[@]}"; then
-    protected+=("$path")
-  elif $is_iteration && ! matches_any "$path" "${allowed[@]}"; then
-    outside+=("$path")
-  fi
-done
-
-# list <title> <path>...
-list() {
-  printf '%s\n' "$1"
-  shift
-  local path
-  for path in "$@"; do
-    printf '  - %s\n' "$(printable "$path")"
+if $is_iteration; then
+  for path in ${changes[@]+"${changes[@]}"}; do
+    if ! matches_any "$path" "${PROTECTED_PATHS[@]}" "${allowed[@]}"; then
+      outside+=("$path")
+    fi
   done
-}
-
-if [[ ${#protected[@]} -gt 0 ]]; then
-  list 'Protected files:' "${protected[@]}"
 fi
+
 if ! $is_iteration; then
   if [[ ${#protected[@]} -gt 0 ]]; then
     printf 'Allowed, but a maintainer has to look at the files above.\n'
