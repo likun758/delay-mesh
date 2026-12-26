@@ -27,3 +27,5 @@ All current maintainers must agree. A maintainer may step down at any time.
 ## Changing this document
 
 Open a pull request. It follows the same process as a change to the public contracts.
+
+<!-- Trial: this commit is not signed off. -->
