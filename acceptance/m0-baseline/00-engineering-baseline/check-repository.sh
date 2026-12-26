@@ -176,6 +176,10 @@ for branch in iter/99-unknown iter/06-other iter/6-timewheel iter/timewheel; do
   expect 3 "the branch $branch does not exist in loop.yaml" scope "$branch" "$main/TimeWheel.java"
 done
 expect 3 'the iteration is not frozen' scope iter/08-ingress-routing delaymesh-router/A.java
+expect 3 'the iteration is not frozen, and changes a protected file' \
+  scope iter/08-ingress-routing acceptance/m1-core/run.sh
+expect_output '- acceptance/m1-core/run.sh'
+expect_output "iteration 08 is 'draft'"
 expect 3 'the iteration is finished' scope iter/00-engineering-baseline CHANGELOG.md
 expect 0 'another branch changes any module' scope fix/typo delaymesh-router/A.java
 expect 0 'another branch changes AGENTS.md' scope fix/typo AGENTS.md
