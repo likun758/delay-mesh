@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 700" width="1600" height="700">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8A94A6"/></marker><marker id="ahs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#55617A"/></marker></defs>
+<rect width="1600" height="700" fill="#FFFFFF"/>
+<text x="800.0" y="40" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="26" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">列表索引</text>
+<text x="800.0" y="75" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">与调度完全分开：写入可以重复，读取时去重，状态始终来自消息本身</text>
+<rect x="40" y="110" width="420" height="440" rx="12" fill="#fff" stroke="#4A7BD0" stroke-width="2"/>
+<path d="M40 150 v-28 a12 12 0 0 1 12 -12 h396 a12 12 0 0 1 12 12 v28 z" fill="#4A7BD0"/>
+<text x="250.0" y="131" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">写入</text>
+<rect x="65" y="175" width="370" height="90" rx="8" fill="#EEF4FD" stroke="#4A7BD0" stroke-width="1.4"/>
+<text x="250.0" y="209.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">创建成功后</text>
+<text x="250.0" y="233.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">放入内存队列，提交不等待</text>
+<rect x="65" y="297" width="370" height="90" rx="8" fill="#EEF4FD" stroke="#4A7BD0" stroke-width="1.4"/>
+<text x="250.0" y="331.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">后台批量写入</text>
+<text x="250.0" y="355.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">每 200 毫秒，失败重试 3 次</text>
+<rect x="65" y="419" width="370" height="90" rx="8" fill="#EEF4FD" stroke="#4A7BD0" stroke-width="1.4"/>
+<text x="250.0" y="453.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">Leader 每小时补写</text>
+<text x="250.0" y="477.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">未来 2 小时的待投递消息</text>
+<polyline points="250,265 250,294" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="590" y="110" width="420" height="440" rx="12" fill="#fff" stroke="#CF544C" stroke-width="2"/>
+<path d="M590 150 v-28 a12 12 0 0 1 12 -12 h396 a12 12 0 0 1 12 12 v28 z" fill="#CF544C"/>
+<text x="800.0" y="131" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">Redis</text>
+<rect x="615" y="170" width="370" height="200" rx="8" fill="#FDF1F0" stroke="#CF544C" stroke-width="1.4"/>
+<text x="800" y="192" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">按小时和分片的列表索引</text>
+<rect x="640" y="212" width="46" height="20" rx="3" fill="#fff" stroke="#E3B4B1" stroke-width="1.4"/>
+<rect x="694" y="212" width="46" height="20" rx="3" fill="#fff" stroke="#E3B4B1" stroke-width="1.4"/>
+<rect x="748" y="212" width="46" height="20" rx="3" fill="#fff" stroke="#E3B4B1" stroke-width="1.4"/>
+<rect x="802" y="212" width="46" height="20" rx="3" fill="#fff" stroke="#E3B4B1" stroke-width="1.4"/>
+<rect x="856" y="212" width="46" height="20" rx="3" fill="#fff" stroke="#E3B4B1" stroke-width="1.4"/>
+<rect x="910" y="212" width="46" height="20" rx="3" fill="#fff" stroke="#E3B4B1" stroke-width="1.4"/>
+<rect x="640" y="240" width="46" height="20" rx="3" fill="#fff" stroke="#E3B4B1" stroke-width="1.4"/>
+<rect x="694" y="240" width="46" height="20" rx="3" fill="#fff" stroke="#E3B4B1" stroke-width="1.4"/>
+<rect x="748" y="240" width="46" height="20" rx="3" fill="#fff" stroke="#E3B4B1" stroke-width="1.4"/>
+<rect x="802" y="240" width="46" height="20" rx="3" fill="#fff" stroke="#E3B4B1" stroke-width="1.4"/>
+<rect x="856" y="240" width="46" height="20" rx="3" fill="#fff" stroke="#E3B4B1" stroke-width="1.4"/>
+<rect x="910" y="240" width="46" height="20" rx="3" fill="#fff" stroke="#E3B4B1" stroke-width="1.4"/>
+<rect x="640" y="268" width="46" height="20" rx="3" fill="#fff" stroke="#E3B4B1" stroke-width="1.4"/>
+<rect x="694" y="268" width="46" height="20" rx="3" fill="#fff" stroke="#E3B4B1" stroke-width="1.4"/>
+<rect x="748" y="268" width="46" height="20" rx="3" fill="#fff" stroke="#E3B4B1" stroke-width="1.4"/>
+<rect x="802" y="268" width="46" height="20" rx="3" fill="#fff" stroke="#E3B4B1" stroke-width="1.4"/>
+<rect x="856" y="268" width="46" height="20" rx="3" fill="#fff" stroke="#E3B4B1" stroke-width="1.4"/>
+<rect x="910" y="268" width="46" height="20" rx="3" fill="#fff" stroke="#E3B4B1" stroke-width="1.4"/>
+<rect x="640" y="296" width="46" height="20" rx="3" fill="#fff" stroke="#E3B4B1" stroke-width="1.4"/>
+<rect x="694" y="296" width="46" height="20" rx="3" fill="#fff" stroke="#E3B4B1" stroke-width="1.4"/>
+<rect x="748" y="296" width="46" height="20" rx="3" fill="#fff" stroke="#E3B4B1" stroke-width="1.4"/>
+<rect x="802" y="296" width="46" height="20" rx="3" fill="#fff" stroke="#E3B4B1" stroke-width="1.4"/>
+<rect x="856" y="296" width="46" height="20" rx="3" fill="#fff" stroke="#E3B4B1" stroke-width="1.4"/>
+<rect x="910" y="296" width="46" height="20" rx="3" fill="#fff" stroke="#E3B4B1" stroke-width="1.4"/>
+<text x="800" y="345" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">分数 = deliver_at，每个 part 约 10,000 条</text>
+<rect x="615" y="390" width="370" height="64" rx="8" fill="#fff" stroke="#CF544C" stroke-width="1.4"/>
+<text x="800.0" y="411.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">failed 索引</text>
+<text x="800.0" y="435.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">与状态在同一个脚本中更新</text>
+<rect x="615" y="470" width="370" height="64" rx="8" fill="#fff" stroke="#CF544C" stroke-width="1.4"/>
+<text x="800.0" y="503.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">消息状态</text>
+<polyline points="435,342 590,342 590,300 612,300" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="435,464 575,464 575,270 612,270" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="1140" y="110" width="420" height="440" rx="12" fill="#fff" stroke="#4E9A5B" stroke-width="2"/>
+<path d="M1140 150 v-28 a12 12 0 0 1 12 -12 h396 a12 12 0 0 1 12 12 v28 z" fill="#4E9A5B"/>
+<text x="1350.0" y="131" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">查询</text>
+<rect x="1165" y="175" width="370" height="90" rx="8" fill="#F4FAF5" stroke="#4E9A5B" stroke-width="1.4"/>
+<text x="1350.0" y="209.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">按时间倒序读取候选</text>
+<text x="1350.0" y="233.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">合并分片，去掉重复</text>
+<polyline points="1350,265 1350,294" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="1165" y="297" width="370" height="90" rx="8" fill="#F4FAF5" stroke="#4E9A5B" stroke-width="1.4"/>
+<text x="1350.0" y="331.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">批量读取状态并筛选</text>
+<text x="1350.0" y="355.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">跳过已过期的</text>
+<polyline points="1350,387 1350,416" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="1165" y="419" width="370" height="90" rx="8" fill="#F4FAF5" stroke="#4E9A5B" stroke-width="1.4"/>
+<text x="1350.0" y="453.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">返回结果和游标</text>
+<text x="1350.0" y="477.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">最多检查 5,000 条候选</text>
+<polyline points="985,240 1080,240 1080,205 1162,205" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="985,422 1100,422 1100,235 1162,235" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="1055" y="408" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#8A2420" font-weight="700" text-anchor="middle" dominant-baseline="middle">status=failed</text>
+<polyline points="985,502 1120,502 1120,342 1162,342" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="40" y="590" width="1520" height="70" rx="8" fill="#F5F6F8" stroke="#C9D1DF" stroke-width="1.4"/>
+<text x="800" y="614" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">索引缺失只会让消息暂时不在列表中，不影响提交、调度和投递</text>
+<text x="800" y="640" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">查询使用单独的连接，同时最多 4 个</text>
+</svg>

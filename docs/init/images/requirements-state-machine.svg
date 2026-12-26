@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 600" width="1240" height="600">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8A94A6"/></marker><marker id="ahs" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#8A94A6"/></marker><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#55627A"/></marker></defs>
+<rect width="1240" height="600" fill="#FFFFFF"/>
+<text x="620.0" y="42" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="26" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">消息状态机</text>
+<text x="620.0" y="76" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">只有 pending 可以取消，只有 failed 可以重新投递；只允许图中的状态转换</text>
+<circle cx="120" cy="296" r="12" fill="#55627A"/>
+<rect x="200" y="260" width="190" height="72" rx="14" fill="#EEF4FD" stroke="#4A7BD0" stroke-width="2" />
+<text x="295" y="287" font-family="'SF Mono',Menlo,monospace" font-size="18" fill="#1F3B6E" font-weight="700" text-anchor="middle" dominant-baseline="middle">pending</text>
+<text x="295" y="312" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">等待到期或重试</text>
+<rect x="560" y="260" width="190" height="72" rx="14" fill="#FDF5EA" stroke="#D08A3C" stroke-width="2" />
+<text x="655" y="287" font-family="'SF Mono',Menlo,monospace" font-size="18" fill="#7A4A12" font-weight="700" text-anchor="middle" dominant-baseline="middle">delivering</text>
+<text x="655" y="312" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">投递中</text>
+<rect x="940" y="140" width="190" height="72" rx="14" fill="#EEF7EF" stroke="#4E9A5B" stroke-width="2" />
+<text x="1035" y="167" font-family="'SF Mono',Menlo,monospace" font-size="18" fill="#245C30" font-weight="700" text-anchor="middle" dominant-baseline="middle">delivered</text>
+<text x="1035" y="192" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">投递成功</text>
+<rect x="1080" y="129" width="46" height="22" rx="11.0" fill="#4E9A5B" stroke="none" stroke-width="1.5" />
+<text x="1103.0" y="140.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="11" fill="#fff" font-weight="600" text-anchor="middle" dominant-baseline="middle">终态</text>
+<rect x="940" y="380" width="190" height="72" rx="14" fill="#FCEEEE" stroke="#D0544E" stroke-width="2" />
+<text x="1035" y="407" font-family="'SF Mono',Menlo,monospace" font-size="18" fill="#7D2320" font-weight="700" text-anchor="middle" dominant-baseline="middle">failed</text>
+<text x="1035" y="432" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">最终失败</text>
+<rect x="1080" y="369" width="46" height="22" rx="11.0" fill="#D0544E" stroke="none" stroke-width="1.5" />
+<text x="1103.0" y="380.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="11" fill="#fff" font-weight="600" text-anchor="middle" dominant-baseline="middle">终态</text>
+<rect x="200" y="460" width="190" height="72" rx="14" fill="#F5F6F8" stroke="#8A94A6" stroke-width="2" />
+<text x="295" y="487" font-family="'SF Mono',Menlo,monospace" font-size="18" fill="#3B4558" font-weight="700" text-anchor="middle" dominant-baseline="middle">cancelled</text>
+<text x="295" y="512" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">已取消</text>
+<rect x="340" y="449" width="46" height="22" rx="11.0" fill="#8A94A6" stroke="none" stroke-width="1.5" />
+<text x="363.0" y="460.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="11" fill="#fff" font-weight="600" text-anchor="middle" dominant-baseline="middle">终态</text>
+<line x1="132" y1="296" x2="196" y2="296" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="149.56" y="263.2" width="28.88" height="21.6" rx="10.8" fill="#fff" stroke="none" stroke-width="1.5" />
+<text x="164" y="274" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">提交</text>
+<line x1="390" y1="310" x2="556" y2="310" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="458.56" y="319.2" width="28.88" height="21.6" rx="10.8" fill="#fff" stroke="none" stroke-width="1.5" />
+<text x="473" y="330" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">到期</text>
+<path d="M655 260 C655 180, 295 180, 295 256" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="408.48" y="175.2" width="133.04" height="21.6" rx="10.8" fill="#fff" stroke="none" stroke-width="1.5" />
+<text x="475" y="186" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">可重试失败，或投递中节点故障</text>
+<path d="M750 280 C840 280, 860 176, 936 176" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="820.12" y="203.2" width="43.76" height="21.6" rx="10.8" fill="#fff" stroke="none" stroke-width="1.5" />
+<text x="842" y="214" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">投递成功</text>
+<path d="M750 312 C840 312, 860 416, 936 416" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="779.2" y="371.2" width="125.6" height="21.6" rx="10.8" fill="#fff" stroke="none" stroke-width="1.5" />
+<text x="842" y="382" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">不可重试 / 重试用完</text>
+<line x1="295" y1="332" x2="295" y2="456" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="269.4" y="383.2" width="51.2" height="21.6" rx="10.8" fill="#fff" stroke="none" stroke-width="1.5" />
+<text x="295" y="394" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">业务方取消</text>
+<rect x="560" y="470" width="620" height="100" rx="10" fill="#F5F6F8" stroke="#8A94A6" stroke-width="1.2" />
+<text x="870.0" y="497.9" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#3B4558" font-weight="700" text-anchor="middle" dominant-baseline="middle">取消规则</text>
+<text x="870.0" y="520.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">pending（包括等待重试的消息）可以取消，取消后不再发起新的投递</text>
+<text x="870.0" y="542.1" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">其他状态返回冲突错误（HTTP 409）</text>
+<polyline points="940,434 345,434 345,336" fill="none" stroke="#8A94A6" stroke-width="1.6" stroke-dasharray="7 5" marker-end="url(#ah)"/>
+<text x="600" y="434" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12" fill="#5B6680" text-anchor="middle" dominant-baseline="middle" stroke="#fff" stroke-width="10" paint-order="stroke">管理员重新投递（重试次数归零）</text>
+</svg>

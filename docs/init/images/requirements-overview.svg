@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 650" width="1600" height="650">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8A94A6"/></marker><marker id="ahs" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#8A94A6"/></marker><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#55627A"/></marker></defs>
+<rect width="1600" height="650" fill="#FFFFFF"/>
+<text x="800.0" y="42" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="26" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">DelayMesh 系统概览</text>
+<text x="800.0" y="76" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">业务方提交 → 持久化 → 时间轮调度 → 到期投递到 HTTP 接口或 Kafka</text>
+<rect x="40" y="115" width="260" height="235" rx="12" fill="#F3EFFC" stroke="#7E5BC8" stroke-width="2" />
+<text x="170.0" y="139" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#462C86" font-weight="700" text-anchor="middle" dominant-baseline="middle">业务方（任意语言）</text>
+<rect x="62" y="160" width="216" height="44" rx="7" fill="#fff" stroke="#7E5BC8" stroke-width="1.3" />
+<text x="170.0" y="182.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#462C86" font-weight="400" text-anchor="middle" dominant-baseline="middle">POST  提交消息</text>
+<rect x="62" y="218" width="216" height="44" rx="7" fill="#fff" stroke="#7E5BC8" stroke-width="1.3" />
+<text x="170.0" y="240.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#462C86" font-weight="400" text-anchor="middle" dominant-baseline="middle">GET  查询状态</text>
+<rect x="62" y="276" width="216" height="44" rx="7" fill="#fff" stroke="#7E5BC8" stroke-width="1.3" />
+<text x="170.0" y="298.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#462C86" font-weight="400" text-anchor="middle" dominant-baseline="middle">DELETE  取消消息</text>
+<rect x="40" y="370" width="260" height="180" rx="12" fill="#FDF5EA" stroke="#D08A3C" stroke-width="2" />
+<text x="170.0" y="394" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#7A4A12" font-weight="700" text-anchor="middle" dominant-baseline="middle">运维 / 平台管理员</text>
+<circle cx="66" cy="420" r="2.6" fill="#D08A3C"/>
+<text x="77" y="420" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">Web 管理台</text>
+<circle cx="66" cy="450" r="2.6" fill="#D08A3C"/>
+<text x="77" y="450" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">Prometheus 指标</text>
+<circle cx="66" cy="480" r="2.6" fill="#D08A3C"/>
+<text x="77" y="480" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">日志 · 链路追踪</text>
+<circle cx="66" cy="510" r="2.6" fill="#D08A3C"/>
+<text x="77" y="510" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">健康检查 /health /ready</text>
+<rect x="360" y="115" width="820" height="435" rx="12" fill="#F6F9FE" stroke="#4A7BD0" stroke-width="2" />
+<text x="770.0" y="139" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#1F3B6E" font-weight="700" text-anchor="middle" dominant-baseline="middle">DelayMesh 集群</text>
+<rect x="390" y="160" width="230" height="190" rx="12" fill="#fff" stroke="#2F4F86" stroke-width="2" />
+<path d="M390 172 a12 12 0 0 1 12 -12 h206 a12 12 0 0 1 12 12 v26 h-230 z" fill="#2F4F86"/>
+<text x="505.0" y="179" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">① 接入与持久化</text>
+<circle cx="416" cy="228" r="2.6" fill="#2F4F86"/>
+<text x="427" y="228" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">参数校验</text>
+<circle cx="416" cy="264" r="2.6" fill="#2F4F86"/>
+<text x="427" y="264" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">生成 message_id</text>
+<circle cx="416" cy="300" r="2.6" fill="#2F4F86"/>
+<text x="427" y="300" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">先持久化再返回</text>
+<line x1="620" y1="255" x2="653" y2="255" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="655" y="160" width="230" height="190" rx="12" fill="#fff" stroke="#4A7BD0" stroke-width="2" />
+<path d="M655 172 a12 12 0 0 1 12 -12 h206 a12 12 0 0 1 12 12 v26 h-230 z" fill="#4A7BD0"/>
+<text x="770.0" y="179" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">② 时间轮调度</text>
+<circle cx="681" cy="228" r="2.6" fill="#4A7BD0"/>
+<text x="692" y="228" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">内存时间轮</text>
+<circle cx="681" cy="264" r="2.6" fill="#4A7BD0"/>
+<text x="692" y="264" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">1 秒 ~ 30 天</text>
+<circle cx="681" cy="300" r="2.6" fill="#4A7BD0"/>
+<text x="692" y="300" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">秒级精度</text>
+<line x1="885" y1="255" x2="918" y2="255" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="920" y="160" width="230" height="190" rx="12" fill="#fff" stroke="#4E9A5B" stroke-width="2" />
+<path d="M920 172 a12 12 0 0 1 12 -12 h206 a12 12 0 0 1 12 12 v26 h-230 z" fill="#4E9A5B"/>
+<text x="1035.0" y="179" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">③ Sink 投递</text>
+<circle cx="946" cy="228" r="2.6" fill="#4E9A5B"/>
+<text x="957" y="228" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">插件化扩展</text>
+<circle cx="946" cy="264" r="2.6" fill="#4E9A5B"/>
+<text x="957" y="264" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">至少一次投递</text>
+<circle cx="946" cy="300" r="2.6" fill="#4E9A5B"/>
+<text x="957" y="300" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">失败自动重试</text>
+<path d="M390 410 v90 a115.0 10 0 0 0 230 0 v-90" fill="#FCEEEE" stroke="#D0544E" stroke-width="1.8"/>
+<ellipse cx="505.0" cy="410" rx="115.0" ry="10" fill="#fff" stroke="#D0544E" stroke-width="1.8"/>
+<text x="505.0" y="451.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#7D2320" font-weight="700" text-anchor="middle" dominant-baseline="middle">Redis</text>
+<text x="505.0" y="471.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="11" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">消息 · 状态 · 索引</text>
+<path d="M655 410 v90 a115.0 10 0 0 0 230 0 v-90" fill="#EBF7F7" stroke="#2E9A9A" stroke-width="1.8"/>
+<ellipse cx="770.0" cy="410" rx="115.0" ry="10" fill="#fff" stroke="#2E9A9A" stroke-width="1.8"/>
+<text x="770.0" y="451.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#18595A" font-weight="700" text-anchor="middle" dominant-baseline="middle">ETCD</text>
+<text x="770.0" y="471.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="11" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">成员 · 选举 · 时间轮分布</text>
+<line x1="505" y1="350" x2="505" y2="396" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)" marker-start="url(#ahs)"/>
+<line x1="770" y1="350" x2="770" y2="396" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)" marker-start="url(#ahs)"/>
+<text x="1035" y="430" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">消息以 Redis 为准</text>
+<text x="1035" y="454" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">时间轮可随时重建</text>
+<rect x="1240" y="115" width="320" height="435" rx="12" fill="#EEF7EF" stroke="#4E9A5B" stroke-width="2" />
+<text x="1400.0" y="139" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#245C30" font-weight="700" text-anchor="middle" dominant-baseline="middle">下游（Sink）</text>
+<rect x="1262" y="165" width="276" height="70" rx="7" fill="#fff" stroke="#4A7BD0" stroke-width="1.3" />
+<text x="1400.0" y="191.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" fill="#1F3B6E" font-weight="700" text-anchor="middle" dominant-baseline="middle">HTTP 接口</text>
+<text x="1400.0" y="210.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">回调业务服务</text>
+<rect x="1262" y="255" width="276" height="70" rx="7" fill="#fff" stroke="#D08A3C" stroke-width="1.3" />
+<text x="1400.0" y="281.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" fill="#7A4A12" font-weight="700" text-anchor="middle" dominant-baseline="middle">Kafka Topic</text>
+<text x="1400.0" y="300.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">写入指定 topic</text>
+<rect x="1262" y="345" width="276" height="70" rx="7" fill="#fff" stroke="#8A94A6" stroke-width="1.3" stroke-dasharray="6 4" />
+<text x="1400" y="371" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#3B4558" font-weight="700" text-anchor="middle" dominant-baseline="middle">gRPC / RocketMQ / NATS …</text>
+<text x="1400" y="392" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">1.0 之后，通过插件扩展</text>
+<text x="1400" y="470" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">可能重复投递</text>
+<text x="1400" y="494" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">下游用 message_id 去重</text>
+<line x1="300" y1="235" x2="356" y2="235" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="293.72" y="204.1" width="68.56" height="19.8" rx="9.9" fill="#fff" stroke="none" stroke-width="1.5" />
+<text x="328" y="214" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="11" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">HTTP API</text>
+<line x1="300" y1="460" x2="356" y2="460" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="300.54" y="429.1" width="54.92" height="19.8" rx="9.9" fill="#fff" stroke="none" stroke-width="1.5" />
+<text x="328" y="439" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="11" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">管理 API</text>
+<line x1="1180" y1="300" x2="1236" y2="300" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="1187.36" y="269.1" width="41.28" height="19.8" rx="9.9" fill="#fff" stroke="none" stroke-width="1.5" />
+<text x="1208" y="279" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="11" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">到期投递</text>
+<rect x="40" y="575" width="1520" height="52" rx="10" fill="#F5F6F8" stroke="#8A94A6" stroke-width="1.2" />
+<text x="800.0" y="601.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#3B4558" font-weight="700" text-anchor="middle" dominant-baseline="middle">至少一次投递  ·  延时 1 秒 ~ 30 天  ·  payload ≤ 64 KB 透传不解析  ·  Leader 故障 10 秒内接管</text>
+</svg>

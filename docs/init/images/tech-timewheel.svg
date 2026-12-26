@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 860" width="1500" height="860">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8A94A6"/></marker><marker id="ahs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#55617A"/></marker></defs>
+<rect width="1500" height="860" fill="#FFFFFF"/>
+<text x="750.0" y="40" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="26" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">时间轮</text>
+<text x="750.0" y="75" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">定时器只负责准时触发，不执行 IO；内存中只有近期（未来 1 ~ 2 小时）到期的索引，其余留在 Redis</text>
+<rect x="40" y="110" width="600" height="500" rx="12" fill="#fff" stroke="#4A7BD0" stroke-width="2"/>
+<path d="M40 150 v-28 a12 12 0 0 1 12 -12 h576 a12 12 0 0 1 12 12 v28 z" fill="#4A7BD0"/>
+<text x="340.0" y="131" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">单个时间轮：100 毫秒 × 512 个槽位</text>
+<path d="M250.0 210.0 A170 170 0 0 1 294.0 215.8 L279.0 271.8 A112 112 0 0 0 250.0 268.0 z" fill="#4A7BD0" stroke="#A9BFE6"/>
+<path d="M294.0 215.8 A170 170 0 0 1 335.0 232.8 L306.0 283.0 A112 112 0 0 0 279.0 271.8 z" fill="#EEF4FD" stroke="#A9BFE6"/>
+<path d="M335.0 232.8 A170 170 0 0 1 370.2 259.8 L329.2 300.8 A112 112 0 0 0 306.0 283.0 z" fill="#F8FAFE" stroke="#A9BFE6"/>
+<path d="M370.2 259.8 A170 170 0 0 1 397.2 295.0 L347.0 324.0 A112 112 0 0 0 329.2 300.8 z" fill="#EEF4FD" stroke="#A9BFE6"/>
+<path d="M397.2 295.0 A170 170 0 0 1 414.2 336.0 L358.2 351.0 A112 112 0 0 0 347.0 324.0 z" fill="#F8FAFE" stroke="#A9BFE6"/>
+<path d="M414.2 336.0 A170 170 0 0 1 420.0 380.0 L362.0 380.0 A112 112 0 0 0 358.2 351.0 z" fill="#D08A3C" stroke="#A9BFE6"/>
+<path d="M420.0 380.0 A170 170 0 0 1 414.2 424.0 L358.2 409.0 A112 112 0 0 0 362.0 380.0 z" fill="#F8FAFE" stroke="#A9BFE6"/>
+<path d="M414.2 424.0 A170 170 0 0 1 397.2 465.0 L347.0 436.0 A112 112 0 0 0 358.2 409.0 z" fill="#EEF4FD" stroke="#A9BFE6"/>
+<path d="M397.2 465.0 A170 170 0 0 1 370.2 500.2 L329.2 459.2 A112 112 0 0 0 347.0 436.0 z" fill="#F8FAFE" stroke="#A9BFE6"/>
+<path d="M370.2 500.2 A170 170 0 0 1 335.0 527.2 L306.0 477.0 A112 112 0 0 0 329.2 459.2 z" fill="#EEF4FD" stroke="#A9BFE6"/>
+<path d="M335.0 527.2 A170 170 0 0 1 294.0 544.2 L279.0 488.2 A112 112 0 0 0 306.0 477.0 z" fill="#F8FAFE" stroke="#A9BFE6"/>
+<path d="M294.0 544.2 A170 170 0 0 1 250.0 550.0 L250.0 492.0 A112 112 0 0 0 279.0 488.2 z" fill="#EEF4FD" stroke="#A9BFE6"/>
+<path d="M250.0 550.0 A170 170 0 0 1 206.0 544.2 L221.0 488.2 A112 112 0 0 0 250.0 492.0 z" fill="#F8FAFE" stroke="#A9BFE6"/>
+<path d="M206.0 544.2 A170 170 0 0 1 165.0 527.2 L194.0 477.0 A112 112 0 0 0 221.0 488.2 z" fill="#EEF4FD" stroke="#A9BFE6"/>
+<path d="M165.0 527.2 A170 170 0 0 1 129.8 500.2 L170.8 459.2 A112 112 0 0 0 194.0 477.0 z" fill="#4E9A5B" stroke="#A9BFE6"/>
+<path d="M129.8 500.2 A170 170 0 0 1 102.8 465.0 L153.0 436.0 A112 112 0 0 0 170.8 459.2 z" fill="#EEF4FD" stroke="#A9BFE6"/>
+<path d="M102.8 465.0 A170 170 0 0 1 85.8 424.0 L141.8 409.0 A112 112 0 0 0 153.0 436.0 z" fill="#F8FAFE" stroke="#A9BFE6"/>
+<path d="M85.8 424.0 A170 170 0 0 1 80.0 380.0 L138.0 380.0 A112 112 0 0 0 141.8 409.0 z" fill="#EEF4FD" stroke="#A9BFE6"/>
+<path d="M80.0 380.0 A170 170 0 0 1 85.8 336.0 L141.8 351.0 A112 112 0 0 0 138.0 380.0 z" fill="#F8FAFE" stroke="#A9BFE6"/>
+<path d="M85.8 336.0 A170 170 0 0 1 102.8 295.0 L153.0 324.0 A112 112 0 0 0 141.8 351.0 z" fill="#EEF4FD" stroke="#A9BFE6"/>
+<path d="M102.8 295.0 A170 170 0 0 1 129.8 259.8 L170.8 300.8 A112 112 0 0 0 153.0 324.0 z" fill="#F8FAFE" stroke="#A9BFE6"/>
+<path d="M129.8 259.8 A170 170 0 0 1 165.0 232.8 L194.0 283.0 A112 112 0 0 0 170.8 300.8 z" fill="#EEF4FD" stroke="#A9BFE6"/>
+<path d="M165.0 232.8 A170 170 0 0 1 206.0 215.8 L221.0 271.8 A112 112 0 0 0 194.0 283.0 z" fill="#F8FAFE" stroke="#A9BFE6"/>
+<path d="M206.0 215.8 A170 170 0 0 1 250.0 210.0 L250.0 268.0 A112 112 0 0 0 221.0 271.8 z" fill="#EEF4FD" stroke="#A9BFE6"/>
+<polyline points="250,380 263,281" fill="none" stroke="#1F3B6E" stroke-width="3" marker-end="url(#ah)"/>
+<circle cx="250" cy="380" r="7" fill="#1F3B6E"/>
+<text x="250" y="416" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F3B6E" font-weight="700" text-anchor="middle" dominant-baseline="middle">一圈 51.2 秒</text>
+<text x="250" y="438" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">示意图，未画出全部槽位</text>
+<rect x="448" y="231" width="16" height="16" rx="3" fill="#4A7BD0" stroke="#4A7BD0" stroke-width="1.4"/>
+<text x="474" y="240" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="start" dominant-baseline="middle">当前槽位</text>
+<text x="448" y="264" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="start" dominant-baseline="middle">触发剩余圈数为 0 的消息</text>
+<rect x="448" y="311" width="16" height="16" rx="3" fill="#D08A3C" stroke="#D08A3C" stroke-width="1.4"/>
+<text x="474" y="320" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="start" dominant-baseline="middle">一圈之内</text>
+<text x="448" y="344" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="start" dominant-baseline="middle">直接登记到对应槽位</text>
+<rect x="448" y="391" width="16" height="16" rx="3" fill="#4E9A5B" stroke="#4E9A5B" stroke-width="1.4"/>
+<text x="474" y="400" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="start" dominant-baseline="middle">超过一圈</text>
+<text x="448" y="424" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="start" dominant-baseline="middle">记录剩余圈数，每圈减一</text>
+<rect x="448" y="471" width="16" height="16" rx="3" fill="#8A94A6" stroke="#8A94A6" stroke-width="1.4"/>
+<text x="474" y="480" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="start" dominant-baseline="middle">超过 1 小时</text>
+<text x="448" y="504" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="start" dominant-baseline="middle">先登记 1 小时，到时重新计算</text>
+<rect x="680" y="110" width="360" height="500" rx="12" fill="#fff" stroke="#4E9A5B" stroke-width="2"/>
+<path d="M680 150 v-28 a12 12 0 0 1 12 -12 h336 a12 12 0 0 1 12 12 v28 z" fill="#4E9A5B"/>
+<text x="860.0" y="131" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">触发过程</text>
+<rect x="705" y="176" width="310" height="72" rx="8" fill="#F4FAF5" stroke="#4E9A5B" stroke-width="1.4"/>
+<text x="860" y="201" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">到达槽位</text>
+<text x="860" y="226" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">检查系统时间，未到期则重新登记</text>
+<polyline points="860,248 860,279" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="705" y="282" width="310" height="72" rx="8" fill="#F4FAF5" stroke="#4E9A5B" stroke-width="1.4"/>
+<text x="860" y="307" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">移除内存登记</text>
+<text x="860" y="332" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">同一条消息只触发一次</text>
+<polyline points="860,354 860,385" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="705" y="388" width="310" height="72" rx="8" fill="#F4FAF5" stroke="#4E9A5B" stroke-width="1.4"/>
+<text x="860" y="413" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">交给 DueMessageHandler</text>
+<text x="860" y="438" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">立即返回，继续推进</text>
+<polyline points="860,460 860,491" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="705" y="494" width="310" height="72" rx="8" fill="#FDF5EA" stroke="#D08A3C" stroke-width="1.4"/>
+<text x="860" y="519" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">后台线程取得投递权</text>
+<text x="860" y="544" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">已取消的消息在这里被排除</text>
+<rect x="1080" y="110" width="380" height="500" rx="12" fill="#fff" stroke="#7E5BC8" stroke-width="2"/>
+<path d="M1080 150 v-28 a12 12 0 0 1 12 -12 h356 a12 12 0 0 1 12 12 v28 z" fill="#7E5BC8"/>
+<text x="1270.0" y="131" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">在集群中的分布</text>
+<rect x="1105" y="172" width="330" height="60" rx="8" fill="#F3EFFC" stroke="#7E5BC8" stroke-width="1.4"/>
+<text x="1270" y="193" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13.5" fill="#4A3180" font-weight="700" text-anchor="middle" dominant-baseline="middle">message_id 的前缀就是时间轮编号</text>
+<text x="1270" y="215" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">同一条消息始终属于同一个时间轮，不随扩容变化</text>
+<rect x="1105" y="254" width="330" height="60" rx="8" fill="#fff" stroke="#8A94A6" stroke-width="1.4"/>
+<text x="1160" y="285" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">1 号</text>
+<rect x="1212" y="268" width="102" height="32" rx="6" fill="#2F4F87" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="1263" y="285" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">L  node-1</text>
+<rect x="1322" y="268" width="102" height="32" rx="6" fill="#fff" stroke="#4E9A5B" stroke-width="1.4"/>
+<text x="1373" y="285" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#245C30" font-weight="700" text-anchor="middle" dominant-baseline="middle">F  node-2</text>
+<rect x="1105" y="332" width="330" height="60" rx="8" fill="#fff" stroke="#8A94A6" stroke-width="1.4"/>
+<text x="1160" y="363" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">2 号</text>
+<rect x="1212" y="346" width="102" height="32" rx="6" fill="#2F4F87" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="1263" y="363" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">L  node-2</text>
+<rect x="1322" y="346" width="102" height="32" rx="6" fill="#fff" stroke="#4E9A5B" stroke-width="1.4"/>
+<text x="1373" y="363" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#245C30" font-weight="700" text-anchor="middle" dominant-baseline="middle">F  node-3</text>
+<rect x="1105" y="410" width="330" height="60" rx="8" fill="#fff" stroke="#8A94A6" stroke-width="1.4"/>
+<text x="1160" y="441" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">3 号</text>
+<rect x="1212" y="424" width="102" height="32" rx="6" fill="#2F4F87" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="1263" y="441" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">L  node-3</text>
+<rect x="1322" y="424" width="102" height="32" rx="6" fill="#fff" stroke="#4E9A5B" stroke-width="1.4"/>
+<text x="1373" y="441" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#245C30" font-weight="700" text-anchor="middle" dominant-baseline="middle">F  node-1</text>
+<text x="1270" y="508" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#1F3B6E" font-weight="400" text-anchor="middle" dominant-baseline="middle">L = Leader，运行定时器</text>
+<text x="1270" y="534" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#245C30" font-weight="400" text-anchor="middle" dominant-baseline="middle">F = Follower，预先指定的接替者</text>
+<text x="1270" y="574" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">默认每个节点 4 个，随节点增加</text>
+<rect x="40" y="640" width="1420" height="180" rx="12" fill="#FAFBFE" stroke="#8A94A6" stroke-width="1.4"/>
+<text x="750" y="668" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">内存与 Redis 不一致时</text>
+<rect x="65" y="692" width="446" height="108" rx="8" fill="#fff" stroke="#C9D1DF" stroke-width="1.4"/>
+<text x="288" y="716" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">内存中多出消息</text>
+<text x="288" y="744" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">例如消息刚刚被取消</text>
+<text x="288" y="772" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#245C30" font-weight="700" text-anchor="middle" dominant-baseline="middle">取不到投递权，直接忽略</text>
+<rect x="527" y="692" width="446" height="108" rx="8" fill="#fff" stroke="#C9D1DF" stroke-width="1.4"/>
+<text x="750" y="716" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">内存中缺少消息</text>
+<text x="750" y="744" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">例如登记前线程异常中断</text>
+<text x="750" y="772" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#245C30" font-weight="700" text-anchor="middle" dominant-baseline="middle">每分钟对账，立即触发</text>
+<rect x="989" y="692" width="446" height="108" rx="8" fill="#fff" stroke="#C9D1DF" stroke-width="1.4"/>
+<text x="1212" y="716" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">节点重启或切换</text>
+<text x="1212" y="744" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">内存中的索引全部丢失</text>
+<text x="1212" y="772" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#245C30" font-weight="700" text-anchor="middle" dominant-baseline="middle">从 Redis 重新加载近期索引</text>
+</svg>

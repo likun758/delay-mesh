@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 640" width="1600" height="640">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8A94A6"/></marker><marker id="ahs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#55617A"/></marker></defs>
+<rect width="1600" height="640" fill="#FFFFFF"/>
+<text x="800.0" y="40" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="26" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">节点退出</text>
+<text x="800.0" y="75" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">先切换，再收尾；等待慢下游不影响其他节点继续投递</text>
+<line x1="230.0" y1="130" x2="230.0" y2="520" stroke="#DDE3EC" stroke-width="1.4" stroke-dasharray="4 5"/>
+<text x="230.0" y="114" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#5B6680" font-weight="700" text-anchor="middle" dominant-baseline="middle">0 秒</text>
+<line x1="473.0" y1="130" x2="473.0" y2="520" stroke="#DDE3EC" stroke-width="1.4" stroke-dasharray="4 5"/>
+<text x="473.0" y="114" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#5B6680" font-weight="700" text-anchor="middle" dominant-baseline="middle">10 秒</text>
+<line x1="594.5" y1="130" x2="594.5" y2="520" stroke="#DDE3EC" stroke-width="1.4" stroke-dasharray="4 5"/>
+<text x="594.5" y="114" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#5B6680" font-weight="700" text-anchor="middle" dominant-baseline="middle">15 秒</text>
+<line x1="716.0" y1="130" x2="716.0" y2="520" stroke="#DDE3EC" stroke-width="1.4" stroke-dasharray="4 5"/>
+<text x="716.0" y="114" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#5B6680" font-weight="700" text-anchor="middle" dominant-baseline="middle">20 秒</text>
+<line x1="959.0" y1="130" x2="959.0" y2="520" stroke="#DDE3EC" stroke-width="1.4" stroke-dasharray="4 5"/>
+<text x="959.0" y="114" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#5B6680" font-weight="700" text-anchor="middle" dominant-baseline="middle">30 秒</text>
+<line x1="1202.0" y1="130" x2="1202.0" y2="520" stroke="#DDE3EC" stroke-width="1.4" stroke-dasharray="4 5"/>
+<text x="1202.0" y="114" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#5B6680" font-weight="700" text-anchor="middle" dominant-baseline="middle">40 秒</text>
+<line x1="1323.5" y1="130" x2="1323.5" y2="520" stroke="#DDE3EC" stroke-width="1.4" stroke-dasharray="4 5"/>
+<text x="1323.5" y="114" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#5B6680" font-weight="700" text-anchor="middle" dominant-baseline="middle">45 秒</text>
+<line x1="1445.0" y1="130" x2="1445.0" y2="520" stroke="#DDE3EC" stroke-width="1.4" stroke-dasharray="4 5"/>
+<text x="1445.0" y="114" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#5B6680" font-weight="700" text-anchor="middle" dominant-baseline="middle">50 秒</text>
+<text x="210" y="185" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="700" text-anchor="end" dominant-baseline="middle">/ready 返回 503</text>
+<text x="210" y="255" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="700" text-anchor="end" dominant-baseline="middle">交接 Leader</text>
+<text x="210" y="325" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="700" text-anchor="end" dominant-baseline="middle">旧 Leader 的投递</text>
+<text x="210" y="395" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="700" text-anchor="end" dominant-baseline="middle">新 Leader</text>
+<text x="210" y="465" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="700" text-anchor="end" dominant-baseline="middle">撤销注册并退出</text>
+<rect x="230.0" y="160" width="1093.5" height="50" rx="6" fill="#F5F6F8" stroke="#8A94A6" stroke-width="1.4"/>
+<text x="776.75" y="185" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">节点状态 draining；业务端口继续转发，直到投递完成</text>
+<rect x="230.0" y="230" width="364.5" height="50" rx="6" fill="#F6F3FD" stroke="#7E5BC8" stroke-width="1.4"/>
+<text x="412.25" y="255" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">等待交接，通常 1 秒内，最多 15 秒</text>
+<rect x="230.0" y="300" width="1093.5" height="50" rx="6" fill="#FDF5EA" stroke="#D08A3C" stroke-width="1.4"/>
+<text x="776.75" y="325" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">等待已发出的投递完成并写回，交接后最多 30 秒；不再取得新的投递权</text>
+<rect x="254.3" y="370" width="1190.7" height="50" rx="6" fill="#F4FAF5" stroke="#4E9A5B" stroke-width="1.4"/>
+<text x="849.65" y="395" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">更新任期、加载并开始调度，不恢复旧 Leader 投递中的消息</text>
+<rect x="1323.5" y="440" width="121.5" height="50" rx="6" fill="#EEF4FD" stroke="#4A7BD0" stroke-width="1.4"/>
+<text x="1384.25" y="465" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">≤ 5 秒</text>
+<polyline points="230.0,545 230.0,523" fill="none" stroke="#CF544C" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="230.0" y="562" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#8A2420" font-weight="700" text-anchor="middle" dominant-baseline="middle">SIGTERM</text>
+<rect x="230" y="585" width="1215" height="36" rx="8" fill="#FFFAFA" stroke="#CF544C" stroke-width="1.4"/>
+<text x="837" y="603" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#8A2420" font-weight="700" text-anchor="middle" dominant-baseline="middle">最长 50 秒，通常取决于最慢的投递；小于 Kubernetes 的 60 秒退出时限</text>
+</svg>

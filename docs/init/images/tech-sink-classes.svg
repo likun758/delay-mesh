@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 760" width="1500" height="760">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8A94A6"/></marker><marker id="ahs" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#8A94A6"/></marker><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#55627A"/></marker></defs>
+<rect width="1500" height="760" fill="#FFFFFF"/>
+<text x="750.0" y="42" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="26" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">Sink 插件</text>
+<text x="750.0" y="76" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">配置类型由插件定义，新增 Sink 不需要修改核心代码</text>
+<rect x="330" y="110" width="520" height="184" rx="10" fill="#fff" stroke="#4A7BD0" stroke-width="2" />
+<path d="M330 120 a10 10 0 0 1 10 -10 h500 a10 10 0 0 1 10 10 v46 h-520 z" fill="#EEF4FD"/>
+<text x="590.0" y="128" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">«interface»</text>
+<text x="590.0" y="150" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="17" fill="#1F3B6E" font-weight="700" text-anchor="middle" dominant-baseline="middle">Sink&lt;C extends SinkConfig&gt;</text>
+<line x1="330" y1="166" x2="850" y2="166" stroke="#4A7BD0" stroke-width="1.2"/>
+<text x="348" y="190" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">String type() · Class&lt;C&gt; configType()</text>
+<text x="348" y="216" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">void validate(C)           // 提交时调用</text>
+<text x="348" y="242" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">String destination(C)      // 用于下游隔离</text>
+<text x="348" y="268" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">DeliveryResult deliver(DeliveryRequest, C)</text>
+<rect x="980" y="110" width="300" height="184" rx="10" fill="#fff" stroke="#D08A3C" stroke-width="2" />
+<path d="M980 120 a10 10 0 0 1 10 -10 h280 a10 10 0 0 1 10 10 v46 h-300 z" fill="#FDF5EA"/>
+<text x="1130.0" y="140" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="17" fill="#7A4A12" font-weight="700" text-anchor="middle" dominant-baseline="middle">DeliveryResult</text>
+<line x1="980" y1="166" x2="1280" y2="166" stroke="#D08A3C" stroke-width="1.2"/>
+<text x="998" y="190" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">成功</text>
+<text x="998" y="216" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">可重试失败</text>
+<text x="998" y="242" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">不可重试失败</text>
+<text x="998" y="268" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">错误码 · 脱敏后的摘要</text>
+<line x1="850" y1="200" x2="976" y2="200" stroke="#8A94A6" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#ah)"/>
+<rect x="899.18" y="172.1" width="27.64" height="19.8" rx="9.9" fill="#fff" stroke="none" stroke-width="1.5" />
+<text x="913" y="182" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="11" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">返回</text>
+<rect x="130" y="420" width="290" height="158" rx="10" fill="#fff" stroke="#4E9A5B" stroke-width="2" />
+<path d="M130 430 a10 10 0 0 1 10 -10 h270 a10 10 0 0 1 10 10 v46 h-290 z" fill="#EEF7EF"/>
+<text x="275.0" y="450" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="17" fill="#245C30" font-weight="700" text-anchor="middle" dominant-baseline="middle">HttpSink</text>
+<line x1="130" y1="476" x2="420" y2="476" stroke="#4E9A5B" stroke-width="1.2"/>
+<text x="148" y="500" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">url · method</text>
+<text x="148" y="526" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">headers · timeout_ms</text>
+<text x="148" y="552" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">5xx、408、429、超时可重试</text>
+<path d="M275 416 L275 380 L590 380 L590 316" fill="none" stroke="#4A7BD0" stroke-width="1.6" stroke-dasharray="6 4"/>
+<rect x="450" y="420" width="290" height="158" rx="10" fill="#fff" stroke="#D08A3C" stroke-width="2" />
+<path d="M450 430 a10 10 0 0 1 10 -10 h270 a10 10 0 0 1 10 10 v46 h-290 z" fill="#FDF5EA"/>
+<text x="595.0" y="450" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="17" fill="#7A4A12" font-weight="700" text-anchor="middle" dominant-baseline="middle">KafkaSink</text>
+<line x1="450" y1="476" x2="740" y2="476" stroke="#D08A3C" stroke-width="1.2"/>
+<text x="468" y="500" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">bootstrap_servers · topic</text>
+<text x="468" y="526" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">按地址复用 Producer</text>
+<text x="468" y="552" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">acks=all · 开启幂等</text>
+<path d="M595 416 L595 380 L590 380 L590 316" fill="none" stroke="#4A7BD0" stroke-width="1.6" stroke-dasharray="6 4"/>
+<rect x="770" y="420" width="290" height="158" rx="10" fill="#fff" stroke="#8A94A6" stroke-width="2" />
+<path d="M770 430 a10 10 0 0 1 10 -10 h270 a10 10 0 0 1 10 10 v46 h-290 z" fill="#F5F6F8"/>
+<text x="915.0" y="450" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="17" fill="#3B4558" font-weight="700" text-anchor="middle" dominant-baseline="middle">第三方 Sink</text>
+<line x1="770" y1="476" x2="1060" y2="476" stroke="#8A94A6" stroke-width="1.2"/>
+<text x="788" y="500" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">实现 Sink 接口</text>
+<text x="788" y="526" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">独立的 ClassLoader</text>
+<text x="788" y="552" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">不修改核心代码</text>
+<path d="M915 416 L915 380 L590 380 L590 316" fill="none" stroke="#4A7BD0" stroke-width="1.6" stroke-dasharray="6 4"/>
+<path d="M578 318 L590 296 L602 318 z" fill="#fff" stroke="#4A7BD0" stroke-width="1.6"/>
+<text x="700" y="372" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle" font-style="italic">implements</text>
+<rect x="1080" y="330" width="380" height="400" rx="12" fill="#fff" stroke="#7E5BC8" stroke-width="2" />
+<path d="M1080 342 a12 12 0 0 1 12 -12 h356 a12 12 0 0 1 12 12 v26 h-380 z" fill="#7E5BC8"/>
+<text x="1270.0" y="349" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">加载过程</text>
+<rect x="1100" y="385" width="340" height="66" rx="8" fill="#fff" stroke="#7E5BC8" stroke-width="1.2" />
+<text x="1120" y="418" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#462C86" font-weight="700" text-anchor="start" dominant-baseline="middle">① 声明</text>
+<text x="1190" y="407" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="12" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">META-INF/services/</text>
+<text x="1190" y="429" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12" fill="#5B6680" font-weight="400" text-anchor="start" dominant-baseline="middle">com.delaymesh.spi.Sink</text>
+<line x1="1270" y1="451" x2="1270" y2="467" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="1100" y="469" width="340" height="66" rx="8" fill="#fff" stroke="#7E5BC8" stroke-width="1.2" />
+<text x="1120" y="502" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#462C86" font-weight="700" text-anchor="start" dominant-baseline="middle">② 加载</text>
+<text x="1190" y="502" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="12" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">ServiceLoader.load(Sink.class)</text>
+<line x1="1270" y1="535" x2="1270" y2="551" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="1100" y="553" width="340" height="66" rx="8" fill="#fff" stroke="#7E5BC8" stroke-width="1.2" />
+<text x="1120" y="586" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#462C86" font-weight="700" text-anchor="start" dominant-baseline="middle">③ 注册</text>
+<text x="1190" y="575" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="12" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">type → Sink</text>
+<text x="1190" y="597" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12" fill="#5B6680" font-weight="400" text-anchor="start" dominant-baseline="middle">按 sink_type 查找</text>
+<line x1="1270" y1="619" x2="1270" y2="635" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="1100" y="637" width="340" height="66" rx="8" fill="#fff" stroke="#7E5BC8" stroke-width="1.2" />
+<text x="1120" y="670" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#462C86" font-weight="700" text-anchor="start" dominant-baseline="middle">④ 扩展</text>
+<text x="1190" y="659" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="12" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">plugins/&lt;name&gt;/</text>
+<text x="1190" y="681" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12" fill="#5B6680" font-weight="400" text-anchor="start" dominant-baseline="middle">重启节点生效</text>
+</svg>

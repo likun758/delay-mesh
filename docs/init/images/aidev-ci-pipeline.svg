@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 700" width="1600" height="700">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8A94A6"/></marker><marker id="ahs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#55617A"/></marker></defs>
+<rect width="1600" height="700" fill="#FFFFFF"/>
+<text x="800.0" y="40" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="26" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">CI 流水线</text>
+<text x="800.0" y="75" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">每个 PR 通过三个阶段才能合并；故障和性能测试在 main 上定期运行</text>
+<rect x="40" y="110" width="1140" height="300" rx="12" fill="#FAFCFF" stroke="#4A7BD0" stroke-width="2"/>
+<text x="610" y="138" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="17" fill="#1F3B6E" font-weight="700" text-anchor="middle" dominant-baseline="middle">每个 PR</text>
+<rect x="65" y="166" width="350" height="220" rx="12" fill="#fff" stroke="#4A7BD0" stroke-width="2"/>
+<path d="M65 206 v-28 a12 12 0 0 1 12 -12 h326 a12 12 0 0 1 12 12 v28 z" fill="#4A7BD0"/>
+<text x="240.0" y="187" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">检查</text>
+<text x="240" y="232" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="400" text-anchor="middle" dominant-baseline="middle">修改范围与受保护文件</text>
+<text x="240" y="269" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="400" text-anchor="middle" dominant-baseline="middle">格式和静态检查</text>
+<text x="240" y="306" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="400" text-anchor="middle" dominant-baseline="middle">模块依赖规则</text>
+<text x="240" y="343" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="400" text-anchor="middle" dominant-baseline="middle">DCO · 密钥扫描 · 依赖漏洞</text>
+<polyline points="415,276 432,276" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="435" y="166" width="350" height="220" rx="12" fill="#fff" stroke="#7E5BC8" stroke-width="2"/>
+<path d="M435 206 v-28 a12 12 0 0 1 12 -12 h326 a12 12 0 0 1 12 12 v28 z" fill="#7E5BC8"/>
+<text x="610.0" y="187" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">构建与测试</text>
+<text x="610" y="232" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="400" text-anchor="middle" dominant-baseline="middle">全部模块构建</text>
+<text x="610" y="269" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="400" text-anchor="middle" dominant-baseline="middle">单元测试</text>
+<text x="610" y="306" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="400" text-anchor="middle" dominant-baseline="middle">核心模块覆盖率 ≥ 80%</text>
+<text x="610" y="343" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="400" text-anchor="middle" dominant-baseline="middle">OpenAPI 与 proto 兼容性</text>
+<polyline points="785,276 802,276" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="805" y="166" width="350" height="220" rx="12" fill="#fff" stroke="#2F9C99" stroke-width="2"/>
+<path d="M805 206 v-28 a12 12 0 0 1 12 -12 h326 a12 12 0 0 1 12 12 v28 z" fill="#2F9C99"/>
+<text x="980.0" y="187" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">集成与验收</text>
+<text x="980" y="232" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="400" text-anchor="middle" dominant-baseline="middle">Testcontainers 集成测试</text>
+<text x="980" y="269" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="400" text-anchor="middle" dominant-baseline="middle">Redis · ETCD · Kafka</text>
+<text x="980" y="306" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="400" text-anchor="middle" dominant-baseline="middle">当前迭代 · pr 级别的已完成迭代</text>
+<rect x="1240" y="110" width="320" height="300" rx="12" fill="#fff" stroke="#4E9A5B" stroke-width="2"/>
+<path d="M1240 150 v-28 a12 12 0 0 1 12 -12 h296 a12 12 0 0 1 12 12 v28 z" fill="#4E9A5B"/>
+<text x="1400.0" y="131" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">合并</text>
+<rect x="1265" y="172" width="270" height="62" rx="8" fill="#F4FAF5" stroke="#4E9A5B" stroke-width="1.4"/>
+<text x="1400.0" y="204.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">CI 全部通过</text>
+<rect x="1265" y="248" width="270" height="62" rx="8" fill="#F4FAF5" stroke="#4E9A5B" stroke-width="1.4"/>
+<text x="1400.0" y="268.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">人工评审</text>
+<text x="1400.0" y="292.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">所有意见已处理</text>
+<rect x="1265" y="324" width="270" height="62" rx="8" fill="#F4FAF5" stroke="#4E9A5B" stroke-width="1.4"/>
+<text x="1400.0" y="344.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">Squash merge</text>
+<text x="1400.0" y="368.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">进入 main</text>
+<polyline points="1180,276 1237,276" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="1400,410 1400,447" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="40" y="450" width="1520" height="210" rx="12" fill="#fff" stroke="#8A94A6" stroke-width="1.6"/>
+<text x="800" y="478" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="17" fill="#3B4558" font-weight="700" text-anchor="middle" dominant-baseline="middle">合并之后</text>
+<rect x="65" y="502" width="476" height="138" rx="8" fill="#FFFAFA" stroke="#CF544C" stroke-width="1.4"/>
+<text x="303" y="526" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">每日 · 验收与故障测试</text>
+<text x="303" y="558" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="400" text-anchor="middle" dominant-baseline="middle">终止 Leader 和 Controller</text>
+<text x="303" y="586" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="400" text-anchor="middle" dominant-baseline="middle">依赖中断 · 网络隔离</text>
+<text x="303" y="614" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">失败时自动创建 Issue</text>
+<rect x="562" y="502" width="476" height="138" rx="8" fill="#FDF5EA" stroke="#D08A3C" stroke-width="1.4"/>
+<text x="800" y="526" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">每周 · 性能测试</text>
+<text x="800" y="558" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="400" text-anchor="middle" dominant-baseline="middle">投递精度 · 吞吐</text>
+<text x="800" y="586" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="400" text-anchor="middle" dominant-baseline="middle">提交延迟 · 积压</text>
+<text x="800" y="614" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">结果留档，用于对比趋势</text>
+<rect x="1059" y="502" width="476" height="138" rx="8" fill="#F4FAF5" stroke="#4E9A5B" stroke-width="1.4"/>
+<text x="1297" y="526" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">打标签 · 发布</text>
+<text x="1297" y="558" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="400" text-anchor="middle" dominant-baseline="middle">TGZ · 镜像 · 管理台静态包</text>
+<text x="1297" y="586" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="400" text-anchor="middle" dominant-baseline="middle">校验和 · SBOM</text>
+<text x="1297" y="614" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">在干净环境中安装验证</text>
+</svg>

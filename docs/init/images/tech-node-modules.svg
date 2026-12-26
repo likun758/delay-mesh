@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 880" width="1500" height="880">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8A94A6"/></marker><marker id="ahs" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#8A94A6"/></marker><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#55627A"/></marker></defs>
+<rect width="1500" height="880" fill="#FFFFFF"/>
+<text x="750.0" y="42" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="26" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">节点内部模块</text>
+<text x="750.0" y="76" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">模块之间只依赖接口，由 delaymesh-server 完成组装</text>
+<rect x="40" y="110" width="1120" height="600" rx="12" fill="#F6F9FE" stroke="#4A7BD0" stroke-width="2" />
+<text x="600.0" y="134" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#1F3B6E" font-weight="700" text-anchor="middle" dominant-baseline="middle">DelayMesh 节点</text>
+<rect x="80" y="150" width="1040" height="44" rx="8" fill="#fff" stroke="#8A94A6" stroke-width="1.3" stroke-dasharray="6 4" />
+<text x="600" y="172" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#3B4558" font-weight="600" text-anchor="middle" dominant-baseline="middle">可观测：指标 · 日志 · 链路追踪 · 健康检查</text>
+<rect x="80" y="215" width="1040" height="70" rx="7" fill="#fff" stroke="#2F4F86" stroke-width="1.3" />
+<text x="600.0" y="241.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="17" fill="#1F3358" font-weight="700" text-anchor="middle" dominant-baseline="middle">HTTP API</text>
+<text x="600.0" y="260.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">业务 API（8080） · 管理 API（8081，独立端口）</text>
+<rect x="80" y="320" width="1040" height="70" rx="7" fill="#fff" stroke="#7E5BC8" stroke-width="1.3" />
+<text x="600.0" y="346.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="17" fill="#462C86" font-weight="700" text-anchor="middle" dominant-baseline="middle">接入与路由</text>
+<text x="600.0" y="365.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">校验 · 生成 message_id · 选择时间轮 · 先持久化再返回；Leader 不在本节点时转发</text>
+<rect x="380" y="425" width="440" height="110" rx="7" fill="#fff" stroke="#4A7BD0" stroke-width="1.3" />
+<text x="600.0" y="471.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="19" fill="#1F3B6E" font-weight="700" text-anchor="middle" dominant-baseline="middle">时间轮</text>
+<text x="600.0" y="490.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="17" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">每节点多个 · 只负责准时触发，不执行 IO</text>
+<rect x="80" y="440" width="250" height="80" rx="7" fill="#fff" stroke="#2E9A9A" stroke-width="1.3" />
+<text x="205.0" y="471.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#18595A" font-weight="700" text-anchor="middle" dominant-baseline="middle">加载与对账</text>
+<text x="205.0" y="490.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">每小时加载 · 每分钟对账</text>
+<rect x="870" y="440" width="250" height="80" rx="7" fill="#fff" stroke="#4E9A5B" stroke-width="1.3" />
+<text x="995.0" y="471.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#245C30" font-weight="700" text-anchor="middle" dominant-baseline="middle">投递</text>
+<text x="995.0" y="490.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">投递权 · 下游隔离 · 重试</text>
+<rect x="80" y="600" width="500" height="70" rx="7" fill="#fff" stroke="#2E9A9A" stroke-width="1.3" />
+<text x="330.0" y="626.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#18595A" font-weight="700" text-anchor="middle" dominant-baseline="middle">集群</text>
+<text x="330.0" y="645.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">注册 · 选举 · 时间轮分布 · Controller</text>
+<rect x="620" y="600" width="500" height="70" rx="7" fill="#fff" stroke="#D0544E" stroke-width="1.3" />
+<text x="870.0" y="626.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#7D2320" font-weight="700" text-anchor="middle" dominant-baseline="middle">存储插件（Redis）</text>
+<text x="870.0" y="645.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">原子状态转换 · epoch 检查</text>
+<line x1="600" y1="285" x2="600" y2="316" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<line x1="600" y1="390" x2="600" y2="421" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="623.49" y="396.1" width="89.02" height="19.8" rx="9.9" fill="#fff" stroke="none" stroke-width="1.5" />
+<text x="668" y="406" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="11" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">本节点是 Leader</text>
+<line x1="380" y1="480" x2="334" y2="480" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<line x1="820" y1="480" x2="866" y2="480" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<line x1="205" y1="520" x2="205" y2="596" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="180.95" y="548.1" width="48.1" height="19.8" rx="9.9" fill="#fff" stroke="none" stroke-width="1.5" />
+<text x="205" y="558" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="11" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">监听分布</text>
+<line x1="700" y1="535" x2="700" y2="596" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="669.13" y="556.1" width="61.74" height="19.8" rx="9.9" fill="#fff" stroke="none" stroke-width="1.5" />
+<text x="700" y="566" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="11" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">加载索引</text>
+<line x1="995" y1="520" x2="995" y2="596" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="974.36" y="548.1" width="41.28" height="19.8" rx="9.9" fill="#fff" stroke="none" stroke-width="1.5" />
+<text x="995" y="558" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="11" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">投递权 / 结果</text>
+<path d="M255 760 v70 a75.0 10 0 0 0 150 0 v-70" fill="#EBF7F7" stroke="#2E9A9A" stroke-width="1.8"/>
+<ellipse cx="330.0" cy="760" rx="75.0" ry="10" fill="#fff" stroke="#2E9A9A" stroke-width="1.8"/>
+<text x="330.0" y="800.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#18595A" font-weight="700" text-anchor="middle" dominant-baseline="middle">ETCD</text>
+<path d="M795 760 v70 a75.0 10 0 0 0 150 0 v-70" fill="#FCEEEE" stroke="#D0544E" stroke-width="1.8"/>
+<ellipse cx="870.0" cy="760" rx="75.0" ry="10" fill="#fff" stroke="#D0544E" stroke-width="1.8"/>
+<text x="870.0" y="800.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#7D2320" font-weight="700" text-anchor="middle" dominant-baseline="middle">Redis</text>
+<line x1="330" y1="670" x2="330" y2="746" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)" marker-start="url(#ahs)"/>
+<line x1="870" y1="670" x2="870" y2="746" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)" marker-start="url(#ahs)"/>
+<rect x="1220" y="320" width="240" height="70" rx="7" fill="#fff" stroke="#7E5BC8" stroke-width="1.3" />
+<text x="1340.0" y="346.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" fill="#462C86" font-weight="700" text-anchor="middle" dominant-baseline="middle">其他节点</text>
+<text x="1340.0" y="365.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">请求的 Leader 节点</text>
+<rect x="1220" y="445" width="240" height="70" rx="7" fill="#fff" stroke="#4E9A5B" stroke-width="1.3" />
+<text x="1340.0" y="471.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" fill="#245C30" font-weight="700" text-anchor="middle" dominant-baseline="middle">下游 Sink</text>
+<text x="1340.0" y="490.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">HTTP · Kafka …</text>
+<line x1="1120" y1="355" x2="1216" y2="355" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="1137.13" y="326.1" width="61.74" height="19.8" rx="9.9" fill="#fff" stroke="none" stroke-width="1.5" />
+<text x="1168" y="336" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="11" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">gRPC 转发</text>
+<line x1="1120" y1="480" x2="1216" y2="480" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="1147.36" y="451.1" width="41.28" height="19.8" rx="9.9" fill="#fff" stroke="none" stroke-width="1.5" />
+<text x="1168" y="461" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="11" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">到期投递</text>
+<rect x="1247.36" y="405.1" width="41.28" height="19.8" rx="9.9" fill="#fff" stroke="none" stroke-width="1.5" />
+</svg>

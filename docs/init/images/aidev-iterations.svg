@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 800" width="1600" height="800">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8A94A6"/></marker><marker id="ahs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#55617A"/></marker></defs>
+<rect width="1600" height="800" fill="#FFFFFF"/>
+<text x="800.0" y="40" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="26" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">迭代计划</text>
+<text x="800.0" y="75" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">默认按编号顺序进行；◆ 先由维护者确认设计，再开始实现</text>
+<rect x="40" y="110" width="170" height="440" rx="12" fill="#fff" stroke="#8A94A6" stroke-width="2"/>
+<path d="M40 150 v-28 a12 12 0 0 1 12 -12 h146 a12 12 0 0 1 12 12 v28 z" fill="#8A94A6"/>
+<text x="125.0" y="131" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">M0 工程基线</text>
+<text x="125" y="189" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="400" text-anchor="middle" dominant-baseline="middle">仓库结构</text>
+<text x="125" y="255" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="400" text-anchor="middle" dominant-baseline="middle">构建与 CI</text>
+<text x="125" y="321" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="400" text-anchor="middle" dominant-baseline="middle">规则文件</text>
+<text x="125" y="387" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="400" text-anchor="middle" dominant-baseline="middle">修改范围检查</text>
+<text x="125" y="453" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="400" text-anchor="middle" dominant-baseline="middle">开源治理文件</text>
+<rect x="245" y="110" width="1045" height="440" rx="12" fill="#fff" stroke="#4A7BD0" stroke-width="2"/>
+<path d="M245 150 v-28 a12 12 0 0 1 12 -12 h1021 a12 12 0 0 1 12 12 v28 z" fill="#4A7BD0"/>
+<text x="767.5" y="131" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">M1 单机核心</text>
+<rect x="1325" y="110" width="235" height="440" rx="12" fill="#fff" stroke="#7E5BC8" stroke-width="2"/>
+<path d="M1325 150 v-28 a12 12 0 0 1 12 -12 h211 a12 12 0 0 1 12 12 v28 z" fill="#7E5BC8"/>
+<text x="1442.5" y="131" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">M2 高可用</text>
+<rect x="258" y="295" width="150" height="64" rx="8" fill="#EEF4FD" stroke="#4A7BD0" stroke-width="1.4"/>
+<circle cx="282" cy="327" r="14" fill="#4A7BD0"/>
+<text x="282" y="327.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">01</text>
+<text x="350.0" y="327" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">领域模型与契约</text>
+<rect x="436" y="295" width="132" height="64" rx="8" fill="#EEF4FD" stroke="#4A7BD0" stroke-width="1.4"/>
+<circle cx="460" cy="327" r="14" fill="#4A7BD0"/>
+<text x="460" y="327.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">02</text>
+<text x="519.0" y="327" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">最小链路</text>
+<rect x="612" y="175" width="160" height="64" rx="8" fill="#EEF4FD" stroke="#4A7BD0" stroke-width="1.4"/>
+<circle cx="636" cy="207" r="14" fill="#4A7BD0"/>
+<text x="636" y="207.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">03</text>
+<text x="709.0" y="207" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">内部 gRPC 接口</text>
+<polyline points="568,327 590,327 590,207 609,207" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="612" y="260" width="160" height="64" rx="8" fill="#EEF4FD" stroke="#4A7BD0" stroke-width="1.4"/>
+<circle cx="636" cy="292" r="14" fill="#4A7BD0"/>
+<text x="636" y="292.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">04</text>
+<text x="709.0" y="292" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">存储插件</text>
+<polyline points="568,327 590,327 590,292 609,292" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="612" y="345" width="160" height="64" rx="8" fill="#EEF4FD" stroke="#4A7BD0" stroke-width="1.4"/>
+<circle cx="636" cy="377" r="14" fill="#4A7BD0"/>
+<text x="636" y="377.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">05</text>
+<text x="709.0" y="377" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">ETCD 元数据</text>
+<polyline points="568,327 590,327 590,377 609,377" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="612" y="430" width="160" height="64" rx="8" fill="#EEF4FD" stroke="#4A7BD0" stroke-width="1.4"/>
+<circle cx="636" cy="462" r="14" fill="#4A7BD0"/>
+<text x="636" y="462.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">06</text>
+<text x="709.0" y="462" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">时间轮</text>
+<polyline points="568,327 590,327 590,462 609,462" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="806" y="345" width="150" height="64" rx="8" fill="#EEF4FD" stroke="#4A7BD0" stroke-width="2.4"/>
+<circle cx="830" cy="377" r="14" fill="#4A7BD0"/>
+<text x="830" y="377.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">07</text>
+<text x="898.0" y="377" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">成员与选举 ◆</text>
+<rect x="996" y="295" width="130" height="64" rx="8" fill="#EEF4FD" stroke="#4A7BD0" stroke-width="1.4"/>
+<circle cx="1020" cy="327" r="14" fill="#4A7BD0"/>
+<text x="1020" y="327.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">08</text>
+<text x="1078.0" y="327" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">接入与路由</text>
+<rect x="1148" y="295" width="130" height="64" rx="8" fill="#EEF4FD" stroke="#4A7BD0" stroke-width="2.4"/>
+<circle cx="1172" cy="327" r="14" fill="#4A7BD0"/>
+<text x="1172" y="327.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">09</text>
+<text x="1230.0" y="327" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">投递核心 ◆</text>
+<polyline points="210,327 255,327" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="408,327 433,327" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="772,377 803,377" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="881,292 881,342" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="772,207 976,207" fill="none" stroke="#8A94A6" stroke-width="1.6"/>
+<polyline points="772,292 976,292" fill="none" stroke="#8A94A6" stroke-width="1.6"/>
+<polyline points="956,377 976,377" fill="none" stroke="#8A94A6" stroke-width="1.6"/>
+<polyline points="772,462 976,462" fill="none" stroke="#8A94A6" stroke-width="1.6"/>
+<polyline points="976,207 976,462" fill="none" stroke="#8A94A6" stroke-width="1.6"/>
+<polyline points="976,327 993,327" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="1126,327 1145,327" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="1278,327 1308,327 1308,247 1337,247" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="767" y="522" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#1F3B6E" font-weight="700" text-anchor="middle" dominant-baseline="middle">验收：HTTP API 可提交、查询、取消；30 秒的消息按时投递到测试 Sink；重启后不丢</text>
+<rect x="1340" y="215" width="205" height="64" rx="8" fill="#F3EFFC" stroke="#7E5BC8" stroke-width="2.4"/>
+<circle cx="1364" cy="247" r="14" fill="#7E5BC8"/>
+<text x="1364" y="247.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">10</text>
+<text x="1459.5" y="247" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">故障切换与交接 ◆</text>
+<rect x="1340" y="340" width="205" height="64" rx="8" fill="#F3EFFC" stroke="#7E5BC8" stroke-width="2.4"/>
+<circle cx="1364" cy="372" r="14" fill="#7E5BC8"/>
+<text x="1364" y="372.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">11</text>
+<text x="1459.5" y="372" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">Controller 与均衡 ◆</text>
+<polyline points="1442,279 1442,337" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="1442" y="468" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#4A3180" font-weight="700" text-anchor="middle" dominant-baseline="middle">验收：终止任一 Leader</text>
+<text x="1442" y="494" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#4A3180" font-weight="700" text-anchor="middle" dominant-baseline="middle">10 秒内接管，消息不丢</text>
+<rect x="690" y="590" width="870" height="150" rx="12" fill="#fff" stroke="#D08A3C" stroke-width="2"/>
+<path d="M690 630 v-28 a12 12 0 0 1 12 -12 h846 a12 12 0 0 1 12 12 v28 z" fill="#D08A3C"/>
+<text x="1125.0" y="611" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">M3 投递与运维</text>
+<rect x="40" y="590" width="600" height="150" rx="12" fill="#fff" stroke="#4E9A5B" stroke-width="2"/>
+<path d="M40 630 v-28 a12 12 0 0 1 12 -12 h576 a12 12 0 0 1 12 12 v28 z" fill="#4E9A5B"/>
+<text x="340.0" y="611" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">M4 发布 1.0</text>
+<polyline points="1442,550 1442,587" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="690,665 643,665" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="1345" y="652" width="200" height="64" rx="8" fill="#FDF5EA" stroke="#D08A3C" stroke-width="1.4"/>
+<circle cx="1369" cy="684" r="14" fill="#D08A3C"/>
+<text x="1369" y="684.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">12</text>
+<text x="1462.0" y="684" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">HTTP / Kafka Sink</text>
+<rect x="1140" y="652" width="170" height="64" rx="8" fill="#FDF5EA" stroke="#D08A3C" stroke-width="1.4"/>
+<circle cx="1164" cy="684" r="14" fill="#D08A3C"/>
+<text x="1164" y="684.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">13</text>
+<text x="1242.0" y="684" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">可观测</text>
+<rect x="925" y="652" width="180" height="64" rx="8" fill="#FDF5EA" stroke="#D08A3C" stroke-width="1.4"/>
+<circle cx="949" cy="684" r="14" fill="#D08A3C"/>
+<text x="949" y="684.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">14</text>
+<text x="1032.0" y="684" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">管理 API</text>
+<rect x="710" y="652" width="180" height="64" rx="8" fill="#FDF5EA" stroke="#D08A3C" stroke-width="1.4"/>
+<circle cx="734" cy="684" r="14" fill="#D08A3C"/>
+<text x="734" y="684.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">15</text>
+<text x="817.0" y="684" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">管理台</text>
+<polyline points="1345,684 1313,684" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="1140,684 1108,684" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="925,684 893,684" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="400" y="652" width="215" height="64" rx="8" fill="#F4FAF5" stroke="#4E9A5B" stroke-width="1.4"/>
+<circle cx="424" cy="684" r="14" fill="#4E9A5B"/>
+<text x="424" y="684.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">16</text>
+<text x="524.5" y="684" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">打包与部署（beta）</text>
+<rect x="65" y="652" width="240" height="64" rx="8" fill="#F4FAF5" stroke="#4E9A5B" stroke-width="1.4"/>
+<circle cx="89" cy="684" r="14" fill="#4E9A5B"/>
+<text x="89" y="684.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">17</text>
+<text x="202.0" y="684" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">完整验收 AC-1 ~ AC-13</text>
+<polyline points="400,684 308,684" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="353" y="665" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2B6B38" font-weight="400" text-anchor="middle" dominant-baseline="middle">处理反馈</text>
+</svg>

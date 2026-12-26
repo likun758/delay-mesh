@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 790" width="1500" height="790">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8A94A6"/></marker><marker id="ahs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#55617A"/></marker></defs>
+<rect width="1500" height="790" fill="#FFFFFF"/>
+<text x="750.0" y="40" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="26" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">规则与防护</text>
+<text x="750.0" y="75" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">规则说明应该怎么做，自动检查保证越界的修改无法合并</text>
+<rect x="40" y="110" width="420" height="440" rx="12" fill="#fff" stroke="#4A7BD0" stroke-width="2"/>
+<path d="M40 150 v-28 a12 12 0 0 1 12 -12 h396 a12 12 0 0 1 12 12 v28 z" fill="#4A7BD0"/>
+<text x="250.0" y="131" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">规则：开始前就知道</text>
+<rect x="65" y="172" width="370" height="92" rx="8" fill="#EEF4FD" stroke="#4A7BD0" stroke-width="1.4"/>
+<text x="250.0" y="207.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">AGENTS.md</text>
+<text x="250.0" y="231.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">技术栈 · 架构规则 · 安全规则 · 命令</text>
+<rect x="65" y="290" width="370" height="92" rx="8" fill="#EEF4FD" stroke="#4A7BD0" stroke-width="1.4"/>
+<text x="250.0" y="325.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">模块 AGENTS.md</text>
+<text x="250.0" y="349.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">只写该模块特有的约束</text>
+<rect x="65" y="408" width="370" height="92" rx="8" fill="#EEF4FD" stroke="#4A7BD0" stroke-width="1.4"/>
+<text x="250.0" y="443.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">迭代规格</text>
+<text x="250.0" y="467.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">目标 · 接口 · 验收 · 边界</text>
+<rect x="540" y="110" width="420" height="440" rx="12" fill="#fff" stroke="#2F4F87" stroke-width="2"/>
+<path d="M540 150 v-28 a12 12 0 0 1 12 -12 h396 a12 12 0 0 1 12 12 v28 z" fill="#2F4F87"/>
+<text x="750.0" y="131" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">实现：在允许的范围内</text>
+<rect x="565" y="172" width="370" height="92" rx="8" fill="#F1F5FB" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="750.0" y="207.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">AI 或贡献者</text>
+<text x="750.0" y="231.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">隔离的工作目录，没有生产凭据</text>
+<rect x="565" y="290" width="370" height="92" rx="8" fill="#F4FAF5" stroke="#4E9A5B" stroke-width="1.4"/>
+<text x="750.0" y="325.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">允许修改</text>
+<text x="750.0" y="349.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">write_paths 中的路径 · CHANGELOG.md</text>
+<rect x="565" y="408" width="370" height="118" rx="8" fill="#FCECEC" stroke="#CF544C" stroke-width="1.4"/>
+<text x="750" y="430" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15.5" fill="#8A2420" font-weight="700" text-anchor="middle" dominant-baseline="middle">受保护，不能修改</text>
+<text x="750" y="458" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="12.5" fill="#8A2420" font-weight="400" text-anchor="middle" dominant-baseline="middle">acceptance/ · docs/init/ · docs/specs/</text>
+<text x="750" y="481" font-family="'SF Mono',Menlo,Consolas,monospace" font-size="12.5" fill="#8A2420" font-weight="400" text-anchor="middle" dominant-baseline="middle">/AGENTS.md · loop.yaml · .github/ · verify.sh</text>
+<text x="750" y="506" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">需要时使用单独的 PR</text>
+<rect x="1040" y="110" width="420" height="440" rx="12" fill="#fff" stroke="#4E9A5B" stroke-width="2"/>
+<path d="M1040 150 v-28 a12 12 0 0 1 12 -12 h396 a12 12 0 0 1 12 12 v28 z" fill="#4E9A5B"/>
+<text x="1250.0" y="131" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">检查：不能绕过</text>
+<rect x="1065" y="172" width="370" height="92" rx="8" fill="#F4FAF5" stroke="#4E9A5B" stroke-width="1.4"/>
+<text x="1250.0" y="207.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">verify.sh</text>
+<text x="1250.0" y="231.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">本地与 CI 运行相同的检查</text>
+<rect x="1065" y="290" width="370" height="92" rx="8" fill="#F4FAF5" stroke="#4E9A5B" stroke-width="1.4"/>
+<text x="1250.0" y="325.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">CI</text>
+<text x="1250.0" y="349.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">脚本和配置从目标分支读取</text>
+<rect x="1065" y="408" width="370" height="92" rx="8" fill="#F4FAF5" stroke="#4E9A5B" stroke-width="1.4"/>
+<text x="1250.0" y="443.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">CODEOWNERS + 人工评审</text>
+<text x="1250.0" y="467.0" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">受保护的路径由维护者确认</text>
+<polyline points="460,330 537,330" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="498" y="312" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">约束</text>
+<polyline points="960,330 1037,330" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="998" y="312" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">提交</text>
+<polyline points="1250,550 1250,600 250,600 250,553" fill="none" stroke="#D08A3C" stroke-width="1.6" stroke-dasharray="7 5" marker-end="url(#ah)"/>
+<text x="750" y="600" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#7A4A12" font-weight="700" text-anchor="middle" dominant-baseline="middle" stroke="#fff" stroke-width="6" paint-order="stroke">同一类错误第二次出现：写成规则，能自动检查的写成检查</text>
+<rect x="40" y="650" width="1420" height="100" rx="12" fill="#FAFBFE" stroke="#8A94A6" stroke-width="1.4"/>
+<text x="277" y="686" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">验收先行</text>
+<text x="277" y="716" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">脚本先证明能发现错误，再开始实现</text>
+<text x="750" y="686" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">外部判定</text>
+<text x="750" y="716" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">是否完成不以 AI 的说明为准</text>
+<text x="1223" y="686" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">明确停止</text>
+<text x="1223" y="716" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">没有进展或需要越界时，交给人处理</text>
+</svg>

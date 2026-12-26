@@ -1,0 +1,155 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 800" width="1600" height="800">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8A94A6"/></marker><marker id="ahs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#55617A"/></marker></defs>
+<rect width="1600" height="800" fill="#FFFFFF"/>
+<text x="800.0" y="40" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="26" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">增减时间轮</text>
+<text x="800.0" y="75" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">以每个节点 4 个时间轮为例；消息不搬动，变化的是由哪个节点负责</text>
+<rect x="40" y="110" width="490" height="290" rx="12" fill="#fff" stroke="#8A94A6" stroke-width="2"/>
+<path d="M40 150 v-28 a12 12 0 0 1 12 -12 h466 a12 12 0 0 1 12 12 v28 z" fill="#8A94A6"/>
+<text x="285.0" y="131" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">扩容前：3 个节点，12 个时间轮</text>
+<rect x="80.0" y="168" width="110" height="150" rx="8" fill="#F8FAFD" stroke="#8A94A6" stroke-width="1.4"/>
+<text x="135.0" y="188" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">node-1</text>
+<rect x="90.0" y="206" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="111.5" y="221.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">1</text>
+<rect x="137.0" y="206" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="158.5" y="221.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">4</text>
+<rect x="90.0" y="242" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="111.5" y="257.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">7</text>
+<rect x="137.0" y="242" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="158.5" y="257.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">10</text>
+<rect x="230.0" y="168" width="110" height="150" rx="8" fill="#F8FAFD" stroke="#8A94A6" stroke-width="1.4"/>
+<text x="285.0" y="188" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">node-2</text>
+<rect x="240.0" y="206" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="261.5" y="221.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">2</text>
+<rect x="287.0" y="206" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="308.5" y="221.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">5</text>
+<rect x="240.0" y="242" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="261.5" y="257.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">8</text>
+<rect x="287.0" y="242" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="308.5" y="257.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">11</text>
+<rect x="380.0" y="168" width="110" height="150" rx="8" fill="#F8FAFD" stroke="#8A94A6" stroke-width="1.4"/>
+<text x="435.0" y="188" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">node-3</text>
+<rect x="390.0" y="206" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="411.5" y="221.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">3</text>
+<rect x="437.0" y="206" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="458.5" y="221.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">6</text>
+<rect x="390.0" y="242" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="411.5" y="257.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">9</text>
+<rect x="437.0" y="242" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="458.5" y="257.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">12</text>
+<text x="285.0" y="340" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">哈希环：1 ~ 12</text>
+<text x="285.0" y="368" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">每个节点 4 个</text>
+<rect x="555" y="110" width="490" height="290" rx="12" fill="#fff" stroke="#D08A3C" stroke-width="2"/>
+<path d="M555 150 v-28 a12 12 0 0 1 12 -12 h466 a12 12 0 0 1 12 12 v28 z" fill="#D08A3C"/>
+<text x="800.0" y="131" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">① 交接 3 个给新节点</text>
+<rect x="565.0" y="168" width="110" height="150" rx="8" fill="#F8FAFD" stroke="#8A94A6" stroke-width="1.4"/>
+<text x="620.0" y="188" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">node-1</text>
+<rect x="575.0" y="206" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="596.5" y="221.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">1</text>
+<rect x="622.0" y="206" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="643.5" y="221.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">4</text>
+<rect x="575.0" y="242" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="596.5" y="257.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">7</text>
+<rect x="685.0" y="168" width="110" height="150" rx="8" fill="#F8FAFD" stroke="#8A94A6" stroke-width="1.4"/>
+<text x="740.0" y="188" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">node-2</text>
+<rect x="695.0" y="206" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="716.5" y="221.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">2</text>
+<rect x="742.0" y="206" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="763.5" y="221.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">5</text>
+<rect x="695.0" y="242" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="716.5" y="257.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">8</text>
+<rect x="805.0" y="168" width="110" height="150" rx="8" fill="#F8FAFD" stroke="#8A94A6" stroke-width="1.4"/>
+<text x="860.0" y="188" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">node-3</text>
+<rect x="815.0" y="206" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="836.5" y="221.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">3</text>
+<rect x="862.0" y="206" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="883.5" y="221.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">6</text>
+<rect x="815.0" y="242" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="836.5" y="257.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">9</text>
+<rect x="925.0" y="168" width="110" height="150" rx="8" fill="#F4FAF5" stroke="#4E9A5B" stroke-width="1.4"/>
+<text x="980.0" y="188" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">node-4</text>
+<rect x="935.0" y="206" width="43" height="29" rx="5" fill="#FDF5EA" stroke="#D08A3C" stroke-width="1.4"/>
+<text x="956.5" y="221.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#7A4A12" font-weight="700" text-anchor="middle" dominant-baseline="middle">10</text>
+<rect x="982.0" y="206" width="43" height="29" rx="5" fill="#FDF5EA" stroke="#D08A3C" stroke-width="1.4"/>
+<text x="1003.5" y="221.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#7A4A12" font-weight="700" text-anchor="middle" dominant-baseline="middle">11</text>
+<rect x="935.0" y="242" width="43" height="29" rx="5" fill="#FDF5EA" stroke="#D08A3C" stroke-width="1.4"/>
+<text x="956.5" y="257.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#7A4A12" font-weight="700" text-anchor="middle" dominant-baseline="middle">12</text>
+<text x="800.0" y="340" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">哈希环：1 ~ 12，不变</text>
+<text x="800.0" y="368" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">已有消息的负载立即分担</text>
+<rect x="1070" y="110" width="490" height="290" rx="12" fill="#fff" stroke="#4E9A5B" stroke-width="2"/>
+<path d="M1070 150 v-28 a12 12 0 0 1 12 -12 h466 a12 12 0 0 1 12 12 v28 z" fill="#4E9A5B"/>
+<text x="1315.0" y="131" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">② 新建 4 个，就绪后加入哈希环</text>
+<rect x="1080.0" y="168" width="110" height="150" rx="8" fill="#F8FAFD" stroke="#8A94A6" stroke-width="1.4"/>
+<text x="1135.0" y="188" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">node-1</text>
+<rect x="1090.0" y="206" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="1111.5" y="221.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">1</text>
+<rect x="1137.0" y="206" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="1158.5" y="221.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">4</text>
+<rect x="1090.0" y="242" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="1111.5" y="257.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">7</text>
+<rect x="1137.0" y="242" width="43" height="29" rx="5" fill="#4E9A5B" stroke="#4E9A5B" stroke-width="1.4"/>
+<text x="1158.5" y="257.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">13</text>
+<rect x="1200.0" y="168" width="110" height="150" rx="8" fill="#F8FAFD" stroke="#8A94A6" stroke-width="1.4"/>
+<text x="1255.0" y="188" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">node-2</text>
+<rect x="1210.0" y="206" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="1231.5" y="221.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">2</text>
+<rect x="1257.0" y="206" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="1278.5" y="221.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">5</text>
+<rect x="1210.0" y="242" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="1231.5" y="257.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">8</text>
+<rect x="1257.0" y="242" width="43" height="29" rx="5" fill="#4E9A5B" stroke="#4E9A5B" stroke-width="1.4"/>
+<text x="1278.5" y="257.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">14</text>
+<rect x="1320.0" y="168" width="110" height="150" rx="8" fill="#F8FAFD" stroke="#8A94A6" stroke-width="1.4"/>
+<text x="1375.0" y="188" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">node-3</text>
+<rect x="1330.0" y="206" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="1351.5" y="221.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">3</text>
+<rect x="1377.0" y="206" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="1398.5" y="221.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">6</text>
+<rect x="1330.0" y="242" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="1351.5" y="257.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">9</text>
+<rect x="1377.0" y="242" width="43" height="29" rx="5" fill="#4E9A5B" stroke="#4E9A5B" stroke-width="1.4"/>
+<text x="1398.5" y="257.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">15</text>
+<rect x="1440.0" y="168" width="110" height="150" rx="8" fill="#F4FAF5" stroke="#4E9A5B" stroke-width="1.4"/>
+<text x="1495.0" y="188" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">node-4</text>
+<rect x="1450.0" y="206" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="1471.5" y="221.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">10</text>
+<rect x="1497.0" y="206" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="1518.5" y="221.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">11</text>
+<rect x="1450.0" y="242" width="43" height="29" rx="5" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="1471.5" y="257.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#2F4F87" font-weight="700" text-anchor="middle" dominant-baseline="middle">12</text>
+<rect x="1497.0" y="242" width="43" height="29" rx="5" fill="#4E9A5B" stroke="#4E9A5B" stroke-width="1.4"/>
+<text x="1518.5" y="257.5" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">16</text>
+<text x="1315.0" y="340" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">哈希环：1 ~ 16</text>
+<text x="1315.0" y="368" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">约 25% 的新消息进入新时间轮</text>
+<polyline points="530,255 552,255" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="1045,255 1067,255" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="40" y="455" width="1520" height="240" rx="12" fill="#fff" stroke="#7E5BC8" stroke-width="2"/>
+<path d="M40 495 v-28 a12 12 0 0 1 12 -12 h1496 a12 12 0 0 1 12 12 v28 z" fill="#7E5BC8"/>
+<text x="800.0" y="476" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">减少：先退出哈希环，处理完已有的消息后再删除</text>
+<rect x="65" y="530" width="370" height="110" rx="8" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="250" y="558" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="17" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">active</text>
+<text x="250" y="588" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="400" text-anchor="middle" dominant-baseline="middle">在哈希环中</text>
+<text x="250" y="614" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">接收新消息</text>
+<rect x="545" y="530" width="370" height="110" rx="8" fill="#FDF5EA" stroke="#D08A3C" stroke-width="1.4"/>
+<text x="730" y="558" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="17" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">retiring</text>
+<text x="730" y="588" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="400" text-anchor="middle" dominant-baseline="middle">不接收新消息</text>
+<text x="730" y="614" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">旧消息照常触发、重试、查询和取消</text>
+<rect x="1165" y="530" width="370" height="110" rx="8" fill="#F5F6F8" stroke="#8A94A6" stroke-width="1.4"/>
+<text x="1350" y="558" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="17" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">删除</text>
+<text x="1350" y="588" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="400" text-anchor="middle" dominant-baseline="middle">没有任何消息依赖它</text>
+<text x="1350" y="614" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">编号不再使用</text>
+<polyline points="435,560 542,560" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="488" y="544" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">管理员减少</text>
+<polyline points="545,612 438,612" fill="none" stroke="#8A94A6" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#ah)"/>
+<text x="488" y="630" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">再次扩容时恢复</text>
+<polyline points="915,585 1162,585" fill="none" stroke="#8A94A6" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="1038" y="567" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">待投递和投递中都为零</text>
+<text x="1038" y="604" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">保留期已过，经 deleting 删除</text>
+<text x="800" y="668" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#4A3180" font-weight="700" text-anchor="middle" dominant-baseline="middle">节点交接后可以立即下线，不需要等到删除</text>
+<rect x="180" y="745" width="30" height="22" rx="4" fill="#EEF1FA" stroke="#2F4F87" stroke-width="1.4"/>
+<text x="222" y="757" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">原有的时间轮</text>
+<rect x="560" y="745" width="30" height="22" rx="4" fill="#FDF5EA" stroke="#D08A3C" stroke-width="1.4"/>
+<text x="602" y="757" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">正在交接</text>
+<rect x="900" y="745" width="30" height="22" rx="4" fill="#4E9A5B" stroke="#4E9A5B" stroke-width="1.4"/>
+<text x="942" y="757" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="400" text-anchor="start" dominant-baseline="middle">新建的时间轮</text>
+<text x="1200" y="757" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F3B6E" font-weight="700" text-anchor="start" dominant-baseline="middle">节点故障时数量不变，由 Follower 接管</text>
+</svg>
