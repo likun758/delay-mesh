@@ -112,7 +112,7 @@
 
 1. 计算 `key_hash` 和请求指纹；选择时间轮并生成 `message_id`，调用 `reserve`。选不出时间轮时先查询 `idem`，存在则从第 2 步继续，否则按 §4.2 返回错误；
 2. 返回的记录中指纹不同，返回 422；
-3. 记录中的 `deliver_at` 早于 6 天前时，先查询消息的状态：存在则按 `DUPLICATE` 返回；不存在则生成新的 ID，到期时间改为当前时间，用 `replace` 替换。替换失败时重新读取记录。按原来的时间创建会立即过期，`create` 会拒绝；
+3. 记录中的 `deliver_at` 早于 6 天前时，先查询消息的状态：存在并且属于这个幂等键，则按 `DUPLICATE` 返回；否则生成新的 ID，到期时间改为当前时间，用 `replace` 替换。替换失败时重新读取记录。按原来的时间创建会立即过期，`create` 会拒绝；
 4. 按**记录中**的 `message_id` 和 `deliver_at` 创建，不使用本次计算的值；
 5. 根据结果处理：
 
@@ -179,7 +179,9 @@
 5. 注册节点，参加选举；
 6. 启动业务端口。
 
-**ETCD 连接不上是启动失败**，由部署平台重启；**Redis 连接不上不是**，节点完成启动，`/ready` 返回 503，直到 Redis 恢复（[04](04-storage-redis.md)）。启动失败时不能用 `System.exit` 掩盖没有释放的线程，进程应该自行结束。
+**ETCD 和 Redis 连接不上都不是启动失败。** ETCD 不可用时，节点停在第 5 步一直重试，`/health` 可用，`/ready` 返回 503（`NOT_JOINED`），恢复后继续；等待期间收到 `SIGTERM` 时正常退出。Redis 不可用时，节点完成启动，`/ready` 返回 503，直到 Redis 恢复（[04](04-storage-redis.md)）。同名节点超过 30 秒仍在使用时启动失败（[07](07-membership-election.md)）。
+
+启动失败时不能用 `System.exit` 掩盖没有释放的线程，进程应该自行结束。
 
 收到 `SIGTERM` 后依次停止：`/ready` 返回 503 → 停止业务端口，最多等待 10 秒让正在处理的请求完成 → 停止 Controller → 对全部时间轮调用 `onLost` 并等待投递完成 → 撤销注册 → 停止 gRPC → 关闭存储和其他资源。10 在此基础上加入交接。管理端口最后停止。
 
@@ -332,11 +334,12 @@ public final class DelayMeshServer implements AutoCloseable {
 - 在 `application.yml` 中使用相同的名称，如 `DELAYMESH_HTTP_PORT: 8080`。空字符串视为没有配置。
 - `DELAYMESH_STATUS_RETENTION` 是整数加单位 `s`、`m`、`h` 或 `d`，必须大于 0。
 - `DELAYMESH_SINK_<TYPE>_<名称>` 提供给类型为 `<type>` 的 Sink，键是名称的小写形式，下划线转换为连字符。例如 `DELAYMESH_SINK_TEST_MAX_SIZE` 对应 `test` 的 `max-size`。
+- `DELAYMESH_ETCD_ENDPOINTS` 中每个地址的格式是 `http://主机:端口`，`DELAYMESH_REDIS_NODES` 是 `主机:端口`。
 - 端口为 1 ~ 65535，三个端口互不相同。
 
 ### 6.6 时限与指标
 
-- 请求开始 6 秒后，不再开始新的步骤（访问存储、转发或更换时间轮），按尝试次数用完处理：下一步是访问存储时返回 `STORAGE_UNAVAILABLE`，否则返回 `LEADER_UNAVAILABLE`。单个步骤最长 3 秒，因此请求在 10 秒内结束。
+- 用 `System.nanoTime()` 计时，不受系统时间调整的影响。请求开始 6 秒后，不再开始新的步骤（访问存储、转发或更换时间轮），按尝试次数用完处理：下一步是访问存储时返回 `STORAGE_UNAVAILABLE`，否则返回 `LEADER_UNAVAILABLE`。单个步骤最长 3 秒，因此请求在 10 秒内结束。
 - `submitted` 的 `result` 为 `created`、`duplicate` 或错误码的小写形式。`sink_type` 没有对应的 Sink 时记为 `unknown`，避免由请求决定标签的数量。`api` 直接拒绝的请求不计入。
 
 ---
