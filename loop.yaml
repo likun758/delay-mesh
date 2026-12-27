@@ -15,7 +15,7 @@ milestones:
     spec: docs/specs/m0-baseline/00-engineering-baseline.md
     acceptance: acceptance/m0-baseline/00-engineering-baseline/run.sh
   - id: m1-core
-    status: draft
+    status: ready
     spec: docs/specs/m1-core/README.md
     acceptance: acceptance/m1-core/e2e/run.sh
   - id: m2-high-availability
@@ -45,7 +45,7 @@ iterations:
   - id: "01"
     name: domain-model
     milestone: m1-core
-    status: draft
+    status: ready
     execution: loop
     spec: docs/specs/m1-core/01-domain-model.md
     depends_on: ["00"]
