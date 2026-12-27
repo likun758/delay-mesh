@@ -63,7 +63,7 @@ git rebase --signoff main
 - Keep it to one topic. Split a change of more than about 1,000 lines, unless it is an iteration.
 - Fill in the template: what changed, how it was verified, and any known risk.
 
-A maintainer reviews every pull request. All checks must pass and all comments must be resolved before it is merged.
+A maintainer reviews every pull request, except those covered by the authorization in the [development guide, section 5.4](docs/init/04-ai-development-guide.md#54-ai-的运行权限). All checks must pass and all comments must be resolved before it is merged.
 
 ## License
 
