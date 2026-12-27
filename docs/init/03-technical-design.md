@@ -853,6 +853,8 @@ DelayMesh 会代替调用方访问其指定的地址，必须防止被用来访�
 | 503 | `STORAGE_UNAVAILABLE`、`LEADER_UNAVAILABLE`、`NODE_NOT_READY`、`CAPACITY_EXCEEDED` | 暂时不可用，附带 `Retry-After` |
 | 500 | `INTERNAL_ERROR` | 未预期的错误 |
 
+路径不存在、方法不允许和内容类型不支持时，返回 404、405 和 415，`code` 为 `INVALID_ARGUMENT`。
+
 错误信息不包含堆栈、内部地址、payload 和 Sink 配置。503 可以重试，但提交请求超时或返回 `STORAGE_UNAVAILABLE` 时，消息可能已经写入：带幂等键的请求可以安全重试，不带的会产生另一条消息。
 
 ### 12.2 业务 API
