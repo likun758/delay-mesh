@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Time wheels in `delaymesh-timewheel`: the Leader of a time wheel loads its messages of the next one to two hours, triggers each one when it is due, and finds messages that are missing in memory within about a minute.
 - Internal gRPC calls between nodes in `delaymesh-rpc`: a node can hand the creation or cancellation of a message to the Leader of its time wheel, and learns whether a failed call was certainly not executed or possibly was.
 - A contract test for the path from the submission of a message to the result of its delivery, with simple time wheels and a simple delivery, in `delaymesh-test-support`. The test sink can write its deliveries to a file.
 - Plugin interfaces for sinks and storage backends, and the message model they share, in `delaymesh-spi`.
