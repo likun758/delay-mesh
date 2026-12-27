@@ -65,6 +65,8 @@
 4. 检查 `RecordingSink` 收到的请求和存储中的状态；
 5. 依次关闭投递、时间轮和存储，用例失败时也要关闭。
 
+第 1 步和第 5 步在 `@BeforeEach` 和 `@AfterEach` 中执行，因此对子类增加的用例同样有效。
+
 时间轮需要 `DueMessageHandler`，投递又需要 `TimeWheelRegistry`，两者互相引用。测试先创建一个转发对象交给时间轮，投递创建后再设置目标。08 的组装采用相同的做法。
 
 `SimpleTimeWheels` 按到期时间保存消息，规则与 06 相同，但不使用后台线程：
@@ -74,7 +76,7 @@
 - `runUntilIdle` 先推进边界并加载新增的部分，再对已到期的消息调用 `onDue`；
 - `onLost` 和 `fence` 从注册表移除时间轮，不再触发。
 
-`SimpleDelivery` 把到期通知放入队列，已在队列中的消息返回 `false`。`runUntilIdle` 对每条消息依次执行：
+`SimpleDelivery` 把到期通知放入队列，已在队列中的消息返回 `false`。它也不使用后台线程，投递在调用 `runUntilIdle` 的线程中执行。`runUntilIdle` 对每条消息依次执行：
 
 1. 从 `TimeWheelRegistry` 取得时间轮，用它的任期和 60 秒的租约调用 `claim`，返回空则结束；
 2. 用 `SinkRegistry` 投递，再调用 `complete`。可重试的失败在 30 秒后重试，最多 5 次，用完后改为 `failed`；

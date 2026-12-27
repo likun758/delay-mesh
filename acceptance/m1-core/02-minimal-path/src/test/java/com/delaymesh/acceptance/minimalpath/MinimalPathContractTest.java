@@ -129,8 +129,8 @@ class MinimalPathContractTest {
                                     EVENTS.add("close " + name);
                                 }
                                 Object result = method.invoke(real, arguments);
-                                return result instanceof LeadershipListener listener
-                                        ? observedListener(listener, name)
+                                return method.getName().equals("listener")
+                                        ? observedListener((LeadershipListener) result, name)
                                         : result;
                             }));
         }
