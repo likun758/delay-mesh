@@ -18,6 +18,7 @@ import com.delaymesh.spi.storage.StaleEpochException;
 import com.delaymesh.testsupport.RecordingDueMessageHandler;
 import com.delaymesh.testsupport.SimpleTimeWheels;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -157,6 +158,19 @@ class SimpleTimeWheelsTest {
         assertTrue(stage.registry().find(WHEEL).isPresent());
         stage.registry().fence(WHEEL, 2);
         assertStopped(fenced, entry);
+    }
+
+    /** Iteration 09 schedules retries in threads of its own. */
+    @Test
+    void acceptsMessagesFromManyThreads() throws InterruptedException {
+        acquire(1);
+        List<ScheduleEntry> entries = new ArrayList<>();
+        for (int i = 1; i <= 20_000; i++) {
+            entries.add(new ScheduleEntry(Fixture.ref(i).messageId(), fixture.clock.millis()));
+        }
+        Concurrently.run(entries, entry -> assertTrue(wheel().add(entry)), stage::runUntilIdle);
+        assertEquals(entries.size(), due.entries().size());
+        assertEquals(Set.copyOf(entries), Set.copyOf(due.entries()));
     }
 
     private void assertStopped(TimeWheel wheel, ScheduleEntry entry) {

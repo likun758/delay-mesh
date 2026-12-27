@@ -3,14 +3,16 @@
 
 package com.delaymesh.acceptance.minimalpath;
 
-import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.platform.engine.discovery.DiscoverySelectors.selectClass;
 
 import com.delaymesh.common.DueMessageHandler;
+import com.delaymesh.common.Leadership;
+import com.delaymesh.common.LeadershipListener;
 import com.delaymesh.common.SinkRegistry;
+import com.delaymesh.common.SwitchReason;
 import com.delaymesh.common.TimeWheelRegistry;
 import com.delaymesh.spi.PluginContext;
 import com.delaymesh.spi.storage.CreateCommand;
@@ -126,9 +128,27 @@ class MinimalPathContractTest {
                                 if (method.getName().equals("close")) {
                                     EVENTS.add("close " + name);
                                 }
-                                return method.invoke(real, arguments);
+                                Object result = method.invoke(real, arguments);
+                                return result instanceof LeadershipListener listener
+                                        ? observedListener(listener, name)
+                                        : result;
                             }));
         }
+    }
+
+    private static LeadershipListener observedListener(LeadershipListener real, String name) {
+        return new LeadershipListener() {
+            @Override
+            public void onAcquired(Leadership leadership, SwitchReason reason) {
+                EVENTS.add("acquire " + name + " " + leadership.epoch() + " " + reason);
+                real.onAcquired(leadership, reason);
+            }
+
+            @Override
+            public void onLost(String twId, long epoch) {
+                real.onLost(twId, epoch);
+            }
+        };
     }
 
     private static TestExecutionSummary run(
@@ -156,22 +176,26 @@ class MinimalPathContractTest {
     }
 
     @Test
-    void acceptsTheDefaultStagesQuicklyAndClosesThemInOrder() {
+    void acceptsTheDefaultStagesQuicklyAndUsesThemInOrder() {
         TestExecutionSummary summary = run(null, null);
         assertPasses(summary);
         long millis = summary.getTimeFinished() - summary.getTimeStarted();
-        List<String> expected = new ArrayList<>();
-        for (int i = 0; i < summary.getTestsFoundCount(); i++) {
-            expected.addAll(
-                    List.of(
-                            "init storage",
-                            "close delivery",
-                            "close time wheels",
-                            "close storage"));
+        assertTrue(millis < LIMIT.toMillis(), () -> "took " + millis + " ms");
+        List<String> starts =
+                List.of(
+                        "init storage",
+                        "acquire time wheels 1 FAILOVER",
+                        "acquire delivery 1 FAILOVER");
+        List<String> ends = List.of("close delivery", "close time wheels", "close storage");
+        int tests = 0;
+        for (int from = 0; from < EVENTS.size(); tests++) {
+            int to = EVENTS.subList(from, EVENTS.size()).indexOf("close storage") + from + 1;
+            List<String> events = EVENTS.subList(from, to);
+            assertEquals(starts, events.subList(0, 3));
+            assertEquals(ends, events.subList(events.size() - 3, events.size()));
+            from = to;
         }
-        assertAll(
-                () -> assertTrue(millis < LIMIT.toMillis(), () -> "took " + millis + " ms"),
-                () -> assertEquals(expected, EVENTS));
+        assertEquals(summary.getTestsFoundCount(), tests);
     }
 
     /** The contract is also used for iteration 09, whose retries are at other times. */

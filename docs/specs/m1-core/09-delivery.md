@@ -187,7 +187,7 @@ public interface RetryPolicy {
 
 | 编号 | 验收项 | 判定方式 |
 |---|---|---|
-| 1 | 通过 `MinimalPathContract` | 用 `DeliveryEngine` 替换投递环节 |
+| 1 | 通过 `MinimalPathContract` | 用 `DeliveryEngine` 替换投递环节。`runUntilIdle` 要等到读取队列、等待队列和投递中都没有消息，不能只用 `awaitIdle`，它只等待已启动的投递 |
 | 2 | §4.2、§4.3 表格中的每一行都有用例 | 使用可以指定故障的内存存储和 `RecordingSink` |
 | 3 | 下游隔离：一个下游每次响应 25 秒并积压 1,000 条，另一个下游的 1,000 条消息在 5 秒内全部送达 | 单元测试 |
 | 4 | 下游并发不超过 200，节点并发不超过 1,000 | 记录 Sink 中同时执行的最大数量 |

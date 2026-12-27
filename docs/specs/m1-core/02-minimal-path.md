@@ -80,7 +80,11 @@
 2. 用 `SinkRegistry` 投递，再调用 `complete`。可重试的失败在 30 秒后重试，最多 5 次，用完后改为 `failed`；
 3. `complete` 返回 `true` 并且需要重试时，才调用 `TimeWheel.add`；返回 `false` 时忽略本次结果。
 
+注册表中没有该时间轮时，直接结束。`onLost` 清除该时间轮在队列中的消息。
+
 失败的分类与 [09 §4.2](09-delivery.md#42-结果处理) 相同。`claim` 时任期过期则调用 `fence` 并结束；其他存储异常直接抛出，使测试失败。它不恢复中断的投递，这由 09 实现。
+
+**两个类都必须线程安全。** 06 在后台线程中加载并调用 `onDue`，09 在虚拟线程中调用 `find`、`add` 和 `fence`，它们分别与这里的另一个环节组合。调用 `onDue`、存储或 Sink 时不能持有锁。
 
 ---
 
@@ -153,7 +157,7 @@ public final class SimpleDelivery implements DeliveryStage {
 
 **用例不能假定具体的实现**：重试间隔由投递环节决定，09 的间隔逐次加倍并带有随机偏移，因此用例推进足够长的时间（5 次重试至少需要 20 分钟），只检查次数和最终状态。
 
-**`createStorage` 和 `config` 的用法与 `StoragePluginContract` 相同**，每个用例使用不同的 `clusterName`。
+**`createStorage` 和 `config` 的用法与 `StoragePluginContract` 相同**，每次执行用例都使用新的随机 `clusterName`，避免与以前留在 Redis 中的数据冲突。
 
 **`SinkRegistry` 由契约测试提供**，只支持 `test`，并使用字段 `sink` 投递。它只需要识别各用例自己使用的 `sink_config`，不为此引入 JSON 库。
 
@@ -175,7 +179,7 @@ public final class SimpleDelivery implements DeliveryStage {
 | `node_id` | 字符串或 `null` | 系统属性 `delaymesh.test.node`，没有设置时为 `null` |
 | `result` | 字符串 | `success`、`retryable_failure` 或 `permanent_failure` |
 
-- 每次投递时读取系统属性。文件不存在时创建，已存在时追加。
+- 每次投递时读取系统属性。文件不存在时创建，已存在时追加；不创建目录。
 - 一行（包括换行符）只调用一次写入，因此多个线程和多个进程可以写同一个文件。
 - 写入失败时抛出 `UncheckedIOException`，不能忽略，否则验收会把它当作没有投递。
 - 不写入 payload。
@@ -200,11 +204,11 @@ public final class SimpleDelivery implements DeliveryStage {
 |---|---|---|
 | 1 | 默认的内存实现通过全部场景 | 运行继承 `MinimalPathContract` 的测试 |
 | 2 | 用例能发现错误 | 分别接入故意写错的实现，每种至少有一个用例失败。至少包括三种：到期不触发、不取得投递权就投递、忽略写回失败（`complete` 没有写入结果并返回 `false`，仍当作成功） |
-| 3 | 不依赖真实时间 | 全部用例在 10 秒内完成 |
+| 3 | 不依赖真实时间，`advance` 在每个到期时间停下来 | 全部用例在 10 秒内完成 |
 | 4 | 写入文件的投递记录格式正确 | 两个进程同时各写 1,000 行，每行都能解析，字段与 §6 一致；用 `ServiceLoader` 能找到 `RecordingSink` |
 | 5 | 发布的模块不依赖 `test-support` | 检查 Maven 依赖，只允许 `test` 范围 |
 
-`MinimalPathContract` 必须覆盖：
+`MinimalPathContract` 必须覆盖以下场景，每个场景至少一个用例。"到期前没有投递"的检查方法是：先推进到到期时间的前 1 毫秒，确认没有投递，再推进 1 毫秒。
 
 | 场景 | 预期 |
 |---|---|
@@ -214,8 +218,8 @@ public final class SimpleDelivery implements DeliveryStage {
 | 不可重试失败 | 投递一次，状态为 `failed`，`last_error` 不为空 |
 | 重试次数用完 | 首次投递加 5 次重试后变为 `failed` |
 | 到期时间在加载边界之后，如 3 小时后 | 提交时 `add` 返回 `false`，到期前没有投递，推进到到期时间后投递一次 |
-| 同一条消息重复触发，包括投递完成之后 | 只投递一次 |
-| 时间轮停止后再以更大的任期接管 | 停止期间到期的消息不投递，接管后投递；存储中的任期已更新 |
+| 同一条消息重复触发，包括投递完成之后 | 通过 `DeliveryStage.handler()` 再次触发，只投递一次。触发的时间不早于到期时间，也不检查 `onDue` 的返回值，因为它们取决于具体的实现 |
+| 时间轮停止后再以更大的任期接管 | 依次调用两个监听方的 `onLost` 来停止，停止期间到期的消息不投递；接管后、运行任何环节之前，存储中的任期已更新；随后投递 |
 
 ---
 

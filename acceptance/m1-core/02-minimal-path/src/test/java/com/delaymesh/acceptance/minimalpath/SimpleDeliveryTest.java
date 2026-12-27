@@ -258,6 +258,30 @@ class SimpleDeliveryTest {
     }
 
     @Test
+    void onLostClearsTheQueue() {
+        stage.handler().onDue(fixture.create(1, Duration.ZERO, EPOCH));
+        stage.listener().onLost(WHEEL, EPOCH);
+        stage.runUntilIdle();
+        assertEquals(MessageStatus.PENDING, fixture.state(1).status());
+        assertEquals(List.of(), requests);
+    }
+
+    /** Iteration 06 triggers messages in threads of its own. */
+    @Test
+    void acceptsMessagesFromManyThreads() throws InterruptedException {
+        int messages = 4_000;
+        List<ScheduleEntry> entries = new ArrayList<>();
+        for (int i = 1; i <= messages; i++) {
+            entries.add(fixture.create(i, Duration.ZERO, EPOCH));
+        }
+        Concurrently.run(
+                entries, entry -> assertTrue(stage.handler().onDue(entry)), stage::runUntilIdle);
+        assertEquals(messages, requests.size());
+        assertEquals(
+                messages, requests.stream().map(DeliveryRequest::messageId).distinct().count());
+    }
+
+    @Test
     void doesNothingWithoutATimeWheel() {
         leader = false;
         assertEquals(MessageStatus.PENDING, deliver("test").status());

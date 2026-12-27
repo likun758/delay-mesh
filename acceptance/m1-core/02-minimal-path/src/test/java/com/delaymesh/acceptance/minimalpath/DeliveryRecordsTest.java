@@ -151,7 +151,7 @@ class DeliveryRecordsTest {
 
     @Test
     void reportsThatItCannotWrite() {
-        System.setProperty(FILE, directory.resolve("missing").resolve("file").toString());
+        System.setProperty(FILE, directory.toString());
         assertThrows(
                 UncheckedIOException.class,
                 () -> sink.deliver(request(1), new RecordingSinkConfig("d", null, null, null)));

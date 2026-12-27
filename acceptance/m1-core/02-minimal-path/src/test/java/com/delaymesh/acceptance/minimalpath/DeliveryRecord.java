@@ -14,7 +14,8 @@ final class DeliveryRecord {
     private static final String STRING =
             "\"(?:[^\"\\\\\\x00-\\x1f]++|\\\\[\"\\\\/bfnrt]|\\\\u[0-9a-fA-F]{4})*+\"";
     private static final Pattern FIELD =
-            Pattern.compile("(" + STRING + "):(" + STRING + "|0|-?[1-9][0-9]*|null)(,|$)");
+            Pattern.compile(
+                    "\\s*(" + STRING + ")\\s*:\\s*(" + STRING + "|0|-?[1-9][0-9]*|null)\\s*(,|$)");
     private static final Pattern ESCAPE = Pattern.compile("\\\\(?:u(....)|(.))");
 
     private DeliveryRecord() {}
