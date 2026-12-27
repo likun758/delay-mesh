@@ -36,6 +36,10 @@ public interface TimeWheel {
 
     void start();
 
-    /** Stops the time wheel. After it returns, no message is triggered any more. */
+    /**
+     * Stops the time wheel. After it returns, no further message is triggered. One that is being
+     * triggered at this moment may still reach the handler, because the time wheel may be stopped
+     * by its own handler and cannot wait for it.
+     */
     void stop();
 }

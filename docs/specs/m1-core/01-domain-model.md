@@ -474,7 +474,7 @@ public interface TimeWheel {
     boolean add(ScheduleEntry entry);      // 重复登记时覆盖；超出加载边界或已停止时返回 false
     void remove(String messageId);         // 不存在时忽略
     void start();
-    void stop();                           // 返回后不再触发
+    void stop();                           // 返回后不再开始新的触发
 }
 
 public interface TimeWheelRegistry {
