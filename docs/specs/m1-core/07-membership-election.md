@@ -68,8 +68,11 @@
 
 1. 启动 `EtcdMirror`，创建租约；
 2. 在一个事务中写入 `nodes/{node_id}` 和 `workers/{worker_id}`，条件是两者都不存在。`worker_id` 从副本中没有使用的编号里随机选择，冲突时换一个；
-3. `nodes/{node_id}` 已存在且 `instance_id` 不同时，每秒重试，超过 30 秒则启动失败；
-4. 租约消失后，用原来的 `instance_id` 重新注册，优先使用原来的 `worker_id`。`localNode()` 在此期间保留原来的值。
+3. `nodes/{node_id}` 已存在且 `instance_id` 不同时，每秒重试，从第一次发现同名节点起超过 30 秒则启动失败，抛出 `IllegalStateException`；
+4. `nodes/{node_id}` 已存在且 `instance_id` 是自己的，例如上次写入超时但实际已成功时，在事务中用当前的租约更新它，条件是它的版本没有改变。`workers/{worker_id}` 属于自己时同样处理。这不是同名冲突；
+5. 租约消失后，用原来的 `instance_id` 重新注册，优先使用原来的 `worker_id`，它已被其他节点使用时换一个。`localNode()` 在此期间保留原来的值。如果同名的另一个进程已经注册，则一直重试，不停止已有的时间轮：它们的 Leader 会被 Controller 更换，届时按 §4.5 停止。
+
+`start` 时 ETCD 不可用，则持续重试，不计入 30 秒。`close` 使等待中的 `start` 结束，并抛出 `IllegalStateException`。
 
 节点状态由 `server` 通过 `updateStatus` 上报。`not_ready` 的节点不会被指定为新的 Leader，但保留已有的 Leader：依赖故障时转移 Leader 没有帮助。
 
@@ -77,18 +80,22 @@
 
 - 注册成功且 `controller` 不存在时，在事务中创建它，绑定节点的租约。条件同时包含"本节点的注册仍然存在"。
 - 当选后，每次写入都附带条件 `SameCreation("controller", 任期)`。条件不满足时立即停止 Controller 的工作，回到竞选状态。
+- `controller` 只记录 `node_id`。它与节点的注册绑定同一个租约，会同时消失，因此本进程注册成功后，`node_id` 相同的 `controller` 一定是本进程创建的，它的创建版本号就是任期。
+- `ClusterController.close` 在事务中删除自己的 `controller`，使其他节点立即接替。
 - 失去连接时不主动放弃，由事务条件保证旧 Controller 无法写入。
 
 ### 4.3 Controller 的计算
 
 在单个线程中执行，由副本的变化触发，另外每 5 秒检查一次。依次执行：
 
-1. **核对元数据**，只在当选后执行一次。按[技术方案 §6.4](../../init/03-technical-design.md#64-集群初始化) 比对 ETCD 与 Redis，缺少的互相补写，`epoch` 和下一个编号取较大值；
-2. **首次初始化**：两边都没有时间轮时，创建 `DELAYMESH_TIMEWHEELS_PER_NODE` 个；
+1. **核对元数据**，只在当选后执行一次。按[技术方案 §6.4](../../init/03-technical-design.md#64-集群初始化) 比对 ETCD 与 Redis，缺少的互相补写，下一个编号取较大值。ETCD 中的 `epoch` 小于 Redis 时，改为 Redis 中的值并清空 Leader，第 3 步指定 Leader 时再加一；相等是正常情况，不做任何修改。`epoch` 已是最大值的时间轮跳过，两边只有这样的时间轮时，按没有时间轮处理，但编号不重复使用。超过一个事务的上限时分批进行；
+2. **首次初始化**：两边都没有时间轮，并且至少有一个 `ready` 的节点时，创建 `DELAYMESH_TIMEWHEELS_PER_NODE` 个；
 3. **指定 Leader**：处理没有有效 Leader 的时间轮；
 4. **完成创建**：`creating` 的时间轮全部为 `running` 后，在一个事务中改为 `active`，并发布哈希环，版本加一。
 
-"没有有效 Leader"指 `leader` 为空，或 `leader` 所在的节点未注册，或 `leader_instance` 与注册信息不一致。处理方式是选择 Leader 最少的 `ready` 节点（相同时按 `node_id` 排序），`epoch` 加一，`status` 改为 `switching`，`switch_reason` 为 `failover`。没有可选的节点时改为 `unassigned`。
+"没有有效 Leader"指 `leader` 为空，或 `leader` 所在的节点未注册，或 `leader_instance` 与注册信息不一致。处理方式是选择 Leader 最少的 `ready` 节点（相同时按 `node_id` 排序），`epoch` 加一，`status` 改为 `switching`，`switch_reason` 为 `failover`。没有可选的节点时改为 `unassigned`，`epoch` 不变。
+
+按 Redis 补回的时间轮直接成为 `active`，并在同一个事务中加入哈希环，不等待它们开始运行：其中已有消息，需要尽快恢复。Leader 就绪之前，提交到它们的请求可能失败。
 
 核对元数据失败，例如 Redis 不可用时，不执行后面的步骤，5 秒后重试。否则可能把"读不到"误认为"没有"，重新创建一批时间轮。
 
@@ -98,7 +105,7 @@
 2. 调用 `saveTimeWheel` 写入 Redis；
 3. 指定 Leader。
 
-第 2 步完成前不指定 Leader，否则 Leader 找不到 `hash_tag`。中断后，新 Controller 从 `creating` 的记录继续。
+第 2 步完成前不指定 Leader，否则 Leader 找不到 `hash_tag`。第 2 步失败时，在下一次检查时重试。中断后，新 Controller 从 `creating` 的记录继续。
 
 ### 4.5 本节点的角色变化
 
@@ -108,15 +115,15 @@
 |---|---|
 | 新增，或 `epoch` 更大 | 依次调用各 `LeadershipListener.onAcquired`，成功后在事务中把 `status` 改为 `running` |
 | 接管失败 | 对全部监听方调用 `onLost`，1 秒后重试，直到成功或 Leader 被更换 |
-| 不再是 Leader | 依次调用 `onLost` |
+| 不再是 Leader | 依次调用 `onLost`。一个监听方抛出异常时，仍然通知其余的 |
 
-- 不同的时间轮并行处理，同一个时间轮的通知依次执行。
+- 不同的时间轮并行处理，同一个时间轮的通知依次执行。关闭时也一样：先等待正在执行的 `onAcquired`，再调用 `onLost`。
 - **与 ETCD 断开时不调用 `onLost`**，见[技术方案 §8.5](../../init/03-technical-design.md#85-与-etcd-断开)。
 - 租约过期但记录没有改变时，时间轮继续工作。
 
 ### 4.6 `ClusterView`
 
-`leaderOf` 对 `unassigned` 或 Leader 节点未注册的时间轮返回空；与 ETCD 断开时，按最后的副本回答。
+`leaderOf` 对没有有效 Leader（§4.3）的时间轮返回空；与 ETCD 断开时，按最后的副本回答。
 
 `learn` 得到的信息单独保存，查询时与副本比较，`epoch` 或版本更大的优先。副本更新到相同或更大的值后，丢弃它。
 
@@ -147,7 +154,7 @@ public interface ClusterModule extends AutoCloseable {
 }
 
 public interface ClusterMembership extends AutoCloseable {
-    void start();                                      // 注册成功后返回；同名节点持续存在时抛出异常
+    void start();                                      // 注册成功后返回；同名节点持续存在时抛出 IllegalStateException
     void updateStatus(NodeStatus status);              // 异步写入，断开时在恢复后补写
     boolean connected();                               // 与 ETCD 的连接状态
     @Override void close();                            // 对全部时间轮调用 onLost，撤销租约
@@ -164,10 +171,24 @@ public record ClusterConfig(
         String nodeId,
         String advertisedHost,
         int grpcPort,
-        int timeWheelsPerNode) {}
+        int timeWheelsPerNode) {}                         // 1 ~ 64，无效时 ClusterModule.create 抛出 IllegalArgumentException
 ```
 
-`membership().start()` 建立连接、加载副本并注册，之后才能调用 `controller().start()`。`ClusterModule` 内部创建两个 `EtcdStore`，其中一个只用于续约。单元测试在模块内部用内存版 `EtcdStore` 代替它们，不经过这个方法。
+`membership().start()` 建立连接、加载副本并注册，之后才能调用 `controller().start()`。`ClusterModule` 内部创建两个 `EtcdStore`，其中一个只用于续约。测试使用下面的包内构造方法，传入可以注入故障的 `EtcdStore`：
+
+```java
+/** 包内可见。create 用两个连接真实 ETCD 的 EtcdStore 调用它。 */
+final class DefaultClusterModule implements ClusterModule {
+    DefaultClusterModule(
+            ClusterConfig config,
+            EtcdStore store,               // 副本和全部事务
+            EtcdStore renewals,            // 只用于租约；两者都由 close 关闭
+            StoragePlugin storage,
+            List<LeadershipListener> listeners,
+            DelayMeshMetrics metrics,
+            Clock clock) {}
+}
+```
 
 ---
 
@@ -180,11 +201,13 @@ public record ClusterConfig(
 | `instance_id` | 进程启动时生成，16 位十六进制随机数 |
 | 等待同名节点过期 | 30 秒 |
 | Controller 定期检查 | 5 秒 |
-| 接管失败的重试间隔 | 1 秒 |
+| 接管失败、注册或状态写入失败的重试间隔 | 1 秒 |
 
 ### 6.2 选择 `hash_tag`
 
 `slot(tag) = CRC16(tag) % 16384`，与 Redis Cluster 对花括号内容的计算相同：
+
+实现为包内的静态方法 `HashTags.choose(long number, Collection<String> existing)`，由验收直接调用：
 
 1. 没有其他时间轮时，使用 `tw<编号>-0`；
 2. 把已有的槽位排序，找出相邻两个之间最大的空隙（首尾相连），相同时取起点较小的；
@@ -205,7 +228,7 @@ public record ClusterConfig(
 ### 6.3 必须始终成立的规则
 
 1. 每次更换 Leader，包括重新指定同一个节点，`epoch` 都加一；
-2. 时间轮加入哈希环之前，ETCD 和 Redis 中都有它的记录，并且已经开始运行；
+2. 时间轮加入哈希环之前，ETCD 和 Redis 中都有它的记录，并且已经开始运行。唯一的例外是按 Redis 补回的时间轮，它们不等待开始运行；
 3. Controller 的写入都包含任期条件和被修改记录的版本条件；
 4. `ring` 中的编号与 `active` 的时间轮始终一致，两者在同一个事务中修改；
 5. 时间轮编号不重复使用。
@@ -221,7 +244,7 @@ public record ClusterConfig(
 - ETCD 短暂断开后，节点停止了所有时间轮，或 Controller 为它们更换了 Leader；
 - 节点快速重启，新进程的 `node_id` 相同，旧的分配被当作仍然有效；
 - `onAcquired` 执行期间又收到 `onLost`，先后顺序颠倒；
-- 接管成功后，写入 `running` 时版本冲突，时间轮一直停留在 `switching`。
+- 接管成功后，写入 `running` 时版本冲突或超时，时间轮一直停留在 `switching`。
 
 多节点的用例在一个进程中启动多个实例，连接真实的 ETCD，共用一个内存存储，不依赖 `storage-redis`。与真实 Redis 的组合由里程碑验收覆盖。
 
@@ -236,10 +259,12 @@ public record ClusterConfig(
 | 5 | 节点重启后，`epoch` 加一并重新接管；租约过期但进程未重启时，`epoch` 不变 | 分别测试 |
 | 6 | 同名节点启动时等待，原节点退出后加入；超过 30 秒则启动失败 | 启动两个相同 `node_id` 的实例 |
 | 7 | 监听方按顺序调用；第二个监听方失败时，两个都收到 `onLost`，随后重试成功 | 单元测试 |
-| 8 | ETCD 数据全部丢失后，按 Redis 恢复时间轮，`epoch` 大于 Redis 中的值；ETCD 恢复到旧备份时相同 | 清空或回退 ETCD 后重启 |
+| 8 | ETCD 数据全部丢失后，按 Redis 恢复时间轮，`epoch` 大于 Redis 中的值；ETCD 恢复到旧备份时相同 | 停止全部节点，清空或回退 ETCD 后再启动 |
 | 9 | Redis 不可用时当选，不创建也不修改时间轮；恢复后继续 | 集成测试 |
 | 10 | `learn` 只接受更新的值，不触发监听方 | 单元测试 |
-| 11 | `hash_tag` 与 §6.2 的结果一致；256 个时间轮在三个分片上的数量，相差不超过平均值的 5% | 单元测试 |
+| 11 | 指标只由应当输出的节点输出，关闭后全部注销 | 记录登记和注销 |
+| 12 | `hash_tag` 与 §6.2 的结果一致；256 个时间轮在三个分片上的数量，相差不超过平均值的 5% | 单元测试 |
+| 13 | 注册、保存元数据、写入 `running` 和节点状态各失败一次后，都能继续完成 | 逐个注入故障 |
 
 ---
 
@@ -264,7 +289,10 @@ delaymesh-cluster/**
 ## 9. 附加约束
 
 - 计算应该做什么的代码没有副作用：输入是副本和当前时间，输出是要执行的写入。单元测试直接检查输出。
-- 写入失败或结果不明时，不重复提交原来的写入，而是等副本更新后重新计算。
+- 指标：当选时调用 `controllerElected`；`ETCD_CONNECTED` 从创建到关闭一直输出；`TIMEWHEELS` 只在担任 Controller 期间输出，每个 `lifecycle` 一个值，标签为小写。`leaderSwitched` 由 10 记录。
+- 写入失败或结果不明时，不重复提交原来的写入，而是在副本更新后或 1 秒后重新计算。只等副本更新不够：写入没有生效时，副本不会再有变化。Controller 的写入由每 5 秒一次的检查重新计算。
+- 改写记录时，保留没有修改的字段，包括 `follower` 和不认识的字段。
+- `ClusterModule.close` 最多用 15 秒，包括 ETCD 不可用时。单个时间轮的通知超过 5 秒没有完成时，记录日志并继续关闭。
 - 每次选举、指定 Leader 和角色变化都输出一条日志，包含 `tw_id`、`epoch`、原因和 Controller 的任期。
 
 ---
