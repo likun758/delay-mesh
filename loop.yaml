@@ -45,7 +45,7 @@ iterations:
   - id: "01"
     name: domain-model
     milestone: m1-core
-    status: ready
+    status: done
     execution: loop
     spec: docs/specs/m1-core/01-domain-model.md
     depends_on: ["00"]
