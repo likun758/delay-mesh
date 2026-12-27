@@ -106,8 +106,8 @@ jetcd 依赖 gRPC 和 Vert.x，它们的版本必须与 03 使用的 gRPC 兼容
 
 | 情况 | 异常 |
 |---|---|
-| ETCD 明确拒绝，例如身份验证失败、租约不存在、超过空间限制；或能够确定请求没有发出 | `EtcdUnavailableException` |
-| 其他情况，包括超时、连接断开和无法确定。ETCD 返回的 `request timed out` 和 `leader changed` 也属于这一类 | `EtcdTimeoutException` |
+| ETCD 明确拒绝，例如身份验证失败、租约不存在；或能够确定请求没有发出 | `EtcdUnavailableException` |
+| 其他情况，包括超时、连接断开和无法确定。ETCD 返回的 `request timed out` 和 `leader changed` 也属于这一类，`database space exceeded` 同样如此：ETCD 在执行写入时会再次检查空间，此时写入可能已经生效 | `EtcdTimeoutException` |
 
 - 只读操作没有副作用，两种异常都可以。
 - **写入不能自动重试**：重试的事务会因为第一次已经生效而返回 `false`，调用方会误以为没有写入。
