@@ -49,7 +49,7 @@ Sign off every commit:
 git commit -s
 ```
 
-This adds a `Signed-off-by` line, which certifies that you have the right to submit the change under the project's license, as stated in the [Developer Certificate of Origin](https://developercertificate.org/). Only a person can sign off; an AI tool must not do it for you.
+This adds a `Signed-off-by` line, which certifies that you have the right to submit the change under the project's license, as stated in the [Developer Certificate of Origin](https://developercertificate.org/). Only a person can certify this. An AI tool must not sign off for you; the only exception is a maintainer who has authorized it for their own changes, as described in the [development guide, section 5.4](docs/init/04-ai-development-guide.md#54-ai-的运行权限).
 
 To sign off commits you have already made:
 
