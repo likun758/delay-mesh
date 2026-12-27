@@ -59,7 +59,7 @@ iterations:
   - id: "02"
     name: minimal-path
     milestone: m1-core
-    status: ready
+    status: done
     execution: loop
     spec: docs/specs/m1-core/02-minimal-path.md
     depends_on: ["01"]
@@ -70,7 +70,7 @@ iterations:
   - id: "03"
     name: internal-grpc
     milestone: m1-core
-    status: draft
+    status: ready
     execution: loop
     spec: docs/specs/m1-core/03-internal-grpc.md
     depends_on: ["02"]
