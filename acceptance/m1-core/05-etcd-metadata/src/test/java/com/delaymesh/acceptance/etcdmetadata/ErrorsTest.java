@@ -39,7 +39,7 @@ class ErrorsTest {
         "UNAVAILABLE, etcdserver: leader changed, false",
         "UNAVAILABLE, 'etcdserver: request timed out, possibly due to connection lost', false",
         "UNKNOWN, something else, false",
-        "RESOURCE_EXHAUSTED, etcdserver: mvcc: database space exceeded, true",
+        "RESOURCE_EXHAUSTED, etcdserver: mvcc: database space exceeded, false",
         "PERMISSION_DENIED, etcdserver: permission denied, true",
         "NOT_FOUND, etcdserver: requested lease not found, true"
     })
