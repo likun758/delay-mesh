@@ -93,7 +93,7 @@ iterations:
   - id: "05"
     name: etcd-metadata
     milestone: m1-core
-    status: draft
+    status: ready
     execution: loop
     spec: docs/specs/m1-core/05-etcd-metadata.md
     depends_on: ["02"]
