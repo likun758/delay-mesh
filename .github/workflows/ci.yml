@@ -57,9 +57,14 @@ jobs:
           allow-licenses: >-
             Apache-2.0, MIT, MIT-0, BSD-2-Clause, BSD-3-Clause, ISC, 0BSD, CC0-1.0, Unlicense,
             EPL-1.0, EPL-2.0, MPL-2.0
-          # Contains code in the public domain, which has no SPDX identifier. Only Maven itself uses
-          # it, and it is not part of a distribution.
-          allow-dependencies-licenses: pkg:maven/org.apache.maven.plugins/maven-site-plugin
+          # Neither of these is part of a distribution:
+          # - maven-site-plugin contains code in the public domain, which has no SPDX identifier.
+          #   Only Maven itself uses it.
+          # - junit-jupiter is EPL-2.0, but GitHub does not recognize that. Only tests and
+          #   delaymesh-test-support use it.
+          allow-dependencies-licenses: >-
+            pkg:maven/org.apache.maven.plugins/maven-site-plugin,
+            pkg:maven/org.junit.jupiter/junit-jupiter
 
   build:
     runs-on: ubuntu-24.04
