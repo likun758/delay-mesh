@@ -27,10 +27,12 @@ import com.delaymesh.spi.storage.StoragePlugin;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.SequencedSet;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -55,6 +57,13 @@ public final class SimpleDelivery implements DeliveryStage {
     private final Object lock = new Object();
 
     private final SequencedSet<MessageRef> queue = new LinkedHashSet<>();
+
+    /**
+     * The messages that have left the queue and are being delivered. Losing the time wheel does not
+     * remove them, because a delivery that has started is finished nevertheless.
+     */
+    private final Set<MessageRef> delivering = new HashSet<>();
+
     private final Map<String, Long> epochs = new HashMap<>();
     private boolean closed;
 
@@ -96,35 +105,58 @@ public final class SimpleDelivery implements DeliveryStage {
     private boolean enqueue(ScheduleEntry entry) {
         MessageRef ref = MessageRef.parse(entry.messageId());
         synchronized (lock) {
-            return !closed && queue.add(ref);
+            return !closed && !delivering.contains(ref) && queue.add(ref);
         }
     }
 
     private Optional<MessageRef> dequeue() {
         synchronized (lock) {
-            return queue.isEmpty() ? Optional.empty() : Optional.of(queue.removeFirst());
+            if (queue.isEmpty()) {
+                return Optional.empty();
+            }
+            MessageRef ref = queue.removeFirst();
+            delivering.add(ref);
+            return Optional.of(ref);
+        }
+    }
+
+    private void release(MessageRef ref) {
+        synchronized (lock) {
+            delivering.remove(ref);
         }
     }
 
     private void process(MessageRef ref) {
+        Optional<ScheduleEntry> retry;
+        try {
+            retry = deliverAndRecord(ref);
+        } finally {
+            release(ref);
+        }
+        // Only after the release, or the trigger of the retry could be rejected. The time wheel is
+        // looked up again, because this node may have taken over once more in the meantime.
+        retry.ifPresent(
+                entry -> timeWheels.find(ref.twId()).ifPresent(current -> current.add(entry)));
+    }
+
+    /** Returns the retry if one has been stored. */
+    private Optional<ScheduleEntry> deliverAndRecord(MessageRef ref) {
         Optional<TimeWheel> timeWheel = timeWheels.find(ref.twId());
         if (timeWheel.isEmpty()) {
-            return;
+            return Optional.empty();
         }
         Optional<ClaimedMessage> claimed = claim(ref, timeWheel.get().epoch());
         if (claimed.isEmpty()) {
-            return;
+            return Optional.empty();
         }
         MessageState state = claimed.get().state();
         long startedAt = clock.millis();
         DeliveryResult result = deliver(claimed.get());
         DeliveryOutcome outcome = outcome(state, startedAt, result);
-        // First the storage, then the time wheel: it must not trigger a retry that is not stored.
         if (storage.complete(outcome) && outcome.target() == MessageStatus.PENDING) {
-            ScheduleEntry retry = new ScheduleEntry(ref.messageId(), outcome.nextAttemptAt());
-            // Looked up again, because this node may have taken over once more in the meantime.
-            timeWheels.find(ref.twId()).ifPresent(current -> current.add(retry));
+            return Optional.of(new ScheduleEntry(ref.messageId(), outcome.nextAttemptAt()));
         }
+        return Optional.empty();
     }
 
     private Optional<ClaimedMessage> claim(MessageRef ref, long epoch) {
