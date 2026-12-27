@@ -1,0 +1,550 @@
+# The public API of sections 5.1 to 5.6 of docs/specs/m1-core/01-domain-model.md, as described by
+# PublicApi. Members may be added, but the ones below must stay as they are.
+
+[com.delaymesh.common.ClusterView]
+com.delaymesh.common.ClusterView is public abstract interface com.delaymesh.common.ClusterView
+public abstract com.delaymesh.common.HashRing com.delaymesh.common.ClusterView.ring()
+public abstract java.util.Optional<com.delaymesh.common.Leadership> com.delaymesh.common.ClusterView.leaderOf(java.lang.String)
+public abstract java.util.Optional<com.delaymesh.common.LocalNode> com.delaymesh.common.ClusterView.localNode()
+public abstract void com.delaymesh.common.ClusterView.learn(com.delaymesh.common.HashRing)
+public abstract void com.delaymesh.common.ClusterView.learn(com.delaymesh.common.Leadership)
+
+[com.delaymesh.common.DelayMeshException]
+com.delaymesh.common.DelayMeshException is public class com.delaymesh.common.DelayMeshException extends java.lang.RuntimeException
+public com.delaymesh.common.DelayMeshException(com.delaymesh.common.ErrorCode,java.lang.String)
+public com.delaymesh.common.ErrorCode com.delaymesh.common.DelayMeshException.code()
+
+[com.delaymesh.common.DueMessageHandler]
+com.delaymesh.common.DueMessageHandler is public abstract interface com.delaymesh.common.DueMessageHandler
+public abstract boolean com.delaymesh.common.DueMessageHandler.onDue(com.delaymesh.spi.storage.ScheduleEntry)
+
+[com.delaymesh.common.ErrorCode]
+com.delaymesh.common.ErrorCode is public final enum com.delaymesh.common.ErrorCode extends java.lang.Enum<com.delaymesh.common.ErrorCode>
+public static com.delaymesh.common.ErrorCode com.delaymesh.common.ErrorCode.valueOf(java.lang.String)
+public static com.delaymesh.common.ErrorCode[] com.delaymesh.common.ErrorCode.values()
+public static final com.delaymesh.common.ErrorCode com.delaymesh.common.ErrorCode.CAPACITY_EXCEEDED
+public static final com.delaymesh.common.ErrorCode com.delaymesh.common.ErrorCode.IDEMPOTENCY_KEY_REUSED
+public static final com.delaymesh.common.ErrorCode com.delaymesh.common.ErrorCode.INTERNAL_ERROR
+public static final com.delaymesh.common.ErrorCode com.delaymesh.common.ErrorCode.INVALID_ARGUMENT
+public static final com.delaymesh.common.ErrorCode com.delaymesh.common.ErrorCode.INVALID_CURSOR
+public static final com.delaymesh.common.ErrorCode com.delaymesh.common.ErrorCode.INVALID_DELIVER_AT
+public static final com.delaymesh.common.ErrorCode com.delaymesh.common.ErrorCode.INVALID_SINK_CONFIG
+public static final com.delaymesh.common.ErrorCode com.delaymesh.common.ErrorCode.LEADER_UNAVAILABLE
+public static final com.delaymesh.common.ErrorCode com.delaymesh.common.ErrorCode.MESSAGE_NOT_FOUND
+public static final com.delaymesh.common.ErrorCode com.delaymesh.common.ErrorCode.MESSAGE_STATE_CONFLICT
+public static final com.delaymesh.common.ErrorCode com.delaymesh.common.ErrorCode.NODE_COUNT_MISMATCH
+public static final com.delaymesh.common.ErrorCode com.delaymesh.common.ErrorCode.NODE_NOT_READY
+public static final com.delaymesh.common.ErrorCode com.delaymesh.common.ErrorCode.PAYLOAD_TOO_LARGE
+public static final com.delaymesh.common.ErrorCode com.delaymesh.common.ErrorCode.SINK_TARGET_NOT_ALLOWED
+public static final com.delaymesh.common.ErrorCode com.delaymesh.common.ErrorCode.STORAGE_UNAVAILABLE
+public static final com.delaymesh.common.ErrorCode com.delaymesh.common.ErrorCode.UNAUTHORIZED
+
+[com.delaymesh.common.HashRing]
+com.delaymesh.common.HashRing has components (long version, java.util.List<java.lang.String> twIds)
+com.delaymesh.common.HashRing is public final record com.delaymesh.common.HashRing extends java.lang.Record
+public com.delaymesh.common.HashRing(long,java.util.List<java.lang.String>)
+public java.util.List<java.lang.String> com.delaymesh.common.HashRing.twIds()
+public long com.delaymesh.common.HashRing.version()
+
+[com.delaymesh.common.Leadership]
+com.delaymesh.common.Leadership has components (java.lang.String twId, com.delaymesh.common.NodeEndpoint leader, long epoch, com.delaymesh.common.TimeWheelLifecycle lifecycle)
+com.delaymesh.common.Leadership is public final record com.delaymesh.common.Leadership extends java.lang.Record
+public com.delaymesh.common.Leadership(java.lang.String,com.delaymesh.common.NodeEndpoint,long,com.delaymesh.common.TimeWheelLifecycle)
+public com.delaymesh.common.NodeEndpoint com.delaymesh.common.Leadership.leader()
+public com.delaymesh.common.TimeWheelLifecycle com.delaymesh.common.Leadership.lifecycle()
+public java.lang.String com.delaymesh.common.Leadership.twId()
+public long com.delaymesh.common.Leadership.epoch()
+
+[com.delaymesh.common.LeadershipListener]
+com.delaymesh.common.LeadershipListener is public abstract interface com.delaymesh.common.LeadershipListener
+public abstract void com.delaymesh.common.LeadershipListener.onAcquired(com.delaymesh.common.Leadership,com.delaymesh.common.SwitchReason)
+public abstract void com.delaymesh.common.LeadershipListener.onLost(java.lang.String,long)
+
+[com.delaymesh.common.LocalNode]
+com.delaymesh.common.LocalNode has components (com.delaymesh.common.NodeEndpoint endpoint, java.lang.String instanceId, int workerId)
+com.delaymesh.common.LocalNode is public final record com.delaymesh.common.LocalNode extends java.lang.Record
+public com.delaymesh.common.LocalNode(com.delaymesh.common.NodeEndpoint,java.lang.String,int)
+public com.delaymesh.common.NodeEndpoint com.delaymesh.common.LocalNode.endpoint()
+public int com.delaymesh.common.LocalNode.workerId()
+public java.lang.String com.delaymesh.common.LocalNode.instanceId()
+
+[com.delaymesh.common.MessageService]
+com.delaymesh.common.MessageService is public abstract interface com.delaymesh.common.MessageService
+public abstract com.delaymesh.common.SubmitResult com.delaymesh.common.MessageService.submit(com.delaymesh.common.SubmitRequest)
+public abstract com.delaymesh.spi.storage.CancelResult com.delaymesh.common.MessageService.cancel(java.lang.String)
+public abstract java.util.Optional<com.delaymesh.spi.storage.MessageState> com.delaymesh.common.MessageService.find(java.lang.String)
+
+[com.delaymesh.common.NodeEndpoint]
+com.delaymesh.common.NodeEndpoint has components (java.lang.String nodeId, java.lang.String host, int grpcPort)
+com.delaymesh.common.NodeEndpoint is public final record com.delaymesh.common.NodeEndpoint extends java.lang.Record
+public com.delaymesh.common.NodeEndpoint(java.lang.String,java.lang.String,int)
+public int com.delaymesh.common.NodeEndpoint.grpcPort()
+public java.lang.String com.delaymesh.common.NodeEndpoint.host()
+public java.lang.String com.delaymesh.common.NodeEndpoint.nodeId()
+
+[com.delaymesh.common.PreparedSink]
+com.delaymesh.common.PreparedSink is public abstract interface com.delaymesh.common.PreparedSink
+public abstract com.delaymesh.spi.DeliveryResult com.delaymesh.common.PreparedSink.deliver(com.delaymesh.spi.DeliveryRequest)
+public abstract java.lang.String com.delaymesh.common.PreparedSink.destination()
+
+[com.delaymesh.common.Router]
+com.delaymesh.common.Router is public abstract interface com.delaymesh.common.Router
+public abstract com.delaymesh.spi.MessageRef com.delaymesh.common.Router.resolve(java.lang.String)
+public abstract java.util.Optional<java.lang.String> com.delaymesh.common.Router.select(long,java.util.Set<java.lang.String>)
+
+[com.delaymesh.common.SinkRegistry]
+com.delaymesh.common.SinkRegistry is public abstract interface com.delaymesh.common.SinkRegistry
+public abstract com.delaymesh.common.PreparedSink com.delaymesh.common.SinkRegistry.prepare(java.lang.String,java.lang.String) throws com.delaymesh.spi.InvalidConfigException
+
+[com.delaymesh.common.SubmitRequest]
+com.delaymesh.common.SubmitRequest has components (java.lang.Long deliverAt, java.lang.Long delaySeconds, java.lang.String sinkType, java.lang.String sinkConfig, byte[] payload, java.lang.String businessTag, java.lang.String idempotencyKey, java.lang.String traceParent)
+com.delaymesh.common.SubmitRequest is public final record com.delaymesh.common.SubmitRequest extends java.lang.Record
+public byte[] com.delaymesh.common.SubmitRequest.payload()
+public com.delaymesh.common.SubmitRequest(java.lang.Long,java.lang.Long,java.lang.String,java.lang.String,byte[],java.lang.String,java.lang.String,java.lang.String)
+public java.lang.Long com.delaymesh.common.SubmitRequest.delaySeconds()
+public java.lang.Long com.delaymesh.common.SubmitRequest.deliverAt()
+public java.lang.String com.delaymesh.common.SubmitRequest.businessTag()
+public java.lang.String com.delaymesh.common.SubmitRequest.idempotencyKey()
+public java.lang.String com.delaymesh.common.SubmitRequest.sinkConfig()
+public java.lang.String com.delaymesh.common.SubmitRequest.sinkType()
+public java.lang.String com.delaymesh.common.SubmitRequest.traceParent()
+
+[com.delaymesh.common.SubmitResult]
+com.delaymesh.common.SubmitResult has components (boolean created, java.lang.String messageId, com.delaymesh.spi.MessageStatus status, long deliverAt)
+com.delaymesh.common.SubmitResult is public final record com.delaymesh.common.SubmitResult extends java.lang.Record
+public boolean com.delaymesh.common.SubmitResult.created()
+public com.delaymesh.common.SubmitResult(boolean,java.lang.String,com.delaymesh.spi.MessageStatus,long)
+public com.delaymesh.spi.MessageStatus com.delaymesh.common.SubmitResult.status()
+public java.lang.String com.delaymesh.common.SubmitResult.messageId()
+public long com.delaymesh.common.SubmitResult.deliverAt()
+
+[com.delaymesh.common.SwitchReason]
+com.delaymesh.common.SwitchReason is public final enum com.delaymesh.common.SwitchReason extends java.lang.Enum<com.delaymesh.common.SwitchReason>
+public static com.delaymesh.common.SwitchReason com.delaymesh.common.SwitchReason.valueOf(java.lang.String)
+public static com.delaymesh.common.SwitchReason[] com.delaymesh.common.SwitchReason.values()
+public static final com.delaymesh.common.SwitchReason com.delaymesh.common.SwitchReason.FAILOVER
+public static final com.delaymesh.common.SwitchReason com.delaymesh.common.SwitchReason.PLANNED
+
+[com.delaymesh.common.TimeWheel]
+com.delaymesh.common.TimeWheel is public abstract interface com.delaymesh.common.TimeWheel
+public abstract boolean com.delaymesh.common.TimeWheel.add(com.delaymesh.spi.storage.ScheduleEntry)
+public abstract boolean com.delaymesh.common.TimeWheel.hasCapacity()
+public abstract java.lang.String com.delaymesh.common.TimeWheel.id()
+public abstract long com.delaymesh.common.TimeWheel.epoch()
+public abstract void com.delaymesh.common.TimeWheel.remove(java.lang.String)
+public abstract void com.delaymesh.common.TimeWheel.start()
+public abstract void com.delaymesh.common.TimeWheel.stop()
+
+[com.delaymesh.common.TimeWheelLifecycle]
+com.delaymesh.common.TimeWheelLifecycle is public final enum com.delaymesh.common.TimeWheelLifecycle extends java.lang.Enum<com.delaymesh.common.TimeWheelLifecycle>
+public static com.delaymesh.common.TimeWheelLifecycle com.delaymesh.common.TimeWheelLifecycle.valueOf(java.lang.String)
+public static com.delaymesh.common.TimeWheelLifecycle[] com.delaymesh.common.TimeWheelLifecycle.values()
+public static final com.delaymesh.common.TimeWheelLifecycle com.delaymesh.common.TimeWheelLifecycle.ACTIVE
+public static final com.delaymesh.common.TimeWheelLifecycle com.delaymesh.common.TimeWheelLifecycle.CREATING
+public static final com.delaymesh.common.TimeWheelLifecycle com.delaymesh.common.TimeWheelLifecycle.DELETING
+public static final com.delaymesh.common.TimeWheelLifecycle com.delaymesh.common.TimeWheelLifecycle.RETIRING
+
+[com.delaymesh.common.TimeWheelRegistry]
+com.delaymesh.common.TimeWheelRegistry is public abstract interface com.delaymesh.common.TimeWheelRegistry
+public abstract java.util.Collection<com.delaymesh.common.TimeWheel> com.delaymesh.common.TimeWheelRegistry.all()
+public abstract java.util.Optional<com.delaymesh.common.TimeWheel> com.delaymesh.common.TimeWheelRegistry.find(java.lang.String)
+public abstract void com.delaymesh.common.TimeWheelRegistry.fence(java.lang.String,long)
+
+[com.delaymesh.common.UnsupportedSinkException]
+com.delaymesh.common.UnsupportedSinkException is public class com.delaymesh.common.UnsupportedSinkException extends java.lang.RuntimeException
+public com.delaymesh.common.UnsupportedSinkException(java.lang.String)
+
+[com.delaymesh.observability.DelayMeshMetrics]
+com.delaymesh.observability.DelayMeshMetrics is public abstract interface com.delaymesh.observability.DelayMeshMetrics
+public default com.delaymesh.observability.DelayMeshMetrics$Registration com.delaymesh.observability.DelayMeshMetrics.gauge(com.delaymesh.observability.DelayMeshMetrics$Gauge,java.lang.String,java.util.function.LongSupplier)
+public default void com.delaymesh.observability.DelayMeshMetrics.controllerElected()
+public default void com.delaymesh.observability.DelayMeshMetrics.deliveryFinished(java.lang.String,java.lang.String,java.time.Duration)
+public default void com.delaymesh.observability.DelayMeshMetrics.deliveryStarted(java.lang.String,java.time.Duration)
+public default void com.delaymesh.observability.DelayMeshMetrics.dependencyCalled(java.lang.String,java.lang.String,java.lang.String,java.time.Duration)
+public default void com.delaymesh.observability.DelayMeshMetrics.leaderSwitched(java.lang.String,java.time.Duration)
+public default void com.delaymesh.observability.DelayMeshMetrics.leaseRecovered(int)
+public default void com.delaymesh.observability.DelayMeshMetrics.reconcileRecovered(int)
+public default void com.delaymesh.observability.DelayMeshMetrics.submitted(java.lang.String,java.lang.String)
+public default void com.delaymesh.observability.DelayMeshMetrics.takeoverLoaded(java.time.Duration)
+public static final com.delaymesh.observability.DelayMeshMetrics com.delaymesh.observability.DelayMeshMetrics.NOOP
+
+[com.delaymesh.observability.DelayMeshMetrics$Gauge]
+com.delaymesh.observability.DelayMeshMetrics$Gauge is public static final enum com.delaymesh.observability.DelayMeshMetrics$Gauge extends java.lang.Enum<com.delaymesh.observability.DelayMeshMetrics$Gauge>
+public static com.delaymesh.observability.DelayMeshMetrics$Gauge com.delaymesh.observability.DelayMeshMetrics$Gauge.valueOf(java.lang.String)
+public static com.delaymesh.observability.DelayMeshMetrics$Gauge[] com.delaymesh.observability.DelayMeshMetrics$Gauge.values()
+public static final com.delaymesh.observability.DelayMeshMetrics$Gauge com.delaymesh.observability.DelayMeshMetrics$Gauge.DELIVERY_INFLIGHT
+public static final com.delaymesh.observability.DelayMeshMetrics$Gauge com.delaymesh.observability.DelayMeshMetrics$Gauge.DELIVERY_WAITING
+public static final com.delaymesh.observability.DelayMeshMetrics$Gauge com.delaymesh.observability.DelayMeshMetrics$Gauge.ETCD_CONNECTED
+public static final com.delaymesh.observability.DelayMeshMetrics$Gauge com.delaymesh.observability.DelayMeshMetrics$Gauge.LOAD_HORIZON_SECONDS
+public static final com.delaymesh.observability.DelayMeshMetrics$Gauge com.delaymesh.observability.DelayMeshMetrics$Gauge.PENDING_MESSAGES
+public static final com.delaymesh.observability.DelayMeshMetrics$Gauge com.delaymesh.observability.DelayMeshMetrics$Gauge.TIMEWHEELS
+public static final com.delaymesh.observability.DelayMeshMetrics$Gauge com.delaymesh.observability.DelayMeshMetrics$Gauge.TIMEWHEEL_ENTRIES
+
+[com.delaymesh.observability.DelayMeshMetrics$Registration]
+com.delaymesh.observability.DelayMeshMetrics$Registration is public abstract static interface com.delaymesh.observability.DelayMeshMetrics$Registration implements java.lang.AutoCloseable
+public abstract void com.delaymesh.observability.DelayMeshMetrics$Registration.close()
+
+[com.delaymesh.spi.DeliveryRequest]
+com.delaymesh.spi.DeliveryRequest has components (java.lang.String messageId, int attempt, long deliverAt, byte[] payload, java.lang.String traceParent)
+com.delaymesh.spi.DeliveryRequest is public final record com.delaymesh.spi.DeliveryRequest extends java.lang.Record
+public byte[] com.delaymesh.spi.DeliveryRequest.payload()
+public com.delaymesh.spi.DeliveryRequest(java.lang.String,int,long,byte[],java.lang.String)
+public int com.delaymesh.spi.DeliveryRequest.attempt()
+public java.lang.String com.delaymesh.spi.DeliveryRequest.messageId()
+public java.lang.String com.delaymesh.spi.DeliveryRequest.traceParent()
+public long com.delaymesh.spi.DeliveryRequest.deliverAt()
+
+[com.delaymesh.spi.DeliveryResult]
+com.delaymesh.spi.DeliveryResult has components (com.delaymesh.spi.DeliveryResult$Type type, java.lang.String errorCode, java.lang.String errorSummary)
+com.delaymesh.spi.DeliveryResult is public final record com.delaymesh.spi.DeliveryResult extends java.lang.Record
+public com.delaymesh.spi.DeliveryResult$Type com.delaymesh.spi.DeliveryResult.type()
+public com.delaymesh.spi.DeliveryResult(com.delaymesh.spi.DeliveryResult$Type,java.lang.String,java.lang.String)
+public java.lang.String com.delaymesh.spi.DeliveryResult.errorCode()
+public java.lang.String com.delaymesh.spi.DeliveryResult.errorSummary()
+public static com.delaymesh.spi.DeliveryResult com.delaymesh.spi.DeliveryResult.permanent(java.lang.String,java.lang.String)
+public static com.delaymesh.spi.DeliveryResult com.delaymesh.spi.DeliveryResult.retryable(java.lang.String,java.lang.String)
+public static com.delaymesh.spi.DeliveryResult com.delaymesh.spi.DeliveryResult.success()
+public static final int com.delaymesh.spi.DeliveryResult.MAX_SUMMARY_LENGTH
+
+[com.delaymesh.spi.DeliveryResult$Type]
+com.delaymesh.spi.DeliveryResult$Type is public static final enum com.delaymesh.spi.DeliveryResult$Type extends java.lang.Enum<com.delaymesh.spi.DeliveryResult$Type>
+public static com.delaymesh.spi.DeliveryResult$Type com.delaymesh.spi.DeliveryResult$Type.valueOf(java.lang.String)
+public static com.delaymesh.spi.DeliveryResult$Type[] com.delaymesh.spi.DeliveryResult$Type.values()
+public static final com.delaymesh.spi.DeliveryResult$Type com.delaymesh.spi.DeliveryResult$Type.PERMANENT_FAILURE
+public static final com.delaymesh.spi.DeliveryResult$Type com.delaymesh.spi.DeliveryResult$Type.RETRYABLE_FAILURE
+public static final com.delaymesh.spi.DeliveryResult$Type com.delaymesh.spi.DeliveryResult$Type.SUCCESS
+
+[com.delaymesh.spi.InvalidConfigException]
+com.delaymesh.spi.InvalidConfigException is public class com.delaymesh.spi.InvalidConfigException extends java.lang.Exception
+public com.delaymesh.spi.InvalidConfigException(java.lang.String)
+
+[com.delaymesh.spi.MessageRef]
+com.delaymesh.spi.MessageRef has components (java.lang.String twId, java.lang.String messageId)
+com.delaymesh.spi.MessageRef is public final record com.delaymesh.spi.MessageRef extends java.lang.Record
+public com.delaymesh.spi.MessageRef(java.lang.String,java.lang.String)
+public java.lang.String com.delaymesh.spi.MessageRef.messageId()
+public java.lang.String com.delaymesh.spi.MessageRef.twId()
+public static com.delaymesh.spi.MessageRef com.delaymesh.spi.MessageRef.of(java.lang.String,long)
+public static com.delaymesh.spi.MessageRef com.delaymesh.spi.MessageRef.parse(java.lang.String)
+
+[com.delaymesh.spi.MessageStatus]
+com.delaymesh.spi.MessageStatus is public final enum com.delaymesh.spi.MessageStatus extends java.lang.Enum<com.delaymesh.spi.MessageStatus>
+public boolean com.delaymesh.spi.MessageStatus.canTransitionTo(com.delaymesh.spi.MessageStatus)
+public boolean com.delaymesh.spi.MessageStatus.isTerminal()
+public java.lang.String com.delaymesh.spi.MessageStatus.value()
+public static com.delaymesh.spi.MessageStatus com.delaymesh.spi.MessageStatus.valueOf(java.lang.String)
+public static com.delaymesh.spi.MessageStatus[] com.delaymesh.spi.MessageStatus.values()
+public static final com.delaymesh.spi.MessageStatus com.delaymesh.spi.MessageStatus.CANCELLED
+public static final com.delaymesh.spi.MessageStatus com.delaymesh.spi.MessageStatus.DELIVERED
+public static final com.delaymesh.spi.MessageStatus com.delaymesh.spi.MessageStatus.DELIVERING
+public static final com.delaymesh.spi.MessageStatus com.delaymesh.spi.MessageStatus.FAILED
+public static final com.delaymesh.spi.MessageStatus com.delaymesh.spi.MessageStatus.PENDING
+
+[com.delaymesh.spi.PluginContext]
+com.delaymesh.spi.PluginContext is public abstract interface com.delaymesh.spi.PluginContext
+public abstract java.lang.String com.delaymesh.spi.PluginContext.clusterName()
+public abstract java.time.Clock com.delaymesh.spi.PluginContext.clock()
+public abstract java.util.Map<java.lang.String, java.lang.String> com.delaymesh.spi.PluginContext.config()
+
+[com.delaymesh.spi.Sink]
+com.delaymesh.spi.Sink is public abstract interface com.delaymesh.spi.Sink<C extends com.delaymesh.spi.SinkConfig> implements java.lang.AutoCloseable
+public abstract com.delaymesh.spi.DeliveryResult com.delaymesh.spi.Sink.deliver(com.delaymesh.spi.DeliveryRequest,C)
+public abstract java.lang.Class<C> com.delaymesh.spi.Sink.configType()
+public abstract java.lang.String com.delaymesh.spi.Sink.destination(C)
+public abstract java.lang.String com.delaymesh.spi.Sink.type()
+public abstract void com.delaymesh.spi.Sink.close()
+public abstract void com.delaymesh.spi.Sink.init(com.delaymesh.spi.PluginContext)
+public abstract void com.delaymesh.spi.Sink.validate(C) throws com.delaymesh.spi.InvalidConfigException
+
+[com.delaymesh.spi.SinkConfig]
+com.delaymesh.spi.SinkConfig is public abstract interface com.delaymesh.spi.SinkConfig
+
+[com.delaymesh.spi.TargetNotAllowedException]
+com.delaymesh.spi.TargetNotAllowedException is public class com.delaymesh.spi.TargetNotAllowedException extends com.delaymesh.spi.InvalidConfigException
+public com.delaymesh.spi.TargetNotAllowedException(java.lang.String)
+
+[com.delaymesh.spi.storage.CancelResult]
+com.delaymesh.spi.storage.CancelResult has components (com.delaymesh.spi.storage.CancelResult$Type type, com.delaymesh.spi.storage.MessageState state)
+com.delaymesh.spi.storage.CancelResult is public final record com.delaymesh.spi.storage.CancelResult extends java.lang.Record
+public com.delaymesh.spi.storage.CancelResult$Type com.delaymesh.spi.storage.CancelResult.type()
+public com.delaymesh.spi.storage.CancelResult(com.delaymesh.spi.storage.CancelResult$Type,com.delaymesh.spi.storage.MessageState)
+public com.delaymesh.spi.storage.MessageState com.delaymesh.spi.storage.CancelResult.state()
+
+[com.delaymesh.spi.storage.CancelResult$Type]
+com.delaymesh.spi.storage.CancelResult$Type is public static final enum com.delaymesh.spi.storage.CancelResult$Type extends java.lang.Enum<com.delaymesh.spi.storage.CancelResult$Type>
+public static com.delaymesh.spi.storage.CancelResult$Type com.delaymesh.spi.storage.CancelResult$Type.valueOf(java.lang.String)
+public static com.delaymesh.spi.storage.CancelResult$Type[] com.delaymesh.spi.storage.CancelResult$Type.values()
+public static final com.delaymesh.spi.storage.CancelResult$Type com.delaymesh.spi.storage.CancelResult$Type.CANCELLED
+public static final com.delaymesh.spi.storage.CancelResult$Type com.delaymesh.spi.storage.CancelResult$Type.NOT_FOUND
+public static final com.delaymesh.spi.storage.CancelResult$Type com.delaymesh.spi.storage.CancelResult$Type.STATE_CONFLICT
+
+[com.delaymesh.spi.storage.ClaimedMessage]
+com.delaymesh.spi.storage.ClaimedMessage has components (com.delaymesh.spi.storage.MessageState state, java.lang.String sinkConfig, byte[] payload)
+com.delaymesh.spi.storage.ClaimedMessage is public final record com.delaymesh.spi.storage.ClaimedMessage extends java.lang.Record
+public byte[] com.delaymesh.spi.storage.ClaimedMessage.payload()
+public com.delaymesh.spi.storage.ClaimedMessage(com.delaymesh.spi.storage.MessageState,java.lang.String,byte[])
+public com.delaymesh.spi.storage.MessageState com.delaymesh.spi.storage.ClaimedMessage.state()
+public java.lang.String com.delaymesh.spi.storage.ClaimedMessage.sinkConfig()
+
+[com.delaymesh.spi.storage.ClusterMeta]
+com.delaymesh.spi.storage.ClusterMeta has components (java.util.List<com.delaymesh.spi.storage.TimeWheelMeta> timeWheels, long nextTwId)
+com.delaymesh.spi.storage.ClusterMeta is public final record com.delaymesh.spi.storage.ClusterMeta extends java.lang.Record
+public com.delaymesh.spi.storage.ClusterMeta(java.util.List<com.delaymesh.spi.storage.TimeWheelMeta>,long)
+public java.util.List<com.delaymesh.spi.storage.TimeWheelMeta> com.delaymesh.spi.storage.ClusterMeta.timeWheels()
+public long com.delaymesh.spi.storage.ClusterMeta.nextTwId()
+
+[com.delaymesh.spi.storage.CreateCommand]
+com.delaymesh.spi.storage.CreateCommand has components (com.delaymesh.spi.MessageRef ref, java.lang.String sinkType, java.lang.String sinkConfig, java.lang.String destination, byte[] payload, java.lang.String businessTag, long createdAt, long deliverAt, java.lang.String idempotencyHash, java.lang.String traceParent)
+com.delaymesh.spi.storage.CreateCommand is public final record com.delaymesh.spi.storage.CreateCommand extends java.lang.Record
+public byte[] com.delaymesh.spi.storage.CreateCommand.payload()
+public com.delaymesh.spi.MessageRef com.delaymesh.spi.storage.CreateCommand.ref()
+public com.delaymesh.spi.storage.CreateCommand(com.delaymesh.spi.MessageRef,java.lang.String,java.lang.String,java.lang.String,byte[],java.lang.String,long,long,java.lang.String,java.lang.String)
+public java.lang.String com.delaymesh.spi.storage.CreateCommand.businessTag()
+public java.lang.String com.delaymesh.spi.storage.CreateCommand.destination()
+public java.lang.String com.delaymesh.spi.storage.CreateCommand.idempotencyHash()
+public java.lang.String com.delaymesh.spi.storage.CreateCommand.sinkConfig()
+public java.lang.String com.delaymesh.spi.storage.CreateCommand.sinkType()
+public java.lang.String com.delaymesh.spi.storage.CreateCommand.traceParent()
+public long com.delaymesh.spi.storage.CreateCommand.createdAt()
+public long com.delaymesh.spi.storage.CreateCommand.deliverAt()
+
+[com.delaymesh.spi.storage.CreateResult]
+com.delaymesh.spi.storage.CreateResult has components (com.delaymesh.spi.storage.CreateResult$Type type, com.delaymesh.spi.storage.MessageState state)
+com.delaymesh.spi.storage.CreateResult is public final record com.delaymesh.spi.storage.CreateResult extends java.lang.Record
+public com.delaymesh.spi.storage.CreateResult$Type com.delaymesh.spi.storage.CreateResult.type()
+public com.delaymesh.spi.storage.CreateResult(com.delaymesh.spi.storage.CreateResult$Type,com.delaymesh.spi.storage.MessageState)
+public com.delaymesh.spi.storage.MessageState com.delaymesh.spi.storage.CreateResult.state()
+
+[com.delaymesh.spi.storage.CreateResult$Type]
+com.delaymesh.spi.storage.CreateResult$Type is public static final enum com.delaymesh.spi.storage.CreateResult$Type extends java.lang.Enum<com.delaymesh.spi.storage.CreateResult$Type>
+public static com.delaymesh.spi.storage.CreateResult$Type com.delaymesh.spi.storage.CreateResult$Type.valueOf(java.lang.String)
+public static com.delaymesh.spi.storage.CreateResult$Type[] com.delaymesh.spi.storage.CreateResult$Type.values()
+public static final com.delaymesh.spi.storage.CreateResult$Type com.delaymesh.spi.storage.CreateResult$Type.CREATED
+public static final com.delaymesh.spi.storage.CreateResult$Type com.delaymesh.spi.storage.CreateResult$Type.DUPLICATE
+public static final com.delaymesh.spi.storage.CreateResult$Type com.delaymesh.spi.storage.CreateResult$Type.ID_CONFLICT
+
+[com.delaymesh.spi.storage.DeliveryLease]
+com.delaymesh.spi.storage.DeliveryLease has components (java.lang.String attemptId, long leaseUntil)
+com.delaymesh.spi.storage.DeliveryLease is public final record com.delaymesh.spi.storage.DeliveryLease extends java.lang.Record
+public com.delaymesh.spi.storage.DeliveryLease(java.lang.String,long)
+public java.lang.String com.delaymesh.spi.storage.DeliveryLease.attemptId()
+public long com.delaymesh.spi.storage.DeliveryLease.leaseUntil()
+
+[com.delaymesh.spi.storage.DeliveryOutcome]
+com.delaymesh.spi.storage.DeliveryOutcome has components (com.delaymesh.spi.MessageRef ref, java.lang.String attemptId, com.delaymesh.spi.MessageStatus target, long startedAt, long finishedAt, java.lang.Long nextAttemptAt, java.lang.String errorCode, java.lang.String errorSummary)
+com.delaymesh.spi.storage.DeliveryOutcome is public final record com.delaymesh.spi.storage.DeliveryOutcome extends java.lang.Record
+public com.delaymesh.spi.MessageRef com.delaymesh.spi.storage.DeliveryOutcome.ref()
+public com.delaymesh.spi.MessageStatus com.delaymesh.spi.storage.DeliveryOutcome.target()
+public com.delaymesh.spi.storage.DeliveryOutcome(com.delaymesh.spi.MessageRef,java.lang.String,com.delaymesh.spi.MessageStatus,long,long,java.lang.Long,java.lang.String,java.lang.String)
+public java.lang.Long com.delaymesh.spi.storage.DeliveryOutcome.nextAttemptAt()
+public java.lang.String com.delaymesh.spi.storage.DeliveryOutcome.attemptId()
+public java.lang.String com.delaymesh.spi.storage.DeliveryOutcome.errorCode()
+public java.lang.String com.delaymesh.spi.storage.DeliveryOutcome.errorSummary()
+public long com.delaymesh.spi.storage.DeliveryOutcome.finishedAt()
+public long com.delaymesh.spi.storage.DeliveryOutcome.startedAt()
+
+[com.delaymesh.spi.storage.IdempotencyRecord]
+com.delaymesh.spi.storage.IdempotencyRecord has components (java.lang.String keyHash, java.lang.String messageId, long deliverAt, java.lang.String fingerprint)
+com.delaymesh.spi.storage.IdempotencyRecord is public final record com.delaymesh.spi.storage.IdempotencyRecord extends java.lang.Record
+public com.delaymesh.spi.storage.IdempotencyRecord(java.lang.String,java.lang.String,long,java.lang.String)
+public java.lang.String com.delaymesh.spi.storage.IdempotencyRecord.fingerprint()
+public java.lang.String com.delaymesh.spi.storage.IdempotencyRecord.keyHash()
+public java.lang.String com.delaymesh.spi.storage.IdempotencyRecord.messageId()
+public long com.delaymesh.spi.storage.IdempotencyRecord.deliverAt()
+
+[com.delaymesh.spi.storage.InflightEntry]
+com.delaymesh.spi.storage.InflightEntry has components (com.delaymesh.spi.MessageRef ref, java.lang.String attemptId, long attemptEpoch, long leaseUntil)
+com.delaymesh.spi.storage.InflightEntry is public final record com.delaymesh.spi.storage.InflightEntry extends java.lang.Record
+public com.delaymesh.spi.MessageRef com.delaymesh.spi.storage.InflightEntry.ref()
+public com.delaymesh.spi.storage.InflightEntry(com.delaymesh.spi.MessageRef,java.lang.String,long,long)
+public java.lang.String com.delaymesh.spi.storage.InflightEntry.attemptId()
+public long com.delaymesh.spi.storage.InflightEntry.attemptEpoch()
+public long com.delaymesh.spi.storage.InflightEntry.leaseUntil()
+
+[com.delaymesh.spi.storage.MessageState]
+com.delaymesh.spi.storage.MessageState has components (com.delaymesh.spi.MessageRef ref, com.delaymesh.spi.MessageStatus status, java.lang.String sinkType, java.lang.String destination, java.lang.String businessTag, long createdAt, long deliverAt, long nextAttemptAt, java.lang.Long deliveredAt, int retryCount, java.lang.String lastError, int attempt, java.lang.String attemptId, java.lang.Long attemptEpoch, java.lang.Long leaseUntil, java.lang.String idempotencyHash, java.lang.String traceParent)
+com.delaymesh.spi.storage.MessageState is public final record com.delaymesh.spi.storage.MessageState extends java.lang.Record
+public com.delaymesh.spi.MessageRef com.delaymesh.spi.storage.MessageState.ref()
+public com.delaymesh.spi.MessageStatus com.delaymesh.spi.storage.MessageState.status()
+public com.delaymesh.spi.storage.MessageState(com.delaymesh.spi.MessageRef,com.delaymesh.spi.MessageStatus,java.lang.String,java.lang.String,java.lang.String,long,long,long,java.lang.Long,int,java.lang.String,int,java.lang.String,java.lang.Long,java.lang.Long,java.lang.String,java.lang.String)
+public int com.delaymesh.spi.storage.MessageState.attempt()
+public int com.delaymesh.spi.storage.MessageState.retryCount()
+public java.lang.Long com.delaymesh.spi.storage.MessageState.attemptEpoch()
+public java.lang.Long com.delaymesh.spi.storage.MessageState.deliveredAt()
+public java.lang.Long com.delaymesh.spi.storage.MessageState.leaseUntil()
+public java.lang.String com.delaymesh.spi.storage.MessageState.attemptId()
+public java.lang.String com.delaymesh.spi.storage.MessageState.businessTag()
+public java.lang.String com.delaymesh.spi.storage.MessageState.destination()
+public java.lang.String com.delaymesh.spi.storage.MessageState.idempotencyHash()
+public java.lang.String com.delaymesh.spi.storage.MessageState.lastError()
+public java.lang.String com.delaymesh.spi.storage.MessageState.sinkType()
+public java.lang.String com.delaymesh.spi.storage.MessageState.traceParent()
+public long com.delaymesh.spi.storage.MessageState.createdAt()
+public long com.delaymesh.spi.storage.MessageState.deliverAt()
+public long com.delaymesh.spi.storage.MessageState.nextAttemptAt()
+
+[com.delaymesh.spi.storage.RedeliverResult]
+com.delaymesh.spi.storage.RedeliverResult has components (com.delaymesh.spi.storage.RedeliverResult$Type type, com.delaymesh.spi.storage.MessageState state)
+com.delaymesh.spi.storage.RedeliverResult is public final record com.delaymesh.spi.storage.RedeliverResult extends java.lang.Record
+public com.delaymesh.spi.storage.MessageState com.delaymesh.spi.storage.RedeliverResult.state()
+public com.delaymesh.spi.storage.RedeliverResult$Type com.delaymesh.spi.storage.RedeliverResult.type()
+public com.delaymesh.spi.storage.RedeliverResult(com.delaymesh.spi.storage.RedeliverResult$Type,com.delaymesh.spi.storage.MessageState)
+
+[com.delaymesh.spi.storage.RedeliverResult$Type]
+com.delaymesh.spi.storage.RedeliverResult$Type is public static final enum com.delaymesh.spi.storage.RedeliverResult$Type extends java.lang.Enum<com.delaymesh.spi.storage.RedeliverResult$Type>
+public static com.delaymesh.spi.storage.RedeliverResult$Type com.delaymesh.spi.storage.RedeliverResult$Type.valueOf(java.lang.String)
+public static com.delaymesh.spi.storage.RedeliverResult$Type[] com.delaymesh.spi.storage.RedeliverResult$Type.values()
+public static final com.delaymesh.spi.storage.RedeliverResult$Type com.delaymesh.spi.storage.RedeliverResult$Type.NOT_FOUND
+public static final com.delaymesh.spi.storage.RedeliverResult$Type com.delaymesh.spi.storage.RedeliverResult$Type.REDELIVERED
+public static final com.delaymesh.spi.storage.RedeliverResult$Type com.delaymesh.spi.storage.RedeliverResult$Type.STATE_CONFLICT
+
+[com.delaymesh.spi.storage.ScheduleEntry]
+com.delaymesh.spi.storage.ScheduleEntry has components (java.lang.String messageId, long nextAttemptAt)
+com.delaymesh.spi.storage.ScheduleEntry is public final record com.delaymesh.spi.storage.ScheduleEntry extends java.lang.Record
+public com.delaymesh.spi.storage.ScheduleEntry(java.lang.String,long)
+public java.lang.String com.delaymesh.spi.storage.ScheduleEntry.messageId()
+public long com.delaymesh.spi.storage.ScheduleEntry.nextAttemptAt()
+
+[com.delaymesh.spi.storage.StaleEpochException]
+com.delaymesh.spi.storage.StaleEpochException is public class com.delaymesh.spi.storage.StaleEpochException extends com.delaymesh.spi.storage.StorageException
+public boolean com.delaymesh.spi.storage.StaleEpochException.isClosed()
+public com.delaymesh.spi.storage.StaleEpochException(java.lang.String,long,long)
+
+[com.delaymesh.spi.storage.StorageException]
+com.delaymesh.spi.storage.StorageException is public abstract class com.delaymesh.spi.storage.StorageException extends java.lang.RuntimeException
+protected com.delaymesh.spi.storage.StorageException(java.lang.String,java.lang.Throwable)
+
+[com.delaymesh.spi.storage.StoragePlugin]
+com.delaymesh.spi.storage.StoragePlugin is public abstract interface com.delaymesh.spi.storage.StoragePlugin implements java.lang.AutoCloseable
+public abstract boolean com.delaymesh.spi.storage.StoragePlugin.complete(com.delaymesh.spi.storage.DeliveryOutcome)
+public abstract boolean com.delaymesh.spi.storage.StoragePlugin.recover(com.delaymesh.spi.MessageRef,java.lang.String,long)
+public abstract boolean com.delaymesh.spi.storage.StoragePlugin.replace(com.delaymesh.spi.storage.IdempotencyRecord,com.delaymesh.spi.storage.IdempotencyRecord)
+public abstract com.delaymesh.spi.storage.CancelResult com.delaymesh.spi.storage.StoragePlugin.cancel(com.delaymesh.spi.MessageRef,long)
+public abstract com.delaymesh.spi.storage.ClusterMeta com.delaymesh.spi.storage.StoragePlugin.loadMeta()
+public abstract com.delaymesh.spi.storage.CreateResult com.delaymesh.spi.storage.StoragePlugin.create(com.delaymesh.spi.storage.CreateCommand,long)
+public abstract com.delaymesh.spi.storage.IdempotencyRecord com.delaymesh.spi.storage.StoragePlugin.reserve(com.delaymesh.spi.storage.IdempotencyRecord)
+public abstract com.delaymesh.spi.storage.RedeliverResult com.delaymesh.spi.storage.StoragePlugin.redeliver(com.delaymesh.spi.MessageRef,long)
+public abstract com.delaymesh.spi.storage.TimeWheelStat com.delaymesh.spi.storage.StoragePlugin.stat(java.lang.String)
+public abstract java.lang.String com.delaymesh.spi.storage.StoragePlugin.type()
+public abstract java.util.List<com.delaymesh.spi.storage.InflightEntry> com.delaymesh.spi.storage.StoragePlugin.findInterrupted(java.lang.String,long,long,int)
+public abstract java.util.Optional<com.delaymesh.spi.storage.ClaimedMessage> com.delaymesh.spi.storage.StoragePlugin.claim(com.delaymesh.spi.MessageRef,com.delaymesh.spi.storage.DeliveryLease,long)
+public abstract java.util.Optional<com.delaymesh.spi.storage.IdempotencyRecord> com.delaymesh.spi.storage.StoragePlugin.findIdempotency(java.lang.String)
+public abstract java.util.Optional<com.delaymesh.spi.storage.MessageState> com.delaymesh.spi.storage.StoragePlugin.findState(com.delaymesh.spi.MessageRef)
+public abstract long com.delaymesh.spi.storage.StoragePlugin.currentEpoch(java.lang.String)
+public abstract long com.delaymesh.spi.storage.StoragePlugin.recount(java.lang.String,long)
+public abstract void com.delaymesh.spi.storage.StoragePlugin.close()
+public abstract void com.delaymesh.spi.storage.StoragePlugin.deleteTimeWheel(java.lang.String)
+public abstract void com.delaymesh.spi.storage.StoragePlugin.init(com.delaymesh.spi.PluginContext)
+public abstract void com.delaymesh.spi.storage.StoragePlugin.saveTimeWheel(com.delaymesh.spi.storage.TimeWheelMeta,long)
+public abstract void com.delaymesh.spi.storage.StoragePlugin.scanPending(java.lang.String,com.delaymesh.spi.storage.TimeRange,java.util.function.Consumer<com.delaymesh.spi.storage.ScheduleEntry>)
+public abstract void com.delaymesh.spi.storage.StoragePlugin.takeOver(java.lang.String,long)
+public static final long com.delaymesh.spi.storage.StoragePlugin.CLOSED_EPOCH
+
+[com.delaymesh.spi.storage.StorageTimeoutException]
+com.delaymesh.spi.storage.StorageTimeoutException is public class com.delaymesh.spi.storage.StorageTimeoutException extends com.delaymesh.spi.storage.StorageException
+public com.delaymesh.spi.storage.StorageTimeoutException(java.lang.String,java.lang.Throwable)
+
+[com.delaymesh.spi.storage.StorageUnavailableException]
+com.delaymesh.spi.storage.StorageUnavailableException is public class com.delaymesh.spi.storage.StorageUnavailableException extends com.delaymesh.spi.storage.StorageException
+public com.delaymesh.spi.storage.StorageUnavailableException(java.lang.String,java.lang.Throwable)
+
+[com.delaymesh.spi.storage.TimeRange]
+com.delaymesh.spi.storage.TimeRange has components (long fromInclusive, long toExclusive)
+com.delaymesh.spi.storage.TimeRange is public final record com.delaymesh.spi.storage.TimeRange extends java.lang.Record
+public com.delaymesh.spi.storage.TimeRange(long,long)
+public long com.delaymesh.spi.storage.TimeRange.fromInclusive()
+public long com.delaymesh.spi.storage.TimeRange.toExclusive()
+
+[com.delaymesh.spi.storage.TimeWheelMeta]
+com.delaymesh.spi.storage.TimeWheelMeta has components (java.lang.String twId, java.lang.String hashTag)
+com.delaymesh.spi.storage.TimeWheelMeta is public final record com.delaymesh.spi.storage.TimeWheelMeta extends java.lang.Record
+public com.delaymesh.spi.storage.TimeWheelMeta(java.lang.String,java.lang.String)
+public java.lang.String com.delaymesh.spi.storage.TimeWheelMeta.hashTag()
+public java.lang.String com.delaymesh.spi.storage.TimeWheelMeta.twId()
+
+[com.delaymesh.spi.storage.TimeWheelStat]
+com.delaymesh.spi.storage.TimeWheelStat has components (long pending, long inflight, long latestStateExpiry)
+com.delaymesh.spi.storage.TimeWheelStat is public final record com.delaymesh.spi.storage.TimeWheelStat extends java.lang.Record
+public com.delaymesh.spi.storage.TimeWheelStat(long,long,long)
+public long com.delaymesh.spi.storage.TimeWheelStat.inflight()
+public long com.delaymesh.spi.storage.TimeWheelStat.latestStateExpiry()
+public long com.delaymesh.spi.storage.TimeWheelStat.pending()
+
+[com.delaymesh.testsupport.FixedClusterView]
+com.delaymesh.testsupport.FixedClusterView is public final class com.delaymesh.testsupport.FixedClusterView extends java.lang.Object implements com.delaymesh.common.ClusterView
+public com.delaymesh.testsupport.FixedClusterView(com.delaymesh.common.LocalNode)
+public void com.delaymesh.testsupport.FixedClusterView.removeLeader(java.lang.String)
+public void com.delaymesh.testsupport.FixedClusterView.setLeader(com.delaymesh.common.Leadership)
+public void com.delaymesh.testsupport.FixedClusterView.setLocalNode(com.delaymesh.common.LocalNode)
+public void com.delaymesh.testsupport.FixedClusterView.setRing(com.delaymesh.common.HashRing)
+
+[com.delaymesh.testsupport.InMemoryStoragePlugin]
+com.delaymesh.testsupport.InMemoryStoragePlugin is public final class com.delaymesh.testsupport.InMemoryStoragePlugin extends java.lang.Object implements com.delaymesh.spi.storage.StoragePlugin
+public com.delaymesh.testsupport.InMemoryStoragePlugin()
+public void com.delaymesh.testsupport.InMemoryStoragePlugin.failNext(com.delaymesh.testsupport.InMemoryStoragePlugin$Operation,com.delaymesh.testsupport.InMemoryStoragePlugin$Fault,int)
+
+[com.delaymesh.testsupport.InMemoryStoragePlugin$Fault]
+com.delaymesh.testsupport.InMemoryStoragePlugin$Fault is public static final enum com.delaymesh.testsupport.InMemoryStoragePlugin$Fault extends java.lang.Enum<com.delaymesh.testsupport.InMemoryStoragePlugin$Fault>
+public static com.delaymesh.testsupport.InMemoryStoragePlugin$Fault com.delaymesh.testsupport.InMemoryStoragePlugin$Fault.valueOf(java.lang.String)
+public static com.delaymesh.testsupport.InMemoryStoragePlugin$Fault[] com.delaymesh.testsupport.InMemoryStoragePlugin$Fault.values()
+public static final com.delaymesh.testsupport.InMemoryStoragePlugin$Fault com.delaymesh.testsupport.InMemoryStoragePlugin$Fault.TIMEOUT_APPLIED
+public static final com.delaymesh.testsupport.InMemoryStoragePlugin$Fault com.delaymesh.testsupport.InMemoryStoragePlugin$Fault.TIMEOUT_NOT_APPLIED
+public static final com.delaymesh.testsupport.InMemoryStoragePlugin$Fault com.delaymesh.testsupport.InMemoryStoragePlugin$Fault.UNAVAILABLE
+
+[com.delaymesh.testsupport.InMemoryStoragePlugin$Operation]
+com.delaymesh.testsupport.InMemoryStoragePlugin$Operation is public static final enum com.delaymesh.testsupport.InMemoryStoragePlugin$Operation extends java.lang.Enum<com.delaymesh.testsupport.InMemoryStoragePlugin$Operation>
+public static com.delaymesh.testsupport.InMemoryStoragePlugin$Operation com.delaymesh.testsupport.InMemoryStoragePlugin$Operation.valueOf(java.lang.String)
+public static com.delaymesh.testsupport.InMemoryStoragePlugin$Operation[] com.delaymesh.testsupport.InMemoryStoragePlugin$Operation.values()
+public static final com.delaymesh.testsupport.InMemoryStoragePlugin$Operation com.delaymesh.testsupport.InMemoryStoragePlugin$Operation.CANCEL
+public static final com.delaymesh.testsupport.InMemoryStoragePlugin$Operation com.delaymesh.testsupport.InMemoryStoragePlugin$Operation.CLAIM
+public static final com.delaymesh.testsupport.InMemoryStoragePlugin$Operation com.delaymesh.testsupport.InMemoryStoragePlugin$Operation.COMPLETE
+public static final com.delaymesh.testsupport.InMemoryStoragePlugin$Operation com.delaymesh.testsupport.InMemoryStoragePlugin$Operation.CREATE
+public static final com.delaymesh.testsupport.InMemoryStoragePlugin$Operation com.delaymesh.testsupport.InMemoryStoragePlugin$Operation.CURRENT_EPOCH
+public static final com.delaymesh.testsupport.InMemoryStoragePlugin$Operation com.delaymesh.testsupport.InMemoryStoragePlugin$Operation.DELETE_TIME_WHEEL
+public static final com.delaymesh.testsupport.InMemoryStoragePlugin$Operation com.delaymesh.testsupport.InMemoryStoragePlugin$Operation.FIND_IDEMPOTENCY
+public static final com.delaymesh.testsupport.InMemoryStoragePlugin$Operation com.delaymesh.testsupport.InMemoryStoragePlugin$Operation.FIND_INTERRUPTED
+public static final com.delaymesh.testsupport.InMemoryStoragePlugin$Operation com.delaymesh.testsupport.InMemoryStoragePlugin$Operation.FIND_STATE
+public static final com.delaymesh.testsupport.InMemoryStoragePlugin$Operation com.delaymesh.testsupport.InMemoryStoragePlugin$Operation.LOAD_META
+public static final com.delaymesh.testsupport.InMemoryStoragePlugin$Operation com.delaymesh.testsupport.InMemoryStoragePlugin$Operation.RECOUNT
+public static final com.delaymesh.testsupport.InMemoryStoragePlugin$Operation com.delaymesh.testsupport.InMemoryStoragePlugin$Operation.RECOVER
+public static final com.delaymesh.testsupport.InMemoryStoragePlugin$Operation com.delaymesh.testsupport.InMemoryStoragePlugin$Operation.REDELIVER
+public static final com.delaymesh.testsupport.InMemoryStoragePlugin$Operation com.delaymesh.testsupport.InMemoryStoragePlugin$Operation.REPLACE
+public static final com.delaymesh.testsupport.InMemoryStoragePlugin$Operation com.delaymesh.testsupport.InMemoryStoragePlugin$Operation.RESERVE
+public static final com.delaymesh.testsupport.InMemoryStoragePlugin$Operation com.delaymesh.testsupport.InMemoryStoragePlugin$Operation.SAVE_TIME_WHEEL
+public static final com.delaymesh.testsupport.InMemoryStoragePlugin$Operation com.delaymesh.testsupport.InMemoryStoragePlugin$Operation.SCAN_PENDING
+public static final com.delaymesh.testsupport.InMemoryStoragePlugin$Operation com.delaymesh.testsupport.InMemoryStoragePlugin$Operation.STAT
+public static final com.delaymesh.testsupport.InMemoryStoragePlugin$Operation com.delaymesh.testsupport.InMemoryStoragePlugin$Operation.TAKE_OVER
+
+[com.delaymesh.testsupport.MutableClock]
+com.delaymesh.testsupport.MutableClock is public final class com.delaymesh.testsupport.MutableClock extends java.time.Clock
+public com.delaymesh.testsupport.MutableClock(java.time.Instant)
+public void com.delaymesh.testsupport.MutableClock.advance(java.time.Duration)
+public void com.delaymesh.testsupport.MutableClock.set(java.time.Instant)
+
+[com.delaymesh.testsupport.RecordingDueMessageHandler]
+com.delaymesh.testsupport.RecordingDueMessageHandler is public final class com.delaymesh.testsupport.RecordingDueMessageHandler extends java.lang.Object implements com.delaymesh.common.DueMessageHandler
+public com.delaymesh.testsupport.RecordingDueMessageHandler()
+public java.util.List<com.delaymesh.spi.storage.ScheduleEntry> com.delaymesh.testsupport.RecordingDueMessageHandler.entries()
+public void com.delaymesh.testsupport.RecordingDueMessageHandler.setAccepting(boolean)
+
+[com.delaymesh.testsupport.RecordingSink]
+com.delaymesh.testsupport.RecordingSink is public final class com.delaymesh.testsupport.RecordingSink extends java.lang.Object implements com.delaymesh.spi.Sink<com.delaymesh.testsupport.RecordingSinkConfig>
+public com.delaymesh.testsupport.RecordingSink()
+public java.util.List<com.delaymesh.spi.DeliveryRequest> com.delaymesh.testsupport.RecordingSink.requests()
+
+[com.delaymesh.testsupport.RecordingSinkConfig]
+com.delaymesh.testsupport.RecordingSinkConfig has components (java.lang.String destination, java.lang.Integer failTimes, java.lang.Boolean permanentFailure, java.lang.Integer responseMillis)
+com.delaymesh.testsupport.RecordingSinkConfig is public final record com.delaymesh.testsupport.RecordingSinkConfig extends java.lang.Record implements com.delaymesh.spi.SinkConfig
+public com.delaymesh.testsupport.RecordingSinkConfig(java.lang.String,java.lang.Integer,java.lang.Boolean,java.lang.Integer)
+public java.lang.Boolean com.delaymesh.testsupport.RecordingSinkConfig.permanentFailure()
+public java.lang.Integer com.delaymesh.testsupport.RecordingSinkConfig.failTimes()
+public java.lang.Integer com.delaymesh.testsupport.RecordingSinkConfig.responseMillis()
+public java.lang.String com.delaymesh.testsupport.RecordingSinkConfig.destination()
+
+[com.delaymesh.testsupport.StoragePluginContract]
+com.delaymesh.testsupport.StoragePluginContract is public abstract class com.delaymesh.testsupport.StoragePluginContract extends java.lang.Object
+protected abstract com.delaymesh.spi.storage.StoragePlugin com.delaymesh.testsupport.StoragePluginContract.createPlugin()
+protected java.time.Instant com.delaymesh.testsupport.StoragePluginContract.expiryTestStart(java.time.Duration)
+protected java.util.Map<java.lang.String, java.lang.String> com.delaymesh.testsupport.StoragePluginContract.config()
+protected void com.delaymesh.testsupport.StoragePluginContract.awaitExpiry(com.delaymesh.testsupport.MutableClock,java.time.Instant)
+public com.delaymesh.testsupport.StoragePluginContract()
