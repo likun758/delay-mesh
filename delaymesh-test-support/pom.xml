@@ -27,5 +27,10 @@
       <groupId>com.delaymesh</groupId>
       <artifactId>delaymesh-common</artifactId>
     </dependency>
+    <!-- Not in the test scope: StoragePluginContract is part of this module. -->
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+    </dependency>
   </dependencies>
 </project>

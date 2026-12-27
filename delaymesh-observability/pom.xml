@@ -17,4 +17,12 @@
   <artifactId>delaymesh-observability</artifactId>
   <name>DelayMesh :: observability</name>
   <description>Metrics, logging, tracing and health check contracts</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
 </project>
