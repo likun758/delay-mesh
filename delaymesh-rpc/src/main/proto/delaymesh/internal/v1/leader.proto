@@ -1,0 +1,114 @@
+// Copyright The DelayMesh Authors
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+package delaymesh.internal.v1;
+
+option java_package = "com.delaymesh.rpc.proto";
+option java_multiple_files = true;
+
+service LeaderService {
+  rpc Create(CreateRequest) returns (CreateReply);
+  rpc Cancel(CancelRequest) returns (CancelReply);
+}
+
+message CreateRequest {
+  string message_id = 1;
+  string sink_type = 2;
+  string sink_config = 3;
+  string destination = 4;
+  bytes payload = 5;
+  optional string business_tag = 6;
+  int64 created_at = 7;
+  int64 deliver_at = 8;
+  optional string idempotency_hash = 9;
+  optional string trace_parent = 10;
+}
+
+message CreateReply {
+  oneof outcome {
+    Created created = 1;
+    Rejection rejection = 2;
+  }
+}
+
+message Created {
+  enum Type {
+    TYPE_UNSPECIFIED = 0;
+    CREATED = 1;
+    DUPLICATE = 2;
+    ID_CONFLICT = 3;
+  }
+  Type type = 1;
+  optional MessageState state = 2;
+}
+
+message CancelRequest {
+  string message_id = 1;
+}
+
+message CancelReply {
+  oneof outcome {
+    Cancelled cancelled = 1;
+    Rejection rejection = 2;
+  }
+}
+
+message Cancelled {
+  enum Type {
+    TYPE_UNSPECIFIED = 0;
+    CANCELLED = 1;
+    STATE_CONFLICT = 2;
+    NOT_FOUND = 3;
+  }
+  Type type = 1;
+  optional MessageState state = 2;
+}
+
+message MessageState {
+  string message_id = 1;
+  string status = 2;
+  string sink_type = 3;
+  string destination = 4;
+  optional string business_tag = 5;
+  int64 created_at = 6;
+  int64 deliver_at = 7;
+  int64 next_attempt_at = 8;
+  optional int64 delivered_at = 9;
+  int32 retry_count = 10;
+  optional string last_error = 11;
+  int32 attempt = 12;
+  optional string idempotency_hash = 13;
+  optional string trace_parent = 14;
+}
+
+message Rejection {
+  enum Reason {
+    REASON_UNSPECIFIED = 0;
+    NOT_LEADER = 1;
+    RETIRING = 2;
+    DELETING = 3;
+    CLOSED = 4;
+    CAPACITY_EXCEEDED = 5;
+    STORAGE_UNAVAILABLE = 6;
+    STORAGE_TIMEOUT = 7;
+  }
+  Reason reason = 1;
+  optional Leadership leadership = 2;
+  optional HashRing ring = 3;
+}
+
+message Leadership {
+  string tw_id = 1;
+  string node_id = 2;
+  string host = 3;
+  int32 grpc_port = 4;
+  int64 epoch = 5;
+  string lifecycle = 6;
+}
+
+message HashRing {
+  int64 version = 1;
+  repeated string tw_ids = 2;
+}

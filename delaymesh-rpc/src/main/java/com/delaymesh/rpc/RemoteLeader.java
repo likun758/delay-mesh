@@ -1,0 +1,102 @@
+// Copyright The DelayMesh Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.delaymesh.rpc;
+
+import com.delaymesh.common.NodeEndpoint;
+import com.delaymesh.rpc.proto.LeaderServiceGrpc;
+import com.delaymesh.spi.MessageRef;
+import com.delaymesh.spi.storage.CancelResult;
+import com.delaymesh.spi.storage.CreateCommand;
+import com.delaymesh.spi.storage.CreateResult;
+import com.google.protobuf.MessageLite;
+import io.grpc.CallOptions;
+import io.grpc.ManagedChannel;
+import io.grpc.MethodDescriptor;
+import io.grpc.stub.ClientCalls;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
+/** Calls the Leader on another node, and finds out whether a failed call may have been executed. */
+final class RemoteLeader implements LeaderOperations {
+    /** Longer than the timeout of a Redis command, so that the Leader can report what happened. */
+    private static final long DEADLINE_SECONDS = 3;
+
+    private final NodeEndpoint endpoint;
+    private final ManagedChannel channel;
+    private final RequestGate calls;
+
+    /**
+     * @param calls is entered by every call, and closed together with the clients
+     */
+    RemoteLeader(NodeEndpoint endpoint, ManagedChannel channel, RequestGate calls) {
+        this.endpoint = endpoint;
+        this.channel = channel;
+        this.calls = calls;
+    }
+
+    NodeEndpoint endpoint() {
+        return endpoint;
+    }
+
+    ManagedChannel channel() {
+        return channel;
+    }
+
+    @Override
+    public CreateResult create(CreateCommand command) {
+        return call(
+                LeaderServiceGrpc.getCreateMethod(),
+                () -> RequestConverter.toProto(command),
+                ReplyConverter::toResult);
+    }
+
+    @Override
+    public CancelResult cancel(MessageRef ref) {
+        return call(
+                LeaderServiceGrpc.getCancelMethod(),
+                () -> RequestConverter.toProto(ref),
+                ReplyConverter::toResult);
+    }
+
+    private <Q extends MessageLite, P, R> R call(
+            MethodDescriptor<Q, P> method, Supplier<Q> request, Function<P, R> conversion) {
+        SendDetector detector = new SendDetector();
+        P reply;
+        try {
+            reply = send(method, request.get(), detector);
+        } catch (RuntimeException e) {
+            throw new LeaderCallException(detector.sent() && !NotExecuted.isMarked(e), e);
+        }
+        try {
+            return conversion.apply(reply);
+        } catch (IllegalArgumentException e) {
+            // Probably from a newer version. It has answered, but it is not known what.
+            throw new LeaderCallException(true, e);
+        }
+    }
+
+    private <Q extends MessageLite, P> P send(
+            MethodDescriptor<Q, P> method, Q request, SendDetector detector) {
+        // The server would reject it as well, but without telling that it was not executed.
+        if (request.getSerializedSize() > RpcLimits.MAX_MESSAGE_BYTES) {
+            throw new IllegalArgumentException("the request is too large");
+        }
+        CallOptions options =
+                CallOptions.DEFAULT
+                        .withDeadlineAfter(DEADLINE_SECONDS, TimeUnit.SECONDS)
+                        .withStreamTracerFactory(detector);
+        if (!calls.tryEnter()) {
+            throw new IllegalStateException("the clients are closed");
+        }
+        try {
+            if (channel.isShutdown()) {
+                throw new IllegalStateException("the node has another address now");
+            }
+            return ClientCalls.blockingUnaryCall(channel, method, options, request);
+        } finally {
+            calls.leave();
+        }
+    }
+}

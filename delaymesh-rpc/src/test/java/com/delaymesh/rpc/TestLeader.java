@@ -1,0 +1,62 @@
+// Copyright The DelayMesh Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.delaymesh.rpc;
+
+import com.delaymesh.spi.MessageRef;
+import com.delaymesh.spi.storage.CancelResult;
+import com.delaymesh.spi.storage.CreateCommand;
+import com.delaymesh.spi.storage.CreateResult;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.UnaryOperator;
+
+/** Counts the operations, and does what a test says. */
+final class TestLeader implements LeaderOperations {
+    static final CreateResult CREATED = new CreateResult(CreateResult.Type.CREATED, null);
+    static final CancelResult NOT_FOUND = new CancelResult(CancelResult.Type.NOT_FOUND, null);
+
+    final Map<String, AtomicInteger> executions = new ConcurrentHashMap<>();
+
+    /** Receives the usual result and returns the one to use, or throws an exception. */
+    volatile UnaryOperator<CreateResult> behavior = UnaryOperator.identity();
+
+    @Override
+    public CreateResult create(CreateCommand command) {
+        count(command.ref());
+        return behavior.apply(CREATED);
+    }
+
+    @Override
+    public CancelResult cancel(MessageRef ref) {
+        count(ref);
+        return NOT_FOUND;
+    }
+
+    private void count(MessageRef ref) {
+        executions.computeIfAbsent(ref.messageId(), id -> new AtomicInteger()).incrementAndGet();
+    }
+
+    int executed() {
+        return executions.values().stream().mapToInt(AtomicInteger::get).sum();
+    }
+
+    static CreateCommand command(long snowflake) {
+        return command(snowflake, "{}", new byte[] {1});
+    }
+
+    static CreateCommand command(long snowflake, String sinkConfig, byte[] payload) {
+        return new CreateCommand(
+                MessageRef.of("7", snowflake),
+                "http",
+                sinkConfig,
+                "example.com:443",
+                payload,
+                null,
+                1,
+                2,
+                null,
+                null);
+    }
+}
