@@ -18,6 +18,10 @@
   <name>DelayMesh :: rpc</name>
   <description>Internal protobuf definitions, gRPC server and clients</description>
 
+  <properties>
+    <generated.sources>${project.build.directory}/generated-sources/protobuf</generated.sources>
+  </properties>
+
   <dependencies>
     <dependency>
       <groupId>com.delaymesh</groupId>
@@ -31,5 +35,123 @@
       <groupId>com.delaymesh</groupId>
       <artifactId>delaymesh-observability</artifactId>
     </dependency>
+    <dependency>
+      <groupId>io.grpc</groupId>
+      <artifactId>grpc-protobuf</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.grpc</groupId>
+      <artifactId>grpc-stub</artifactId>
+    </dependency>
+    <!-- Brings its own Netty, independent of the version that Lettuce and jetcd use. -->
+    <dependency>
+      <groupId>io.grpc</groupId>
+      <artifactId>grpc-netty-shaded</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.google.protobuf</groupId>
+      <artifactId>protobuf-java</artifactId>
+    </dependency>
+
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
+
+  <build>
+    <plugins>
+      <!-- protoc must have the version of protobuf-java, which only the BOM of Spring Boot
+           declares. An imported BOM does not provide its properties, so the version is read from
+           the name of the resolved JAR. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-antrun-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>read-protoc-version</id>
+            <phase>initialize</phase>
+            <goals>
+              <goal>run</goal>
+            </goals>
+            <configuration>
+              <exportAntProperties>true</exportAntProperties>
+              <target>
+                <pathconvert property="protobuf.compiler.version">
+                  <path location="${com.google.protobuf:protobuf-java:jar}" />
+                  <regexpmapper from="protobuf-java-([0-9][^/\\]*)\.jar$$" to="\1" />
+                </pathconvert>
+              </target>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
+      <plugin>
+        <groupId>io.github.ascopes</groupId>
+        <artifactId>protobuf-maven-plugin</artifactId>
+        <configuration>
+          <!-- protoc: see protobuf.compiler.version above. -->
+          <outputDirectory>${generated.sources}</outputDirectory>
+          <plugins>
+            <plugin kind="binary-maven">
+              <groupId>io.grpc</groupId>
+              <artifactId>protoc-gen-grpc-java</artifactId>
+              <version>${grpc.version}</version>
+            </plugin>
+          </plugins>
+        </configuration>
+        <executions>
+          <execution>
+            <goals>
+              <goal>generate</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+
+      <!-- The generated code is compiled first and on its own, because it does not have to be free
+           of warnings. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>compile-generated-code</id>
+            <phase>process-sources</phase>
+            <goals>
+              <goal>compile</goal>
+            </goals>
+            <configuration>
+              <compileSourceRoots>
+                <compileSourceRoot>${generated.sources}</compileSourceRoot>
+              </compileSourceRoots>
+              <showWarnings>false</showWarnings>
+              <failOnWarning>false</failOnWarning>
+              <compilerArgs combine.self="override" />
+            </configuration>
+          </execution>
+          <execution>
+            <id>default-compile</id>
+            <configuration>
+              <compileSourceRoots>
+                <compileSourceRoot>${project.build.sourceDirectory}</compileSourceRoot>
+              </compileSourceRoots>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
+      <plugin>
+        <groupId>org.jacoco</groupId>
+        <artifactId>jacoco-maven-plugin</artifactId>
+        <configuration>
+          <excludes>
+            <exclude>com/delaymesh/rpc/proto/**</exclude>
+          </excludes>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
 </project>

@@ -78,7 +78,12 @@
     <maven-resources-plugin.version>3.5.0</maven-resources-plugin.version>
     <maven-site-plugin.version>3.22.0</maven-site-plugin.version>
     <maven-surefire-plugin.version>3.7.0</maven-surefire-plugin.version>
+    <protobuf-maven-plugin.version>5.1.13</protobuf-maven-plugin.version>
     <spotless.version>3.12.0</spotless.version>
+
+    <!-- Failsafe does not follow -DskipTests by itself, so this makes it skip integration tests. -->
+    <skipTests>false</skipTests>
+    <skipITs>${skipTests}</skipITs>
 
     <!-- Core modules set this to false. -->
     <delaymesh.coverage.skip>true</delaymesh.coverage.skip>
@@ -219,6 +224,11 @@
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-site-plugin</artifactId>
           <version>${maven-site-plugin.version}</version>
+        </plugin>
+        <plugin>
+          <groupId>io.github.ascopes</groupId>
+          <artifactId>protobuf-maven-plugin</artifactId>
+          <version>${protobuf-maven-plugin.version}</version>
         </plugin>
       </plugins>
     </pluginManagement>
