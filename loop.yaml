@@ -70,7 +70,7 @@ iterations:
   - id: "03"
     name: internal-grpc
     milestone: m1-core
-    status: ready
+    status: done
     execution: loop
     spec: docs/specs/m1-core/03-internal-grpc.md
     depends_on: ["02"]
@@ -82,7 +82,7 @@ iterations:
   - id: "04"
     name: storage-redis
     milestone: m1-core
-    status: draft
+    status: ready
     execution: loop
     spec: docs/specs/m1-core/04-storage-redis.md
     depends_on: ["02"]

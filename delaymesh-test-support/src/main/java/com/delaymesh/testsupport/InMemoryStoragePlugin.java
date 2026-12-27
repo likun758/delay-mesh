@@ -142,6 +142,9 @@ public final class InMemoryStoragePlugin implements StoragePlugin {
                     Wheel wheel = wheelForWrite(command.ref().twId(), epoch);
                     Optional<Message> existing = find(command.ref());
                     if (existing.isEmpty()) {
+                        if (command.deliverAt() + UNFINISHED_RETENTION <= clock.millis()) {
+                            throw new IllegalArgumentException("would have expired already");
+                        }
                         Message message = new Message(command);
                         wheel.messages.put(command.ref(), message);
                         return new CreateResult(CreateResult.Type.CREATED, message.state());
