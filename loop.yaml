@@ -104,7 +104,7 @@ iterations:
   - id: "06"
     name: timewheel
     milestone: m1-core
-    status: draft
+    status: ready
     execution: loop
     spec: docs/specs/m1-core/06-timewheel.md
     depends_on: ["02"]
