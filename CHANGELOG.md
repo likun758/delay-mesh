@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Plugin interfaces for sinks and storage backends, and the message model they share, in `delaymesh-spi`.
+- Contracts between the internal modules in `delaymesh-common`, and the metrics interface in `delaymesh-observability`.
+- In-memory storage with simulated failures, a storage contract test for every storage plugin, and other test helpers in `delaymesh-test-support`.
 - Maven build with the module structure, formatting, license header, coverage and module dependency checks.
 - `scripts/verify.sh`, the iteration manifest `loop.yaml` and the acceptance of the engineering baseline.
 - CI that builds and tests every change, and checks its scope, title, sign-offs, secrets, dependencies and contract compatibility.

@@ -17,4 +17,12 @@
   <artifactId>delaymesh-spi</artifactId>
   <name>DelayMesh :: spi</name>
   <description>Sink and storage plugin interfaces, and the models they use</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
 </project>
