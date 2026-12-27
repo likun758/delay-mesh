@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- A contract test for the path from the submission of a message to the result of its delivery, with simple time wheels and a simple delivery, in `delaymesh-test-support`. The test sink can write its deliveries to a file.
 - Plugin interfaces for sinks and storage backends, and the message model they share, in `delaymesh-spi`.
 - Contracts between the internal modules in `delaymesh-common`, and the metrics interface in `delaymesh-observability`.
 - In-memory storage with simulated failures, a storage contract test for every storage plugin, and other test helpers in `delaymesh-test-support`.

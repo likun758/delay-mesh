@@ -11,18 +11,40 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.delaymesh.spi.DeliveryRequest;
 import com.delaymesh.spi.DeliveryResult;
 import com.delaymesh.spi.InvalidConfigException;
+import com.delaymesh.spi.Sink;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Collections;
 import java.util.List;
+import java.util.ServiceLoader;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 class RecordingSinkTest {
+    private static final String FILE_PROPERTY = "delaymesh.test.sink.file";
+    private static final String NODE_PROPERTY = "delaymesh.test.node";
 
     private static final RecordingSinkConfig DEFAULTS =
             new RecordingSinkConfig("d", null, null, null);
 
     private final RecordingSink sink = new RecordingSink();
+
+    @TempDir private Path directory;
+
+    @AfterEach
+    void clearProperties() {
+        System.clearProperty(FILE_PROPERTY);
+        System.clearProperty(NODE_PROPERTY);
+    }
 
     private static DeliveryRequest request(int attempt) {
         return new DeliveryRequest("1-1", attempt, 1, new byte[0], null);
@@ -93,5 +115,67 @@ class RecordingSinkTest {
         InvalidConfigException e =
                 assertThrows(InvalidConfigException.class, () -> sink.validate(config));
         assertTrue(e.getMessage().startsWith(field + " "), e.getMessage());
+    }
+
+    @Test
+    void appendsEachDeliveryToTheFile() throws IOException {
+        Path file = directory.resolve("deliveries");
+        sink.init(TestStorage.context(new MutableClock(Instant.ofEpochMilli(5))));
+        sink.deliver(request(1), DEFAULTS);
+        System.setProperty(FILE_PROPERTY, file.toString());
+        sink.deliver(request(1), new RecordingSinkConfig("d", 1, null, null));
+        System.setProperty(NODE_PROPERTY, "node-1");
+        sink.deliver(request(2), new RecordingSinkConfig("\"\\\n\u00e9\ud83d", null, null, null));
+        sink.deliver(request(3), new RecordingSinkConfig("d", null, true, null));
+        assertEquals(
+                List.of(
+                        "{\"message_id\":\"1-1\",\"attempt\":1,\"destination\":\"d\",\"deliver_at\":1,"
+                                + "\"started_at\":5,\"node_id\":null,\"result\":\"retryable_failure\"}",
+                        "{\"message_id\":\"1-1\",\"attempt\":2,"
+                                + "\"destination\":\"\\\"\\\\\\u000a\u00e9\\ud83d\",\"deliver_at\":1,"
+                                + "\"started_at\":5,\"node_id\":\"node-1\",\"result\":\"success\"}",
+                        "{\"message_id\":\"1-1\",\"attempt\":3,\"destination\":\"d\",\"deliver_at\":1,"
+                                + "\"started_at\":5,\"node_id\":\"node-1\","
+                                + "\"result\":\"permanent_failure\"}"),
+                Files.readAllLines(file));
+    }
+
+    @Test
+    void linesOfSeveralThreadsAreNotMixed() throws IOException {
+        Path file = directory.resolve("deliveries");
+        sink.init(TestStorage.context(new MutableClock(Instant.EPOCH)));
+        System.setProperty(FILE_PROPERTY, file.toString());
+        try (ExecutorService pool = Executors.newFixedThreadPool(8)) {
+            for (int i = 0; i < 1_000; i++) {
+                pool.execute(() -> sink.deliver(request(1), DEFAULTS));
+            }
+        }
+        List<String> lines = Files.readAllLines(file);
+        assertEquals(Collections.nCopies(1_000, lines.getFirst()), lines);
+    }
+
+    @Test
+    void anInterruptedDeliveryIsWritten() throws IOException {
+        Path file = directory.resolve("deliveries");
+        System.setProperty(FILE_PROPERTY, file.toString());
+        Thread.currentThread().interrupt();
+        sink.deliver(request(1), DEFAULTS);
+        assertTrue(Thread.interrupted(), "the interrupt was swallowed");
+        assertEquals(1, Files.readAllLines(file).size());
+    }
+
+    @Test
+    void aDeliveryThatCannotBeWrittenIsAnError() {
+        System.setProperty(FILE_PROPERTY, directory.resolve("missing/deliveries").toString());
+        assertThrows(UncheckedIOException.class, () -> sink.deliver(request(1), DEFAULTS));
+    }
+
+    // A class literal has no type parameters.
+    @SuppressWarnings("rawtypes")
+    @Test
+    void isInstalledAsAService() {
+        assertTrue(
+                ServiceLoader.load(Sink.class).stream()
+                        .anyMatch(provider -> provider.type() == RecordingSink.class));
     }
 }
