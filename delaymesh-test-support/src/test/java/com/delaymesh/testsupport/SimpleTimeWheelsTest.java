@@ -61,7 +61,7 @@ class SimpleTimeWheelsTest {
     @Test
     void loadsTheLastSevenDaysUpToTheHorizon() {
         long now = clock.millis();
-        ScheduleEntry oldest = create(storage, 1, now - 7 * DAY, 1);
+        ScheduleEntry oldest = create(storage, 1, now - 7 * DAY + 1, 1);
         ScheduleEntry last = create(storage, 2, HORIZON - 1, 1);
         ScheduleEntry beyond = create(storage, 3, HORIZON, 1);
         acquire(1);

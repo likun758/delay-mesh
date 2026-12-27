@@ -288,7 +288,8 @@ class StorageStateTest {
         MessageRef plain = storage.pending(2);
         byte[] other = "other".getBytes(StandardCharsets.UTF_8);
         CreateCommand second =
-                new CreateCommand(plain, "test", "{}", "e", other, null, 1, 2, null, null);
+                new CreateCommand(
+                        plain, "test", "{}", "e", other, null, 1, storage.now(), null, null);
         assertEquals(CreateResult.Type.ID_CONFLICT, storage.plugin.create(second, 1).type());
         ClaimedMessage claimed = storage.claim(plain, "b", 1).orElseThrow();
         assertEquals(SINK_CONFIG, claimed.sinkConfig());

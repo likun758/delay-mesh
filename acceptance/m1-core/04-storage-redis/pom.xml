@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright The DelayMesh Authors
+  SPDX-License-Identifier: Apache-2.0
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>com.delaymesh</groupId>
+    <artifactId>delaymesh-acceptance</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+    <relativePath>../../pom.xml</relativePath>
+  </parent>
+
+  <artifactId>acceptance-04-storage-redis</artifactId>
+  <name>DelayMesh :: acceptance :: 04 Redis storage</name>
+  <description>Checks the Redis storage plugin against real Redis servers</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.delaymesh</groupId>
+      <artifactId>delaymesh-spi</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.delaymesh</groupId>
+      <artifactId>delaymesh-common</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.delaymesh</groupId>
+      <artifactId>delaymesh-storage-redis</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- Shows what is logged through SLF4J, like the logs of Lettuce, in java.util.logging. -->
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-jdk14</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.delaymesh</groupId>
+      <artifactId>delaymesh-test-support</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- Reads Redis directly, to compare its content with the documented format. -->
+    <dependency>
+      <groupId>io.lettuce</groupId>
+      <artifactId>lettuce-core</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>tools.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>testcontainers</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+</project>

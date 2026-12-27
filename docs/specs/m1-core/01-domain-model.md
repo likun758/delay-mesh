@@ -762,6 +762,8 @@ public final class FixedClusterView implements ClusterView {
 | `failed` 消息的内容 | 与状态相同 |
 | 幂等记录 | `deliver_at` + 保留时间 |
 
+`create` 先检查 `epoch`，再检查消息是否存在，存在时照常返回 `DUPLICATE` 或 `ID_CONFLICT`。只有消息不存在，并且 `deliver_at` 加 7 天不晚于当前时间时，才抛出 `IllegalArgumentException`，不创建消息：否则返回成功时，消息已经过期。
+
 `delivered` 和 `cancelled` 的消息不再需要内容，可以立即删除。过期后，`findState` 和 `findIdempotency` 返回空。
 
 ---

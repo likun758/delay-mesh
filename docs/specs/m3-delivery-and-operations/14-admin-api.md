@@ -145,7 +145,7 @@ public interface MessageQueries {
     record MessagePage(List<MessageState> items, Position next) {}    // next 为空表示没有更多
 
     record AttemptRecord(
-            int attempt, long startedAt, long finishedAt, String result, String errorCode, String errorSummary) {}
+            int attempt, Long startedAt, long finishedAt, String result, String errorCode, String errorSummary) {}    // 中断的投递没有 startedAt
 }
 ```
 

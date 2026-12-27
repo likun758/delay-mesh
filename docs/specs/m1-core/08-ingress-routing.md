@@ -98,8 +98,9 @@
 
 1. 计算 `key_hash` 和请求指纹；选择时间轮并生成 `message_id`，调用 `reserve`；
 2. 返回的记录中指纹不同，返回 422；
-3. 按**记录中**的 `message_id` 和 `deliver_at` 创建，不使用本次计算的值；
-4. 根据结果处理：
+3. 记录中的 `deliver_at` 早于 6 天前时，先查询消息的状态：存在则按 `DUPLICATE` 返回；不存在则生成新的 ID，到期时间改为当前时间，用 `replace` 替换。替换失败时重新读取记录。按原来的时间创建会立即过期，`create` 会拒绝；
+4. 按**记录中**的 `message_id` 和 `deliver_at` 创建，不使用本次计算的值；
+5. 根据结果处理：
 
 | 结果 | 处理 |
 |---|---|
@@ -108,7 +109,7 @@
 | `ID_CONFLICT`、`CLOSED` | 生成新的 ID，用 `replace` 替换后重新创建；替换失败时重新读取记录。最多 3 次 |
 | 其他失败和结果不明 | 返回 503，不更换时间轮，不取消 |
 
-`reserve` 登记成功后，创建失败的键保留在 Redis 中，调用方重试时从第 3 步继续。
+`reserve` 登记成功后，创建失败的键保留在 Redis 中，调用方重试时从第 2 步继续。
 
 ### 4.4 交给 Leader
 
@@ -253,7 +254,7 @@ public interface MessageIdGenerator {
 | 1 | 三个接口的成功和每种错误码符合 OpenAPI 文件 | 启动进程，逐项请求；响应按 OpenAPI 校验 |
 | 2 | §4.2 ~ §4.4 表格中的每一行都有用例 | 用可以指定结果的 `LeaderOperations` 测试 |
 | 3 | 100 个并发请求使用同一个幂等键，分别发给两个节点，只创建一条消息 | 真实的 Redis 和 ETCD |
-| 4 | 在 `reserve` 和 `create` 之间终止进程，重试后返回原来的 `message_id` 和到期时间 | 注入故障 |
+| 4 | 在 `reserve` 和 `create` 之间终止进程，重试后返回原来的 `message_id` 和到期时间；登记的到期时间早于 6 天前时，返回新的 ID 并立即投递，幂等键随后对应新的 ID | 注入故障；预先写入较早的幂等记录 |
 | 5 | 带幂等键的消息取消后，用同一个键重试，返回 200 和 `cancelled` | 集成测试 |
 | 6 | 向非 Leader 节点提交、查询和取消都成功，每个请求最多转发一次 | 两个节点，统计 gRPC 调用次数 |
 | 7 | 断开节点持有旧信息时，根据拒绝中的信息找到新的 Leader | 让一个节点与 ETCD 断开 |
@@ -263,7 +264,7 @@ public interface MessageIdGenerator {
 | 11 | Redis 停止后 3 秒内 `/ready` 返回 503，恢复后 3 秒内返回 200；ETCD 停止时 `/ready` 保持 200 | 集成测试 |
 | 12 | 业务端口访问不到 `/ready`，管理端口访问不到 `/api/v1` | 集成测试 |
 | 13 | 启动失败时，已创建的资源全部释放；停止后没有残留的非守护线程 | 分别让每一步失败 |
-| 14 | 日志和错误响应中没有 payload、`sink_config` 和内部地址 | 用特定的字符串提交后搜索 |
+| 14 | 日志和错误响应中没有 payload、`sink_config` 和内部地址 | 把日志级别设为 DEBUG，用特定的字符串提交后搜索，包括它的十六进制形式 |
 
 ---
 
@@ -291,6 +292,7 @@ pom.xml
 - 每个请求都有总时限 10 秒，超过后返回 503。
 - `test-support` 只以测试范围依赖。验收脚本启动进程时，才把它加入 classpath。
 - 缺少必填配置时直接失败，不使用 `localhost` 代替。
+- 无论日志级别如何设置，gRPC 的 `NettyClientHandler` 和 `NettyServerHandler`（包名以 `io.grpc.netty` 开头，或以 `io.grpc.netty.shaded` 开头）都不低于 INFO：它们在 DEBUG 级别以十六进制输出完整的帧，其中有 payload 和 `sink_config`。
 
 ---
 

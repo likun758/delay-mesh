@@ -69,6 +69,9 @@ public interface StoragePlugin extends AutoCloseable {
      *
      * <p>A message that already exists is never modified. The result is {@code DUPLICATE} if both
      * have the same idempotency hash, and {@code ID_CONFLICT} if the hashes differ or are missing.
+     *
+     * @throws IllegalArgumentException if the message does not exist and {@code deliver_at} + 7
+     *     days has passed, because it would have expired already
      */
     CreateResult create(CreateCommand command, long epoch);
 

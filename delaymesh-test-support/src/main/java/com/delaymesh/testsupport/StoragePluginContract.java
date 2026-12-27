@@ -348,7 +348,9 @@ public abstract class StoragePluginContract {
         writes.put("redeliver", e -> storage.redeliver(failed, e));
         writes.put("takeOver", e -> storage.takeOver(WHEEL, e));
         writes.put("recount", e -> storage.recount(WHEEL, e));
-        writes.put("create an existing one", e -> storage.create(command(pending, 1, null), e));
+        writes.put(
+                "create an existing one",
+                e -> storage.create(command(pending, now() - HOUR, null), e));
         writes.put("cancel in delivery", e -> storage.cancel(delivering, e));
         writes.put("claim in delivery", e -> claim(delivering, "x", e));
         writes.put("recover another attempt", e -> storage.recover(delivering, "x", e));
@@ -702,6 +704,32 @@ public abstract class StoragePluginContract {
         }
         assertEquals(RedeliverResult.Type.NOT_FOUND, storage.redeliver(failed, 1).type());
         assertContent(claim(redelivered, "b", 1).orElseThrow());
+    }
+
+    @Test
+    void aMessageThatWouldHaveExpiredIsNotCreated() {
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> storage.create(command(REF, now() - UNFINISHED_RETENTION, null), 1));
+        assertEquals(Optional.empty(), storage.findState(REF));
+        assertEquals(0, storage.stat(WHEEL).pending());
+        assertEquals(
+                CreateResult.Type.CREATED,
+                storage.create(command(REF, now() - UNFINISHED_RETENTION + HOUR, null), 1).type());
+    }
+
+    @Test
+    void theAgeOfAMessageIsCheckedLast() {
+        long tooOld = now() - UNFINISHED_RETENTION;
+        storage.create(command(REF, now(), "hash"), 2);
+        assertEquals(
+                CreateResult.Type.DUPLICATE,
+                storage.create(command(REF, tooOld, "hash"), 2).type());
+        assertEquals(
+                CreateResult.Type.ID_CONFLICT,
+                storage.create(command(REF, tooOld, "other"), 2).type());
+        assertThrows(
+                StaleEpochException.class, () -> storage.create(command(ref(2), tooOld, null), 1));
     }
 
     @Test
