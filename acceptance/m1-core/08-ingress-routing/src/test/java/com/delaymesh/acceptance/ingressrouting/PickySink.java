@@ -10,12 +10,18 @@ import com.delaymesh.spi.PluginContext;
 import com.delaymesh.spi.Sink;
 import com.delaymesh.spi.SinkConfig;
 import com.delaymesh.spi.TargetNotAllowedException;
+import java.math.BigDecimal;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** A sink of a plugin that fails on request. The nodes find it on the class path. */
 public final class PickySink implements Sink<PickySink.Config> {
     /** The configuration of a message. */
-    public record Config(String mode, Integer maxCount, String text) implements SinkConfig {}
+    public record Config(String mode, Integer maxCount, String text, BigDecimal ratio)
+            implements SinkConfig {}
+
+    /** How many sinks of this process are open. */
+    static final AtomicInteger OPEN = new AtomicInteger();
 
     private PluginContext context;
 
@@ -35,6 +41,7 @@ public final class PickySink implements Sink<PickySink.Config> {
         if (context.config().containsKey("fail")) {
             throw new IllegalArgumentException("fail is not allowed");
         }
+        OPEN.incrementAndGet();
     }
 
     @Override
@@ -63,5 +70,7 @@ public final class PickySink implements Sink<PickySink.Config> {
     }
 
     @Override
-    public void close() {}
+    public void close() {
+        OPEN.decrementAndGet();
+    }
 }

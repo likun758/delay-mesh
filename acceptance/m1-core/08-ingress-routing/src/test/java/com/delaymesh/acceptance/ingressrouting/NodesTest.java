@@ -33,6 +33,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Checks 3 to 8 with real nodes, Redis and ETCD. */
 class NodesTest {
@@ -148,12 +150,10 @@ class NodesTest {
             first.ready();
             second.ready();
             third.ready();
-            String moved =
-                    leaders(cluster).entrySet().stream()
-                            .filter(entry -> !entry.getValue().equals("node-1"))
-                            .map(Map.Entry::getKey)
-                            .findFirst()
-                            .orElseThrow();
+            // Whichever node was ready first has taken all time wheels.
+            String moved = "1";
+            move(etcd, moved, "node-2");
+            awaitRunning(etcd);
             List<String> ids = new ArrayList<>();
             while (ids.size() < 3) {
                 String id = first.submit(BODY).text("message_id");
@@ -162,9 +162,10 @@ class NodesTest {
                 }
             }
             proxy.refuse(true);
-            boolean onSecond = leaders(cluster).get(moved).equals("node-2");
-            move(etcd, moved, onSecond ? "node-3" : "node-2");
-            Waiting.until(10, () -> second.cancel(ids.get(0)).status() == 200);
+            move(etcd, moved, "node-3");
+            awaitRunning(etcd);
+            assertEquals("node-3", leaders(cluster).get(moved));
+            assertEquals(200, second.cancel(ids.get(0)).status());
             assertEquals(200, first.cancel(ids.get(1)).status());
             assertEquals(200, first.cancel(ids.get(2)).status());
         }
@@ -176,15 +177,19 @@ class NodesTest {
             for (String twId : List.of("1", "2", "3", "4")) {
                 move(etcd, twId, Integer.parseInt(twId) % 2 == 0 ? "node-1" : "node-2");
             }
-            Waiting.until(
-                    10,
-                    () ->
-                            etcd.readAll().entries().values().stream()
-                                    .filter(entry -> entry.key().startsWith("timewheels/"))
-                                    .map(entry -> TimeWheelRecord.parse(entry.value()).status())
-                                    .allMatch(TimeWheelStatus.RUNNING::equals));
+            awaitRunning(etcd);
         }
         return leaders(cluster);
+    }
+
+    private static void awaitRunning(EtcdStore etcd) {
+        Waiting.until(
+                10,
+                () ->
+                        etcd.readAll().entries().values().stream()
+                                .filter(entry -> entry.key().startsWith("timewheels/"))
+                                .map(entry -> TimeWheelRecord.parse(entry.value()).status())
+                                .allMatch(TimeWheelStatus.RUNNING::equals));
     }
 
     /** Gives a time wheel to another node, as the Controller will do. */
@@ -249,12 +254,13 @@ class NodesTest {
                 .sum();
     }
 
-    @Test
-    void reportsThatTheClusterIsFull() {
+    @ParameterizedTest
+    @ValueSource(strings = {"DELAYMESH_TIMEWHEEL_MAX_PENDING", "DELAYMESH_TIMEWHEEL_MAX_ENTRIES"})
+    void reportsThatTheClusterIsFull(String limit) {
         try (Node node =
                 new Node(Node.cluster(), "node-1")
                         .with("DELAYMESH_TIMEWHEELS_PER_NODE", "1")
-                        .with("DELAYMESH_TIMEWHEEL_MAX_PENDING", "3")
+                        .with(limit, "3")
                         .start()
                         .ready()) {
             for (int i = 0; i < 3; i++) {
@@ -280,6 +286,7 @@ class NodesTest {
             assertEquals("pending", first.find(id).text("status"));
             Node.Reply reply = first.cancel(id);
             assertEquals(503, reply.status());
+            assertFalse(reply.body().toString().contains("127.0.0.1"), "shows an address");
             // New messages go to the time wheels of the other node.
             int created = 0;
             for (int i = 0; i < 20; i++) {

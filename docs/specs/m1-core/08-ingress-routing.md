@@ -77,7 +77,7 @@
 
 1. 检查请求体的大小、字段类型、未知字段和取值范围（§6.1）；
 2. 用 `SinkRegistry.prepare` 校验 `sink_config`，得到 `destination`；
-3. 计算到期时间。`deliver_at` 不在允许范围内时，没有幂等键的直接返回 400；有幂等键的先查询 `idem`，存在且指纹相同则进入 §4.3，指纹不同返回 422，不存在返回 400；
+3. 计算到期时间。一次请求只读取一次当前时间，`created_at`、`delay_seconds` 的换算和范围检查都使用它。`deliver_at` 不在允许范围内时，没有幂等键的直接返回 400；有幂等键的先查询 `idem`，存在且指纹相同则进入 §4.3，指纹不同返回 422，不存在返回 400；
 4. 没有幂等键进入 §4.2，否则进入 §4.3。
 
 | `prepare` 的异常 | 错误码 |
@@ -120,7 +120,7 @@
 |---|---|
 | `CREATED` | 返回 201 |
 | `DUPLICATE` | 返回 200，以及已有消息的状态 |
-| `ID_CONFLICT`、`CLOSED` | 生成新的 ID，用 `replace` 替换后重新创建；替换失败时重新读取记录。最多 3 次 |
+| `ID_CONFLICT`、`CLOSED` | 生成新的 ID，用 `replace` 替换后重新创建；替换失败时重新读取记录。连同第 3 步的替换，一个请求最多创建 3 次 |
 | `CAPACITY_EXCEEDED` | 标记该时间轮已满 10 秒，返回 503 `CAPACITY_EXCEEDED`，不更换 |
 | 没有 Leader、连接失败、`DELETING` | 返回 503 `LEADER_UNAVAILABLE`，不更换 |
 | `STORAGE_UNAVAILABLE` 和结果不明 | 返回 503 `STORAGE_UNAVAILABLE`，不更换，不取消 |
@@ -141,7 +141,7 @@
 **Leader 本地执行创建**的步骤：
 
 1. 从 `TimeWheelRegistry` 取得时间轮，没有则拒绝 `NOT_LEADER`；
-2. 生命周期为 `deleting` 时拒绝；为 `retiring` 且没有幂等键时拒绝；
+2. 从 `ClusterView.leaderOf` 读取生命周期，为空时视为 `active`；生命周期为 `deleting` 时拒绝；为 `retiring` 且没有幂等键时拒绝；
 3. `hasCapacity()` 为假时拒绝；有幂等键的先查询消息是否已经存在，存在则继续；
 4. 以 `TimeWheel.epoch()` 调用 `StoragePlugin.create`；
 5. 创建成功，或已存在且仍为 `pending`，或**结果不明**时，登记到时间轮；
@@ -201,13 +201,13 @@
 | `GET /api/v1/messages/{message_id}` | 200 |
 | `DELETE /api/v1/messages/{message_id}` | 200，返回取消后的状态 |
 
-服务端的接口和数据类型在构建时由该文件生成，不提交到仓库。文件使用 OpenAPI 3.0.3，每个接口都列出可能返回的全部状态码，每个对象都写明必填字段，响应中不出现文件里没有的字段。
+服务端的接口和数据类型在构建时由该文件生成，不提交到仓库。文件使用 OpenAPI 3.0.3，每个接口都列出可能返回的全部状态码，每个对象都写明必填字段，响应中不出现文件里没有的字段。验收程序直接读取这个文件，因此还要求：每个响应都写明 `X-Request-Id`；结构只用 `type`、`properties`、`required`、`nullable`、`enum` 和 `$ref` 描述，不用 `allOf` 等组合。
 
 - **提交**的响应有 `message_id`、`status` 和 `deliver_at`，并带 `Location`，201 和 200 相同。
 - **查询和取消**的响应是需求文档中"查询时返回"的全部字段。没有值的 `business_tag`、`delivered_at` 和 `last_error` 返回 `null`，不省略。
 - **`X-Request-Id`** 接受 1 ~ 64 个字母、数字、`.`、`_` 或 `-`，否则重新生成。每个响应都带有它，包括错误响应和两个端口上的 404。
 - **503** 附带 `Retry-After: 1`。
-- 路径不存在、方法不允许、内容类型不支持时返回 404、405、415，`code` 为 `INVALID_ARGUMENT`，不使用框架自带的格式。
+- 路径不存在、方法不允许、内容类型不支持时返回 404、405、415，`code` 为 `INVALID_ARGUMENT`，不使用框架自带的格式。请求行或请求头不合法时（如路径中有 `%zz` 或 `%2F`，请求头过大），由 Web 容器直接拒绝，不受上述格式约束，但响应中不能有产品名称、版本和堆栈。
 - 请求的 `traceparent` 由 13 处理，这里忽略，`traceParent` 为空。
 
 ### 5.2 Java
@@ -234,7 +234,7 @@ public interface RouterModule extends AutoCloseable {
 }
 ```
 
-`messageService()` 的方法在调用方的线程中执行，`api` 使用虚拟线程调用。失败都以 `DelayMeshException` 报告，没有预料到的异常转换为 `INTERNAL_ERROR` 并记录日志。
+`messageService()` 的方法在调用方的线程中执行，`api` 使用虚拟线程调用。`cancel` 的"不存在"和"状态冲突"用返回值表示，由 `api` 转换为错误响应；其他失败都以 `DelayMeshException` 报告，没有预料到的异常转换为 `INTERNAL_ERROR` 并记录日志。
 
 包 `com.delaymesh.server`：
 
@@ -252,9 +252,9 @@ public final class DelayMeshServer implements AutoCloseable {
 }
 ```
 
-`main` 调用 `start`，并在收到 `SIGTERM` 时调用 `close`。同一个进程中可以启动多个使用不同端口的实例，测试由此检查资源是否全部释放。
+`main` 调用 `start`，并在收到 `SIGTERM` 时调用 `close`。`start` 等待 ETCD 时也可能收到信号，因此不能在它返回之后才注册关闭处理。同一个进程中可以启动多个使用不同端口的实例，测试由此检查资源是否全部释放。
 
-`SinkRegistry` 用 `ServiceLoader` 加载 classpath 中的 `Sink`，启动时依次 `init`，停止时 `close`。没有任何 Sink 时也能启动；`sink_type` 重复或格式不正确时启动失败。`sink_config` 转换为配置类型时，未知字段、重复字段和类型不匹配（包括 `"30"` 与 `30`）都抛出 `InvalidConfigException`。
+`SinkRegistry` 用 `ServiceLoader` 加载 classpath 中的 `Sink`，启动时依次 `init`，停止时 `close`。没有任何 Sink 时也能启动；`sink_type` 重复或格式不正确时启动失败。`sink_config` 转换为配置类型时，字段的 snake_case 名称对应 record 的 camelCase 名称，未知字段、重复字段和类型不匹配（包括 `"30"` 与 `30`）都抛出 `InvalidConfigException`。
 
 ### 5.3 健康检查
 
@@ -275,22 +275,22 @@ public final class DelayMeshServer implements AutoCloseable {
 
 | 字段 | 规则 |
 |---|---|
-| 请求体 | 不超过 128 KB，超出返回 413 |
+| 请求体 | 不超过 128 KB，超出返回 413。没有 `Content-Length` 时，读到上限就不再保留后面的内容，内存占用不随请求体增大 |
 | `payload` | 标准 Base64，可以为空；解码后不超过 64 KB，超出返回 413 |
 | `sink_type` | 1 ~ 32 个小写字母、数字或连字符 |
 | `sink_config` | JSON 对象，规范化（§6.4）后不超过 16 KB，超出返回 `INVALID_SINK_CONFIG` |
-| `business_tag` | 1 ~ 128 个字符，不含控制字符 |
+| `business_tag` | 1 ~ 128 个字符（按 Java 的 `String.length()` 计算），不含控制字符 |
 | `deliver_at`、`delay_seconds` | 只接受 JSON 整数，不接受字符串和小数；必须且只能有一个 |
 | `Idempotency-Key` | 1 ~ 128 个可见的 ASCII 字符（`0x21` ~ `0x7E`） |
 
 - 到期时间必须在当前时间之后 1 秒到 30 天之间，包括两端，以接收请求的节点的时间为准。`delay_seconds` 为 1 ~ 2,592,000。两者超出范围都返回 `INVALID_DELIVER_AT`。
-- 不是合法的 JSON、有重复或未知的字段、JSON 之后还有内容、缺少必填字段、类型不正确，都返回 `INVALID_ARGUMENT`。值为 `null` 与没有这个字段相同。
-- 错误信息指出字段的名称，不包含它的值。
+- 不是合法的 JSON、有重复或未知的字段、JSON 之后还有内容、缺少必填字段、类型不正确，都返回 `INVALID_ARGUMENT`。请求中的字段值为 `null` 与没有这个字段相同，`sink_config` 内部的 `null` 则保留。
+- 接口定义的字段不正确时，错误信息指出它的名称，不包含它的值。未知字段的名称来自调用方，信息中只说明有未知的字段。
 
 ### 6.2 Snowflake
 
 - 起始时间为 2026-01-01T00:00:00Z（`1767225600000`），依次为 41 位毫秒、10 位 `worker_id`、12 位序号。
-- 同一毫秒内序号用完时，等待下一毫秒。
+- 序号在每个新的毫秒从 0 开始；同一毫秒内用完时，等待下一毫秒。
 - 时钟回拨不超过 1 秒时等待追平，超过则抛出 `NODE_NOT_READY` 并告警，直到追平。等待时反复读取 `Clock`，不按经过的时间推算。
 - 节点尚未注册时抛出 `NODE_NOT_READY`。
 - `worker_id` 每次从 `ClusterView.localNode()` 读取，重新注册后可能改变。
@@ -324,18 +324,22 @@ public final class DelayMeshServer implements AutoCloseable {
 |---|---|
 | `delay_seconds` 为 30，`sink_type` 为 `test`，`sink_config` 为 `{"destination": "a", "fail_times": 1}`，payload 为 `hello` 的 UTF-8 编码，没有 `business_tag` | `a9656a080b3182e4f28877fdef6687cecbbf1eb39ff6bfbc8efdbda841cfbd5b` |
 | `deliver_at` 为 1798000000000，`sink_type` 为 `test`，`sink_config` 为 `{"b":{"y":"\u00e9\n","x":1.50},"a":[2,1]}`，没有 payload，`business_tag` 为 `订单` | `23db743e4dc63362a2e3bcaf2d726ff4f62a6520005dddbf5992b164bb914adc` |
+| `delay_seconds` 为 600，`sink_type` 为 `picky-sink`，`sink_config` 为 `{"text":"\u001f\/\ud83d\ude00","ratio":1e2,"mode":"fine"}`，规范化后为 `{"mode":"fine","ratio":1E+2,"text":"\u001F/😀"}`，没有 payload 和 `business_tag` | `e91ea242d9a7beef4e8e9076f6da440528081529add9b736684871e38a9aabe3` |
 
-消息中保存的 `sink_config` 也是规范化之后的。
+消息中保存的 `sink_config` 也是规范化之后的。`api` 把 `sink_config` 的原文交给 `router`，不能先解析为 `Map` 或 `Object` 再输出，否则数字会改变。
 
 ### 6.5 配置
 
 使用[技术方案 §14.3](../../init/03-technical-design.md#143-配置) 中以下前缀的配置项：`DELAYMESH_CLUSTER_NAME`、`NODE_ID`、`ADVERTISED_HOST`、三个端口、`ETCD_*`、`REDIS_*`、`TIMEWHEEL*`、`STATUS_RETENTION`、`SINK_<TYPE>_*` 和 `LOG_LEVEL`。
 
 - 在 `application.yml` 中使用相同的名称，如 `DELAYMESH_HTTP_PORT: 8080`。空字符串视为没有配置。
-- `DELAYMESH_STATUS_RETENTION` 是整数加单位 `s`、`m`、`h` 或 `d`，必须大于 0。
+- `DELAYMESH_STATUS_RETENTION` 是整数加单位 `s`、`m`、`h` 或 `d`，必须大于 0，不超过 365 天。
 - `DELAYMESH_SINK_<TYPE>_<名称>` 提供给类型为 `<type>` 的 Sink，键是名称的小写形式，下划线转换为连字符。例如 `DELAYMESH_SINK_TEST_MAX_SIZE` 对应 `test` 的 `max-size`。
 - `DELAYMESH_ETCD_ENDPOINTS` 中每个地址的格式是 `http://主机:端口`，`DELAYMESH_REDIS_NODES` 是 `主机:端口`。
 - 端口为 1 ~ 65535，三个端口互不相同。
+- `DELAYMESH_NODE_ID` 的格式见 [05](05-etcd-metadata.md)；`DELAYMESH_ETCD_USERNAME` 和 `DELAYMESH_ETCD_PASSWORD` 必须同时提供或同时省略。
+- `DELAYMESH_TIMEWHEELS_PER_NODE` 为 1 ~ 64，两个 `DELAYMESH_TIMEWHEEL_MAX_*` 大于 0；`DELAYMESH_LOG_LEVEL` 为 `TRACE`、`DEBUG`、`INFO`、`WARN` 或 `ERROR`。
+- 设置了尚未支持的 `DELAYMESH_API_TOKENS` 时，启动后记录一条警告，只写名称：否则使用者会误以为接口已受保护。14 实现后删除。
 
 ### 6.6 时限与指标
 
@@ -371,10 +375,10 @@ public final class DelayMeshServer implements AutoCloseable {
 | 8 | 没有幂等键的请求超时后，消息被取消；创建晚于第一次取消时，仍能取消 | 用代理延迟请求 |
 | 9 | 哈希环、Snowflake 和指纹符合 §6.2 ~ §6.4 的数值；12 个时间轮时，最忙的不超过平均值的 15% | 20 万个 ID |
 | 10 | 时钟回拨 500 毫秒时等待，5 秒时返回 503，追平后恢复 | 可控时钟 |
-| 11 | Redis 停止后 3 秒内 `/ready` 返回 503，恢复后 3 秒内返回 200；ETCD 停止时 `/ready` 保持 200 | 集成测试 |
+| 11 | Redis 停止后 3 秒内 `/ready` 返回 503，ETCD 中的节点状态随之改变，恢复后 3 秒内返回 200；ETCD 停止时 `/ready` 保持 200 | 集成测试 |
 | 12 | 业务端口访问不到 `/ready`，管理端口访问不到 `/api/v1` | 集成测试 |
 | 13 | 启动失败时，已创建的资源全部释放；停止后没有残留的非守护线程 | 分别让每一步失败 |
-| 14 | 日志和错误响应中没有 payload、`sink_config` 和内部地址 | 把所有日志的级别设为 DEBUG（`LOGGING_LEVEL_ROOT`），用特定的字符串提交、查询和取消后搜索，包括它的 Base64 和十六进制形式 |
+| 14 | 日志和错误响应中没有 payload、`sink_config`、密码和内部地址 | 两个节点分别把所有日志的级别设为 DEBUG 和 TRACE（`LOGGING_LEVEL_ROOT`），并单独打开 §9 中的下级日志，用特定的字符串提交、查询和取消后搜索日志和全部响应，包括它的 Base64 和十六进制形式。Redis 和 ETCD 使用用户名和密码 |
 
 ---
 
@@ -404,9 +408,10 @@ pom.xml
 - `router` 可以使用 `jackson-databind` 和 `slf4j-api`；`api` 和 `server` 可以使用 `spring-boot-starter-webmvc`、`spring-boot-starter-validation` 和构建插件 `openapi-generator-maven-plugin`（7.29.0），不增加其他依赖。生成的代码不受"警告视为错误"的限制，手写的代码仍然受限。
 - 缺少必填配置时直接失败，不使用 `localhost` 代替。
 - `DELAYMESH_LOG_LEVEL` 只影响 `com.delaymesh`，其他库使用 INFO，由部署方按 Spring Boot 的方式调整。
-- 无论怎样设置，以下日志都不低于 INFO，因为它们在 DEBUG 级别输出消息的内容：
+- 无论怎样设置，包括单独设置某个下级日志，以下包中的日志都不低于 INFO，因为它们在 DEBUG 或 TRACE 级别输出消息的内容：
   - gRPC 的 `NettyClientHandler` 和 `NettyServerHandler`（包名以 `io.grpc.netty` 开头，或以 `io.grpc.netty.shaded` 开头）：以十六进制输出完整的帧；
-  - Lettuce（`io.lettuce`）：输出命令的返回值。
+  - Lettuce（`io.lettuce`）：输出命令的返回值；
+  - Tomcat 的连接器（`org.apache.coyote` 和 `org.apache.tomcat`）：输出完整的请求，包括请求头。
 
 ---
 

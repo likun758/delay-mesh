@@ -8,9 +8,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.delaymesh.spi.storage.StoragePlugin;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.Socket;
+import java.net.SocketException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Set;
 import java.util.TreeSet;
@@ -199,6 +205,85 @@ class ApiTest {
                         ? "INVALID_ARGUMENT"
                         : "INVALID_SINK_CONFIG";
         Node.fails(400, code, reply);
+    }
+
+    /** The numbers and the text get to the router as the caller has written them. */
+    @Test
+    void doesNotChangeTheConfiguration() {
+        String body =
+                "{\"delay_seconds\":600,\"sink_type\":\"picky-sink\",\"sink_config\":"
+                        + RoutingTest.NUMBERS_AND_ESCAPES_CONFIG
+                        + "}";
+        assertEquals(201, NODE.submit(body, "exact").status());
+        try (StoragePlugin storage =
+                Services.storage(NODE.settings.get("DELAYMESH_CLUSTER_NAME"))) {
+            assertEquals(
+                    RoutingTest.NUMBERS_AND_ESCAPES,
+                    storage.findIdempotency(Fixture.sha256("exact")).orElseThrow().fingerprint());
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            quoteCharacter = '~',
+            value = {
+                "delay_seconds | {'delay_seconds':'Lm42','sink_type':'test','sink_config':{}}",
+                "sink_type | {'delay_seconds':60,'sink_type':'Lm42','sink_config':{}}",
+                "sink_config | {'delay_seconds':60,'sink_type':'test','sink_config':'Lm42'}",
+                "payload | {'delay_seconds':60,'sink_type':'test','payload':'Lm42_',"
+                        + "'sink_config':{'destination':'a'}}",
+                "business_tag | {'delay_seconds':60,'sink_type':'test','business_tag':'Lm42\\u0007',"
+                        + "'sink_config':{'destination':'a'}}"
+            })
+    void namesTheFieldButNotItsValue(String field, String body) {
+        Node.Reply reply = NODE.submit(body.replace('\'', '"'));
+        Node.fails(400, "INVALID_ARGUMENT", reply);
+        assertTrue(reply.text("message").contains(field), reply.text("message"));
+        assertFalse(reply.body().toString().contains("Lm42"), reply.text("message"));
+    }
+
+    /** More than the heap of the node, without a Content-Length. */
+    @Test
+    void doesNotKeepALargeBody() throws IOException {
+        try (Socket socket = new Socket("127.0.0.1", NODE.httpPort)) {
+            socket.setSoTimeout(10_000);
+            OutputStream out = socket.getOutputStream();
+            String head =
+                    "POST /api/v1/messages HTTP/1.1\r\nHost: localhost\r\n"
+                            + "Content-Type: application/json\r\n"
+                            + "Transfer-Encoding: chunked\r\n\r\n";
+            out.write(head.getBytes(StandardCharsets.US_ASCII));
+            byte[] size = "100000\r\n".getBytes(StandardCharsets.US_ASCII);
+            byte[] spaces = " ".repeat(0x100000).getBytes(StandardCharsets.US_ASCII);
+            for (int i = 0; i < 600; i++) {
+                out.write(size);
+                out.write(spaces);
+                out.write(size, 6, 2);
+            }
+        } catch (SocketException e) {
+            assertTrue(NODE.alive(), "the node has closed the connection, which it may");
+        }
+        assertEquals(201, submit(VALID).status());
+        assertFalse(NODE.log().contains("OutOfMemoryError"));
+    }
+
+    /** What the web server rejects itself. */
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/v1/messages/%zz", "/api/v1/messages/a%2Fb", "/api/[x]"})
+    void malformedRequestsRevealNothing(String path) throws IOException {
+        try (Socket socket = new Socket("127.0.0.1", NODE.httpPort)) {
+            socket.setSoTimeout(10_000);
+            String request =
+                    "GET " + path + " HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n";
+            socket.getOutputStream().write(request.getBytes(StandardCharsets.US_ASCII));
+            String response =
+                    new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            assertTrue(response.startsWith("HTTP/1.1 4"), response);
+            for (String word : new String[] {"Tomcat", "Exception", "\tat ", "Spring"}) {
+                assertFalse(response.contains(word), response);
+            }
+        }
     }
 
     private static Node.Reply picky(String mode) {

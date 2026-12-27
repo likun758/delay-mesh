@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.yaml.snakeyaml.Yaml;
@@ -27,10 +28,23 @@ final class OpenApi {
 
     private static Map<String, Object> load() {
         try {
-            return new Yaml().load(Files.readString(Path.of("../../../openapi/delaymesh-v1.yaml")));
+            Path file = Path.of("../../../openapi/delaymesh-v1.yaml");
+            return map(textKeys(new Yaml().load(Files.readString(file))));
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /** YAML reads a status code without quotes as a number. */
+    private static Object textKeys(Object value) {
+        if (value instanceof Map<?, ?> map) {
+            Map<String, Object> result = new LinkedHashMap<>();
+            map.forEach((key, child) -> result.put(String.valueOf(key), textKeys(child)));
+            return result;
+        }
+        return value instanceof List<?> list
+                ? list.stream().map(OpenApi::textKeys).toList()
+                : value;
     }
 
     static Object version() {
@@ -64,7 +78,9 @@ final class OpenApi {
         Map<String, Object> documented = child(child(operation, "responses"), status);
         assertNotNull(documented, () -> method + " " + path + " returned " + status);
         Map<String, Object> headers = child(documented, "headers");
-        assertTrue(headers.containsKey("X-Request-Id"), "X-Request-Id is not documented");
+        assertTrue(
+                headers != null && headers.containsKey("X-Request-Id"),
+                () -> "X-Request-Id is not documented for " + status);
         for (String name : headers.keySet()) {
             if (Boolean.TRUE.equals(child(headers, name).get("required"))) {
                 assertTrue(response.headers().firstValue(name).isPresent(), name);
@@ -82,7 +98,7 @@ final class OpenApi {
             assertEquals(true, schema.get("nullable"), () -> "null does not match " + schema);
             return;
         }
-        switch ((String) schema.get("type")) {
+        switch (String.valueOf(schema.get("type"))) {
             case "object" -> validateObject(schema, value);
             case "string" -> assertTrue(value.isString(), () -> value + " is not a string");
             case "integer" ->

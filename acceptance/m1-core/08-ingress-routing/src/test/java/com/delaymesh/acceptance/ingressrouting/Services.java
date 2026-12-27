@@ -19,16 +19,8 @@ import org.testcontainers.containers.wait.strategy.Wait;
 
 /** One Redis and one ETCD server for all tests. Each test uses a cluster of its own. */
 final class Services {
-    private static final GenericContainer<?> REDIS =
-            new GenericContainer<>("redis:8.12.2").withExposedPorts(6379);
-    private static final GenericContainer<?> ETCD =
-            new GenericContainer<>("quay.io/coreos/etcd:v3.7.5")
-                    .withCreateContainerCmdModifier(command -> command.withEntrypoint("etcd"))
-                    .withCommand(
-                            "--listen-client-urls=http://0.0.0.0:2379",
-                            "--advertise-client-urls=http://127.0.0.1:2379")
-                    .withExposedPorts(2379)
-                    .waitingFor(Wait.forLogMessage("(?s).*ready to serve client requests.*", 1));
+    private static final GenericContainer<?> REDIS = newRedis();
+    private static final GenericContainer<?> ETCD = newEtcd();
 
     static {
         REDIS.start();
@@ -36,6 +28,20 @@ final class Services {
     }
 
     private Services() {}
+
+    static GenericContainer<?> newRedis() {
+        return new GenericContainer<>("redis:8.12.2").withExposedPorts(6379);
+    }
+
+    static GenericContainer<?> newEtcd() {
+        return new GenericContainer<>("quay.io/coreos/etcd:v3.7.5")
+                .withCreateContainerCmdModifier(command -> command.withEntrypoint("etcd"))
+                .withCommand(
+                        "--listen-client-urls=http://0.0.0.0:2379",
+                        "--advertise-client-urls=http://127.0.0.1:2379")
+                .withExposedPorts(2379)
+                .waitingFor(Wait.forLogMessage("(?s).*ready to serve client requests.*", 1));
+    }
 
     static int redisPort() {
         return REDIS.getMappedPort(6379);

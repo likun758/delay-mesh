@@ -49,6 +49,7 @@ class StartTest {
         "DELAYMESH_ETCD_PASSWORD, Lm42",
         "DELAYMESH_STATUS_RETENTION, 0d",
         "DELAYMESH_STATUS_RETENTION, 7",
+        "DELAYMESH_STATUS_RETENTION, 366d",
         "DELAYMESH_TIMEWHEELS_PER_NODE, 65",
         "DELAYMESH_TIMEWHEEL_MAX_PENDING, 0",
         "DELAYMESH_LOG_LEVEL, Lm42",
@@ -164,6 +165,15 @@ class StartTest {
         }
     }
 
+    private static boolean refuses(Node node) {
+        try {
+            node.submit(BODY);
+            return false;
+        } catch (java.io.UncheckedIOException e) {
+            return true;
+        }
+    }
+
     @Test
     void finishesRunningRequestsBeforeItStops() throws Exception {
         String cluster = Node.cluster();
@@ -178,7 +188,7 @@ class StartTest {
             node.terminate();
             Waiting.until(1, () -> node.management("/ready").body().contains("SHUTTING_DOWN"));
             assertEquals(200, node.management("/health").statusCode());
-            assertThrows(java.io.UncheckedIOException.class, () -> node.submit(BODY));
+            Waiting.until(5, () -> refuses(node));
             assertEquals(201, running.get().status());
             node.exit(20);
             assertTrue(

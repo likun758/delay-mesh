@@ -38,6 +38,7 @@ import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.UnaryOperator;
 import java.util.stream.IntStream;
@@ -179,7 +180,7 @@ final class Fixture implements AutoCloseable {
         @Override
         public PreparedSink prepare(String sinkType, String sinkConfig)
                 throws InvalidConfigException {
-            if (!sinkType.equals("test")) {
+            if (!Set.of("test", "picky-sink").contains(sinkType)) {
                 throw new UnsupportedSinkException(sinkType);
             }
             if (sinkConfig.contains("invalid")) {

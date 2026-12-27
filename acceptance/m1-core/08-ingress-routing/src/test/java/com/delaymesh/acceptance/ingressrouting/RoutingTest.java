@@ -169,6 +169,13 @@ class RoutingTest {
         assertTrue(submitted() > last);
     }
 
+    /** The third example of section 6.4. */
+    static final String NUMBERS_AND_ESCAPES =
+            "e91ea242d9a7beef4e8e9076f6da440528081529add9b736684871e38a9aabe3";
+
+    static final String NUMBERS_AND_ESCAPES_CONFIG =
+            "{\"text\":\"\\u001f\\/\\ud83d\\ude00\",\"ratio\":1e2,\"mode\":\"fine\"}";
+
     private String fingerprint(SubmitRequest request) {
         f.submit(request);
         return f.storage
@@ -192,6 +199,21 @@ class RoutingTest {
                                 null,
                                 "1",
                                 null)));
+        assertEquals(
+                NUMBERS_AND_ESCAPES,
+                fingerprint(
+                        new SubmitRequest(
+                                null,
+                                600L,
+                                "picky-sink",
+                                NUMBERS_AND_ESCAPES_CONFIG,
+                                new byte[0],
+                                null,
+                                "3",
+                                null)));
+        assertEquals(
+                "{\"mode\":\"fine\",\"ratio\":1E+2,\"text\":\"\\u001F/😀\"}",
+                f.clients.creates.getLast().command().sinkConfig());
         try (Fixture other = new Fixture().remote(1)) {
             other.clock.advance(Duration.ofDays(-1));
             other.submit(

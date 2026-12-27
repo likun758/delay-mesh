@@ -31,6 +31,7 @@ class ThreadsTest {
     void leavesNoThreadsBehind() throws IOException {
         String cluster = Node.cluster();
         Map<String, String> settings = new Node(cluster, "node-1").settings;
+        int open = PickySink.OPEN.get();
         DelayMeshServer.start(settings).close();
         Set<Thread> before = threads();
         for (int i = 0; i < 2; i++) {
@@ -46,6 +47,7 @@ class ThreadsTest {
             assertTrue(busy.isBound());
             assertThrows(RuntimeException.class, () -> DelayMeshServer.start(settings));
         }
+        assertEquals(open, PickySink.OPEN.get(), "the sinks are not closed");
         Waiting.until(10, () -> remaining(before).isEmpty());
         assertEquals(List.of(), remaining(before));
     }
