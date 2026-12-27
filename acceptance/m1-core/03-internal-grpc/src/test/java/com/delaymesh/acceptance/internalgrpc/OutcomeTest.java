@@ -191,31 +191,51 @@ class OutcomeTest {
 
     /**
      * Requests that wait in the buffers of the client are still sent when the connection works
-     * again, even if their deadline has passed.
+     * again, even if their deadline has passed. Only a few of them are complete enough to be
+     * executed. Whether there are any depends on the size of the requests and of the buffers.
      */
     @Test
     void aRequestThatIsStuckOnItsWayMayBeExecutedLater() throws Exception {
-        remote.create(Leader.command(9));
-        proxy.stalled = true;
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            List<Future<String>> results = new ArrayList<>();
-            for (int i = 0; i < 900; i++) {
-                long snowflake = 1_000 + i;
-                results.add(executor.submit(() -> outcome(snowflake, new byte[2_048])));
+            List<Future<?>> connections = new ArrayList<>();
+            for (int size = 400; size <= 1_100; size += 100) {
+                int payload = size;
+                connections.add(
+                        executor.submit(() -> {
+                            resumeAfterTheDeadline(payload);
+                            return null;
+                        }));
             }
-            for (Future<String> result : results) {
-                result.get();
+            for (Future<?> connection : connections) {
+                connection.get();
             }
         }
-        int before = leader.executed.get();
-        // Slowly, or the server receives the cancellation together with the request.
-        proxy.pause = 5;
-        proxy.stalled = false;
-        Waiting.until(
-                Duration.ofSeconds(10), () -> leader.executed.get() > before, "requests arrive");
-        Leader.sleep(2_000);
         for (String id : notExecuted) {
             assertFalse(leader.executions.containsKey(id), () -> id + " was executed");
+        }
+    }
+
+    private void resumeAfterTheDeadline(int payload) throws Exception {
+        try (TcpProxy slow = new TcpProxy(server.port());
+                LeaderClients client = LeaderClients.create()) {
+            LeaderOperations operations = client.forNode(node(slow.port()));
+            operations.create(Leader.command(payload));
+            slow.stalled = true;
+            try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+                for (int i = 1; i <= 900; i++) {
+                    long snowflake = payload * 1_000L + i;
+                    executor.submit(() -> outcome(operations, snowflake, new byte[payload]));
+                }
+            }
+            int before = leader.executed.get();
+            // Slowly, or the server receives the cancellation together with the request.
+            slow.pause = 40;
+            slow.stalled = false;
+            Waiting.until(
+                    Duration.ofSeconds(10),
+                    () -> leader.executed.get() > before,
+                    "requests arrive");
+            Leader.sleep(4_000);
         }
     }
 
@@ -309,7 +329,7 @@ class OutcomeTest {
             List<Future<String>> results = new ArrayList<>();
             for (int i = 0; i < calls; i++) {
                 long snowflake = i + 1;
-                results.add(executor.submit(() -> outcome(snowflake, new byte[10])));
+                results.add(executor.submit(() -> outcome(remote, snowflake, new byte[10])));
             }
             for (Future<String> result : results) {
                 outcomes.merge(result.get(), 1, Integer::sum);
@@ -330,9 +350,9 @@ class OutcomeTest {
         assertTrue(outcomes.getOrDefault("unknown", 0) > 0, outcomes::toString);
     }
 
-    private String outcome(long snowflake, byte[] payload) {
+    private String outcome(LeaderOperations operations, long snowflake, byte[] payload) {
         try {
-            remote.create(Leader.command(snowflake, "{}", payload));
+            operations.create(Leader.command(snowflake, "{}", payload));
             return "executed";
         } catch (LeaderCallException e) {
             if (e.maybeExecuted()) {
