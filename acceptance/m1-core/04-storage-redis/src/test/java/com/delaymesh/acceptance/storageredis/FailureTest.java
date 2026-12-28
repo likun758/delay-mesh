@@ -140,7 +140,7 @@ class FailureTest {
                 () -> {
                     try {
                         return storage.findState(ref(1_000)).isPresent();
-                    } catch (StorageUnavailableException e) {
+                    } catch (StorageException e) {
                         return false;
                     }
                 },
