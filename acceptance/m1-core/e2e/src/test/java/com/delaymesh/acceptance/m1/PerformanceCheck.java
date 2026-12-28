@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.delaymesh.cluster.etcd.EtcdStore;
+import com.delaymesh.cluster.etcd.TimeWheelRecord;
+import com.delaymesh.cluster.etcd.TimeWheelStatus;
 import com.delaymesh.common.DueMessageHandler;
 import com.delaymesh.common.Leadership;
 import com.delaymesh.common.NodeEndpoint;
@@ -44,8 +46,10 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.IntConsumer;
+import java.util.function.LongSupplier;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.MethodOrderer;
@@ -161,13 +165,14 @@ class PerformanceCheck {
     void p1Submits() {
         try (Node node = node().start().ready();
                 ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            submitAll(node, 2_000, i -> System.currentTimeMillis() + 7_200_000);
+            // Soon enough to be registered in the index, and not due before the end.
+            submitAll(node, 2_000, i -> System.currentTimeMillis() + 1_800_000);
             int count = RATE * scaled(300);
             long[] latency = new long[count];
             Map<String, Integer> failures = new ConcurrentHashMap<>();
             AtomicInteger good = new AtomicInteger();
             AtomicLong last = new AtomicLong();
-            long due = System.currentTimeMillis() + 7_200_000;
+            long due = System.currentTimeMillis() + 1_800_000;
             long start = System.nanoTime();
             for (int i = 0; i < count; i++) {
                 int number = i;
@@ -236,7 +241,8 @@ class PerformanceCheck {
             long end = deliveries.stream().mapToLong(Delivery::startedAt).max().orElse(first);
             double rate = different * 1_000.0 / Math.max(1, end - first);
             long[] delays = deliveries.stream().mapToLong(Delivery::delay).toArray();
-            boolean passed = different == count && rate >= 1_000;
+            boolean punctual = delays.length > 0 && percentile(delays, 0.99) <= 1_000;
+            boolean passed = different == count && rate >= 1_000 && punctual;
             record(
                     "P2 delivery",
                     String.format(
@@ -246,7 +252,7 @@ class PerformanceCheck {
                             different,
                             count,
                             delays.length == 0 ? -1 : percentile(delays, 0.99)),
-                    "1,000/s for 5 minutes",
+                    "1,000/s for 5 minutes, 99% within 1 s",
                     passed);
             assertTrue(passed, "P2");
         }
@@ -329,7 +335,8 @@ class PerformanceCheck {
             int excess = accepted.get() - 10_000;
             // One percent of the default limit. In a trial there is less to exceed.
             int allowed = 5_000;
-            boolean passed = rejected.get() > 0 && excess >= 0 && excess <= allowed;
+            // What is created while the messages are counted can be counted twice.
+            boolean passed = rejected.get() > 0 && excess >= -100 && excess <= allowed;
             record(
                     "Capacity at 1,000/s",
                     excess + " more than the limit of " + limit,
@@ -412,11 +419,20 @@ class PerformanceCheck {
                                 == null;
                     };
             AtomicLong loaded = new AtomicLong(-1);
+            AtomicReference<LongSupplier> entries = new AtomicReference<>(() -> 0);
             DelayMeshMetrics metrics =
                     new DelayMeshMetrics() {
                         @Override
                         public void takeoverLoaded(Duration duration) {
                             loaded.set(duration.toMillis());
+                        }
+
+                        @Override
+                        public Registration gauge(Gauge gauge, String label, LongSupplier value) {
+                            if (gauge == Gauge.TIMEWHEEL_ENTRIES) {
+                                entries.set(value);
+                            }
+                            return () -> {};
                         }
                     };
             Waiting.sleep(Math.max(0, first - System.currentTimeMillis()));
@@ -429,6 +445,7 @@ class PerformanceCheck {
                             new TimeWheelConfig(2_000_000, 1_000_000))) {
                 manager.onAcquired(leadership(), SwitchReason.FAILOVER);
                 Waiting.until(60, () -> loaded.get() >= 0 && triggered.size() >= soon);
+                assertEquals(count - soon, entries.get().getAsLong(), "not everything is loaded");
             }
             long[] delays = triggered.values().stream().mapToLong(Long::longValue).toArray();
             boolean fast = loaded.get() <= 2_000;
@@ -473,7 +490,7 @@ class PerformanceCheck {
             long due = System.currentTimeMillis() + 1_800_000;
             for (int i = 0; i < count; i++) {
                 String id = "1-" + (7_312_094_817_263_616L + i);
-                wheel.add(new ScheduleEntry(id, due + i / 4));
+                assertTrue(wheel.add(new ScheduleEntry(id, due + i / 4)), "is not registered");
             }
             // The timer sorts new entries into its slots.
             Waiting.sleep(5_000);
@@ -510,7 +527,7 @@ class PerformanceCheck {
                                 .with("DELAYMESH_TIMEWHEELS_PER_NODE", "64")
                                 .start()
                                 .ready()) {
-            Waiting.until(60, () -> OutageTest.leaders(etcd).size() == 64);
+            Waiting.until(60, () -> running(etcd) == 64);
             assertTrue(
                     OutageTest.leaders(etcd).values().stream()
                             .allMatch(l -> l.startsWith("node-1/")));
@@ -527,6 +544,14 @@ class PerformanceCheck {
                     passed);
             assertTrue(passed, "CPU");
         }
+    }
+
+    private static long running(EtcdStore etcd) {
+        return etcd.readAll().entries().entrySet().stream()
+                .filter(e -> e.getKey().startsWith("timewheels/"))
+                .map(e -> TimeWheelRecord.parse(e.getValue().value()))
+                .filter(w -> w.status() == TimeWheelStatus.RUNNING)
+                .count();
     }
 
     /** The CPU time of the node in milliseconds. Java cannot read it for others everywhere. */

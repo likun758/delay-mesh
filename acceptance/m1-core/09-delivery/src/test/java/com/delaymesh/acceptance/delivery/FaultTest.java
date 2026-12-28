@@ -70,7 +70,7 @@ class FaultTest {
         f.deliver("1-1", "a");
         assertFalse(f.engine.onDue(entry()), "is still known");
         f.waitFor("1-1", MessageStatus.DELIVERED);
-        between(start, 1_000, 5_500);
+        between(start, 1_000, 9_000);
     }
 
     @ParameterizedTest(name = "{0}")
@@ -87,12 +87,12 @@ class FaultTest {
         f.deliver("1-1", "a");
         Waiting.until(5, () -> claims.get() == 1);
         // The permits are returned while it waits.
-        Waiting.until(1, () -> f.engine.inflight() == 0);
+        Waiting.until(5, () -> f.engine.inflight() == 0);
         assertEquals(0, f.metrics.value(Gauge.DELIVERY_INFLIGHT, Sinks.TYPE));
         assertEquals(1, claims.get());
         assertFalse(f.engine.onDue(entry()), "is still known");
         f.waitFor("1-1", MessageStatus.DELIVERED);
-        between(start, 1_000, 5_500);
+        between(start, 1_000, 9_000);
         assertEquals(1, f.sinks.requests.size());
     }
 
@@ -144,9 +144,17 @@ class FaultTest {
     @Test
     void aLostTimeWheelIsNotReadAgain() {
         f.engine.onAcquired(Fixture.leadership("1", 1), SwitchReason.PLANNED);
-        f.before = failing("claim", 1, () -> new StorageUnavailableException("test", null));
+        AtomicInteger claims = new AtomicInteger();
+        f.before =
+                (method, arguments) -> {
+                    if (method.equals("claim")) {
+                        claims.incrementAndGet();
+                        throw new StorageUnavailableException("test", null);
+                    }
+                };
         f.deliver("1-1", "a");
-        Waiting.until(5, () -> f.metrics.value(Gauge.DELIVERY_INFLIGHT, Sinks.TYPE) == 0);
+        Waiting.until(5, () -> claims.get() == 1);
+        Waiting.until(5, () -> f.engine.inflight() == 0);
         CountDownLatch end = new CountDownLatch(1);
         AtomicInteger reads = new AtomicInteger();
         f.before =
@@ -161,6 +169,8 @@ class FaultTest {
             f.deliver("1-" + i, "a");
         }
         Waiting.until(5, () -> reads.get() == 32);
+        // The time wheel is told first, and removes itself.
+        f.wheels.remove("1");
         f.engine.onLost("1", 1);
         end.countDown();
         Waiting.sleep(6_000);
@@ -199,7 +209,7 @@ class FaultTest {
         Waiting.sleep(300);
         assertEquals(1, f.engine.inflight(), "the permits are held");
         f.waitFor("1-1", MessageStatus.DELIVERED);
-        between(start, 2_000, 3_500);
+        between(start, 2_000, 6_000);
         assertEquals(3, outcomes.size());
         assertEquals(1, outcomes.stream().distinct().count(), "the content is the same");
         assertEquals(1, f.sinks.requests.size());

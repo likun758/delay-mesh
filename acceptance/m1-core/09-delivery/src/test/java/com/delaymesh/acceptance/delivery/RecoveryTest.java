@@ -158,8 +158,10 @@ class RecoveryTest {
         assertEquals(MessageStatus.PENDING, f.state("1-1").status());
     }
 
-    @Test
-    void doesNotRepeatWhatItCannotRecover() {
+    /** Neither when somebody else was faster, nor when nobody knows the result. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void doesNotRepeatWhatItCannotRecover(boolean certain) {
         for (int i = 1; i <= 100; i++) {
             interrupted("1-" + i, 1);
         }
@@ -170,7 +172,9 @@ class RecoveryTest {
                         searches.incrementAndGet();
                     }
                     if (method.equals("recover")) {
-                        // Somebody else was faster.
+                        if (!certain) {
+                            throw new IllegalStateException("test");
+                        }
                         arguments[1] = "unknown";
                     }
                 };
@@ -205,6 +209,25 @@ class RecoveryTest {
         assertEquals(MessageStatus.PENDING, f.state("1-1").status());
     }
 
+    /** Each command can take a second, and there can be a hundred of them. */
+    @Test
+    void aTakeoverDoesNotWaitForEveryMessage() {
+        for (int i = 1; i <= 30; i++) {
+            interrupted("1-" + i, 1);
+        }
+        f.before =
+                (method, arguments) -> {
+                    if (method.equals("recover")) {
+                        Waiting.sleep(1_000);
+                        throw new StorageTimeoutException("test", null);
+                    }
+                };
+        long start = System.nanoTime();
+        assertThrows(RuntimeException.class, () -> f.acquire("1", 2, SwitchReason.FAILOVER));
+        long seconds = (System.nanoTime() - start) / 1_000_000_000;
+        assertTrue(seconds >= 4 && seconds <= 12, seconds + " s");
+    }
+
     /** The former Leader has stopped properly, so its deliveries may still succeed. */
     @Test
     void aPlannedSwitchLeavesRunningDeliveriesAlone() {
@@ -216,16 +239,18 @@ class RecoveryTest {
         Waiting.until(8, () -> f.wheels.get("1").entries.size() == 1);
     }
 
-    @Test
-    void aTakeoverThatCannotRecoverFails() {
+    @ParameterizedTest
+    @ValueSource(strings = {"findInterrupted", "recover"})
+    void aTakeoverThatCannotRecoverFails(String step) {
         interrupted("1-1", 1);
         f.before =
                 (method, arguments) -> {
-                    if (method.equals("findInterrupted")) {
+                    if (method.equals(step)) {
                         throw new StorageUnavailableException("test", null);
                     }
                 };
         assertThrows(RuntimeException.class, () -> f.acquire("1", 2, SwitchReason.FAILOVER));
+        assertEquals(Map.of(), f.wheels.get("1").entries);
         f.before = (method, arguments) -> {};
         f.acquire("1", 2, SwitchReason.FAILOVER);
         assertEquals(1, f.wheels.get("1").entries.size());
