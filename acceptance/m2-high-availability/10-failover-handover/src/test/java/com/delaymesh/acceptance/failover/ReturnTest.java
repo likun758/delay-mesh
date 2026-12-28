@@ -207,22 +207,36 @@ class ReturnTest {
         assertEquals(before, leaders());
     }
 
-    /** Each interruption is a reason to wait, but not again and again for the same node. */
+    /** An interruption is a reason to wait, but not again and again for the same node. */
     @Test
     void repeatedInterruptionsDoNotPreventAFailover() {
+        // It would take over the work of the Controller, and has no reason to wait.
+        c.closeController();
+        interruptTheController();
         b.crash();
         long start = System.nanoTime();
-        while ("b".equals(cluster.wheel(3).leader())) {
-            assertTrue(System.nanoTime() - start < 20_000_000_000L, "is still not replaced");
-            a.cut();
-            Waiting.until(
-                    Cluster.SOON, () -> !a.membership().connected(), () -> "a is still connected");
-            Waiting.sleep(200);
-            a.connect();
-            Waiting.until(
-                    Cluster.LIMIT, () -> a.membership().connected(), () -> "a is disconnected");
-            Waiting.sleep(1_500);
-        }
+        Waiting.sleep(7_500);
+        assertEquals(before, leaders());
+        long interrupted = System.nanoTime();
+        interruptTheController();
+        // The time without a connection does not count.
+        long limit = 10_000 + millisSince(interrupted) - millisSince(start) + 4_000;
+        Waiting.until(
+                Duration.ofMillis(limit),
+                () -> !"b".equals(cluster.wheel(3).leader()),
+                () -> "time wheel " + cluster.wheel(3));
+    }
+
+    private void interruptTheController() {
+        a.cut();
+        Waiting.until(
+                Cluster.SOON, () -> !a.membership().connected(), () -> "a is still connected");
+        a.connect();
+        Waiting.until(Cluster.LIMIT, () -> a.membership().connected(), () -> "a is disconnected");
+    }
+
+    private static long millisSince(long start) {
+        return (System.nanoTime() - start) / 1_000_000;
     }
 
     /** Another process has the name of the former one, which therefore does not exist any more. */
