@@ -56,7 +56,9 @@ class HandoverTest {
                 Report.add("Handover", "running", taken);
                 assertTrue(first.alive(), first::log);
                 first.exit(45);
-                Report.add("Handover", "exit", System.currentTimeMillis() - stopped);
+                long exit = System.currentTimeMillis() - stopped;
+                Report.add("Handover", "exit", exit);
+                assertTrue(exit <= 45_000, () -> "after " + exit + " ms");
                 assertEquals(List.of(), notDelivered(second, slow));
                 for (String id : slow) {
                     assertOnce(second.deliveries(id));

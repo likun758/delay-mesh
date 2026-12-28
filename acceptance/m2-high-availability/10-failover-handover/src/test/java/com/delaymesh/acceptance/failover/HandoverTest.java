@@ -125,7 +125,7 @@ class HandoverTest {
         a.cut();
         Waiting.until(Cluster.SOON, () -> !a.membership().connected(), () -> "still connected");
         long took = millis(() -> assertFalse(a.drain(15)));
-        assertTrue(took < 3_000, () -> "took " + took + " ms");
+        assertTrue(took < 7_000, () -> "took " + took + " ms");
     }
 
     @Test

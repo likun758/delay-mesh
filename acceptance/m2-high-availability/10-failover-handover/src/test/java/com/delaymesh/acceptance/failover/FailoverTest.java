@@ -53,11 +53,12 @@ class FailoverTest {
         cluster.untilTakenFrom(a, Cluster.SOON);
         cluster.check(1, "b", 2, SwitchReason.FAILOVER);
         cluster.check(2, "b", 2, SwitchReason.FAILOVER);
-        assertEquals("c", cluster.wheel(1).follower(), "it has not taken over and may do so later");
     }
 
     @Test
     void theTimeWheelsAreSpread() {
+        // Since iteration 11 they have Followers, which are spread as well.
+        cluster.until(Cluster.LIMIT, wheel -> wheel.follower() == null || followedBy("b") == 2);
         a.crash();
         cluster.untilTakenFrom(a, Cluster.SOON);
         long first = cluster.wheels().values().stream().filter(w -> w.leader().equals("b")).count();
@@ -96,6 +97,10 @@ class FailoverTest {
                 () -> "reported " + b.metrics.switches + c.metrics.switches);
     }
 
+    private long followedBy(String id) {
+        return cluster.wheels().values().stream().filter(w -> id.equals(w.follower())).count();
+    }
+
     private long longSwitches() {
         return Stream.of(b, c)
                 .flatMap(node -> node.metrics.switches.stream())
@@ -121,6 +126,26 @@ class FailoverTest {
         cluster.until(Cluster.SOON, wheel -> wheel.status() == TimeWheelStatus.RUNNING);
         cluster.check(4, "b", 4, SwitchReason.FAILOVER);
         assertTrue(c.events.contains("+4@3 FAILOVER"), c.events::toString);
+    }
+
+    /**
+     * Check 4: the nodes that fail have the fewest Leaders, and still the other one gets its turn.
+     */
+    @Test
+    void everyNodeGetsItsTurn() {
+        Node d = cluster.start("d");
+        for (int i = 2; i <= 4; i++) {
+            cluster.lead(i, d);
+        }
+        b.failing = true;
+        c.failing = true;
+        cluster.follower(1, "b");
+        a.crash();
+        cluster.until(Duration.ofSeconds(35), wheel -> "d".equals(wheel.leader()));
+        cluster.until(Cluster.SOON, wheel -> wheel.status() == TimeWheelStatus.RUNNING);
+        cluster.check(1, "d", 4, SwitchReason.FAILOVER);
+        assertTrue(b.events.contains("+1@2 FAILOVER"), b.events::toString);
+        assertTrue(c.events.contains("+1@3 FAILOVER"), c.events::toString);
     }
 
     @Test

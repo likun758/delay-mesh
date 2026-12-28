@@ -70,18 +70,21 @@ class KillTest {
     void e2RepeatsAnInterruptedDeliveryAtOnce() {
         try (Cluster cluster = new Cluster(2)) {
             Node second = cluster.node(2);
-            String id = second.send(1, "\"destination\": \"a\", \"response_millis\": 15000");
+            String id = second.send(1, "\"destination\": \"a\", \"response_millis\": 25000");
             Waiting.until(8, () -> second.find(id).text("status").equals("delivering"));
             long killed = System.currentTimeMillis();
             cluster.node(1).kill();
-            Waiting.until(40, () -> second.find(id).text("status").equals("delivered"));
+            Cluster.since(killed, 10, () -> cluster.takenFrom(1));
+            long running = System.currentTimeMillis();
+            Waiting.until(60, () -> second.find(id).text("status").equals("delivered"));
             // The test sink records a delivery when it ends, so that the first one is missing.
             List<Delivery> deliveries = second.deliveries(id);
             assertEquals(1, deliveries.size());
             assertEquals(2, deliveries.getFirst().attempt());
-            long after = deliveries.getFirst().startedAt() - killed;
-            Report.add("E2", "delivered again", after);
-            assertTrue(after <= 11_000, () -> "only after " + after + " ms");
+            // The regular check for expired leases runs every 5 seconds.
+            long after = deliveries.getFirst().startedAt() - running;
+            Report.add("E2", "delivered again after the takeover", after);
+            assertTrue(after <= 2_000, () -> "only after " + after + " ms");
             assertEquals(0, second.find(id).number("retry_count"));
         }
     }

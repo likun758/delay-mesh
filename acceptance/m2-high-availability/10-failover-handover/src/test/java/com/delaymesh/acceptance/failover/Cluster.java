@@ -121,13 +121,27 @@ final class Cluster implements AutoCloseable {
      * the node with the fewest Leaders is another one.
      */
     void followers(Node ofTheFirst, Node ofTheOthers) {
+        Map<Integer, String> wanted = new TreeMap<>();
         for (int i = 1; i <= TIME_WHEELS; i++) {
-            follower(i, i <= 2 ? ofTheFirst.id : ofTheOthers.id);
+            wanted.put(i, i <= 2 ? ofTheFirst.id : ofTheOthers.id);
         }
+        // The Controller may be assigning them as well, since iteration 11.
+        Waiting.until(
+                LIMIT,
+                () -> {
+                    wanted.forEach(this::follower);
+                    Waiting.sleep(300);
+                    return wanted.entrySet().stream()
+                            .allMatch(e -> e.getValue().equals(wheel(e.getKey()).follower()));
+                },
+                () -> "the time wheels are " + wheels());
     }
 
     void follower(int number, String follower) {
         TimeWheelRecord old = wheel(number);
+        if (follower.equals(old.follower())) {
+            return;
+        }
         write(
                 number,
                 new TimeWheelRecord(
@@ -140,6 +154,15 @@ final class Cluster implements AutoCloseable {
                         old.switchReason(),
                         old.lifecycle(),
                         old.unknown()));
+    }
+
+    /** Nobody can become the Controller until {@link #allowControllers} is called. */
+    void preventControllers() {
+        Etcd.put(prefix + "controller", "\"nobody\"");
+    }
+
+    void allowControllers() {
+        Etcd.deleteAll(prefix + "controller");
     }
 
     /** Moves a time wheel, as an earlier failure would have done. */

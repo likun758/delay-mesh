@@ -43,9 +43,20 @@ class FormerLeaderTest {
             List<String> messages = new ArrayList<>();
             for (int i = 0; i < 80; i++) {
                 // Due during the pause, when it ends, and later. The first node knows them all.
-                messages.add(first.send(5 + i / 2, GOOD));
+                messages.add(first.send(10 + i / 2, GOOD));
             }
             String cancelled = first.send(35, GOOD);
+            List<String> later = new ArrayList<>();
+            for (int i = 0; i < 5; i++) {
+                later.add(first.send(300, GOOD));
+            }
+            // The first attempt fails, but nobody must notice that after the pause.
+            String running =
+                    first.send(
+                            1,
+                            "\"destination\": \"b\", \"fail_times\": 1,"
+                                    + " \"response_millis\": 15000");
+            Waiting.until(8, () -> first.find(running).text("status").equals("delivering"));
             long paused = System.currentTimeMillis();
             first.pause();
             Report.add("E4", "running", Cluster.since(paused, 12, () -> cluster.takenFrom(1)));
@@ -53,6 +64,12 @@ class FormerLeaderTest {
             Waiting.sleep(paused + 30_000 - System.currentTimeMillis());
             Map<String, String> leaders = cluster.leaders();
             first.resume();
+            for (String id : later) {
+                int status = first.cancel(id).status();
+                assertTrue(status == 200 || status == 503, () -> "status " + status);
+                String now = second.find(id).text("status");
+                assertEquals(status == 200 ? "cancelled" : "pending", now);
+            }
             for (int i = 0; i < 20; i++) {
                 // It still believes to be the Leader. The answer has to be true nevertheless.
                 Node.Reply reply = first.submit(3, GOOD, null);
@@ -70,6 +87,9 @@ class FormerLeaderTest {
 
             delivered(cluster, messages, true);
             assertEquals(List.of(), second.deliveries(cancelled));
+            Waiting.until(10, () -> second.deliveries(running).size() == 2);
+            assertEquals("delivered", second.find(running).text("status"));
+            assertEquals(0, second.find(running).number("retry_count"));
             assertEquals(leaders, cluster.leaders());
         }
     }

@@ -18,11 +18,15 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.BooleanSupplier;
 
 /** Nodes in their own processes, each with its own connection to ETCD that can be cut. */
 final class Cluster implements AutoCloseable {
+    private static final Set<String> FIRST =
+            Set.of("timewheels/1", "timewheels/2", "timewheels/3", "timewheels/4");
+
     final String name = Node.cluster();
     final List<Node> nodes = new ArrayList<>();
     private final Map<String, TcpProxy> proxies = new TreeMap<>();
@@ -30,6 +34,16 @@ final class Cluster implements AutoCloseable {
 
     /** The first node leads all time wheels, because it is alone when they are created. */
     Cluster(int size) {
+        try {
+            start(size);
+        } catch (RuntimeException | AssertionError e) {
+            // The test never gets this object, so that nobody else would end the processes.
+            close();
+            throw e;
+        }
+    }
+
+    private void start(int size) {
         for (int i = 1; i <= size; i++) {
             String id = "node-" + i;
             try {
@@ -64,12 +78,13 @@ final class Cluster implements AutoCloseable {
         proxies.get(id(number)).refuse(value);
     }
 
+    /** The first time wheels. Iteration 11 adds more when there are more nodes. */
     Map<String, TimeWheelRecord> wheels() {
         Map<String, TimeWheelRecord> wheels = new TreeMap<>();
         etcd.readAll()
                 .entries()
                 .forEach((key, entry) -> {
-                    if (key.startsWith("timewheels/")) {
+                    if (FIRST.contains(key)) {
                         wheels.put(
                                 key.substring("timewheels/".length()),
                                 TimeWheelRecord.parse(entry.value()));
@@ -115,29 +130,32 @@ final class Cluster implements AutoCloseable {
 
     /** Gives time wheels to a node, as an earlier failure would have done. */
     void lead(int number, List<String> wheels) {
-        EtcdSnapshot snapshot = etcd.readAll();
-        NodeRecord node = NodeRecord.parse(snapshot.entries().get("nodes/" + id(number)).value());
         for (String id : wheels) {
-            EtcdEntry entry = snapshot.entries().get("timewheels/" + id);
-            TimeWheelRecord old = TimeWheelRecord.parse(entry.value());
-            TimeWheelRecord next =
-                    new TimeWheelRecord(
-                            id(number),
-                            node.instanceId(),
-                            null,
-                            old.hashTag(),
-                            old.epoch() + 1,
-                            TimeWheelStatus.SWITCHING,
-                            SwitchReason.FAILOVER,
-                            old.lifecycle(),
-                            old.unknown());
-            assertTrue(
-                    etcd.commit(
-                            List.of(new Condition.Unchanged(entry.key(), entry.modRevision())),
-                            List.of(new Write.Put(entry.key(), next.toJson(), 0))),
-                    "somebody else has changed time wheel " + id);
+            // The Controller can change the same time wheel at the same time.
+            Waiting.until(10, () -> lead(number, id));
         }
         untilRunning();
+    }
+
+    private boolean lead(int number, String id) {
+        EtcdSnapshot snapshot = etcd.readAll();
+        NodeRecord node = NodeRecord.parse(snapshot.entries().get("nodes/" + id(number)).value());
+        EtcdEntry entry = snapshot.entries().get("timewheels/" + id);
+        TimeWheelRecord old = TimeWheelRecord.parse(entry.value());
+        TimeWheelRecord next =
+                new TimeWheelRecord(
+                        id(number),
+                        node.instanceId(),
+                        null,
+                        old.hashTag(),
+                        old.epoch() + 1,
+                        TimeWheelStatus.SWITCHING,
+                        SwitchReason.FAILOVER,
+                        old.lifecycle(),
+                        old.unknown());
+        return etcd.commit(
+                List.of(new Condition.Unchanged(entry.key(), entry.modRevision())),
+                List.of(new Write.Put(entry.key(), next.toJson(), 0)));
     }
 
     /** One time wheel for each of the others, and the rest for the first node. */
@@ -157,6 +175,7 @@ final class Cluster implements AutoCloseable {
 
     @Override
     public void close() {
+        nodes.forEach(Node::end);
         nodes.forEach(Node::close);
         for (TcpProxy proxy : proxies.values()) {
             try {

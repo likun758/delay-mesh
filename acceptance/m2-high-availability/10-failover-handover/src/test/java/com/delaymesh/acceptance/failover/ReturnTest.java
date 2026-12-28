@@ -71,7 +71,7 @@ class ReturnTest {
         disconnectAll();
         a.connect();
         untilController(a);
-        Waiting.sleep(3_000);
+        Waiting.sleep(1_000);
         b.connect();
         c.connect();
         Waiting.until(
@@ -93,7 +93,7 @@ class ReturnTest {
         disconnectAll();
         a.connect();
         untilController(a);
-        Waiting.sleep(3_000);
+        Waiting.sleep(1_000);
         assertEquals(before, leaders());
         b.connect();
         // Even now it waits: usually, all nodes come back at almost the same time.
@@ -110,6 +110,35 @@ class ReturnTest {
         for (int i = 1; i <= 3; i++) {
             assertEquals(before.get("" + i), leaders().get("" + i));
         }
+    }
+
+    /** Two of three are back before anybody can look, so that most of the nodes are registered. */
+    @Test
+    void waitsForANodeThatIsOnlyALittleLater() {
+        disconnectAll();
+        cluster.preventControllers();
+        b.connect();
+        c.connect();
+        Waiting.until(
+                Cluster.LIMIT,
+                () -> cluster.registered().size() == 2,
+                () -> "registered " + cluster.registered());
+        long start = System.nanoTime();
+        cluster.allowControllers();
+        Waiting.until(Cluster.LIMIT, () -> b.active() || c.active(), () -> "no Controller");
+        while (System.nanoTime() - start < 5_000_000_000L) {
+            assertEquals(before, leaders());
+            Waiting.sleep(100);
+        }
+        // It does not come back at all.
+        Waiting.until(
+                Duration.ofSeconds(9),
+                () -> !"a".equals(cluster.wheel(1).leader()),
+                () -> "time wheel " + cluster.wheel(1));
+        cluster.until(Cluster.SOON, wheel -> wheel.status() == TimeWheelStatus.RUNNING);
+        cluster.check(1, cluster.wheel(1).leader(), 2, SwitchReason.FAILOVER);
+        assertEquals(before.get("3"), leaders().get("3"));
+        assertEquals(before.get("4"), leaders().get("4"));
     }
 
     /** Another process has the name of the former one, which therefore does not exist any more. */

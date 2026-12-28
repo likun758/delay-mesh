@@ -22,6 +22,8 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import tools.jackson.databind.JsonNode;
@@ -49,6 +51,15 @@ final class Node implements AutoCloseable {
     static final Path OUTPUT = output();
 
     private static final AtomicInteger CLUSTERS = new AtomicInteger();
+
+    /** They must not survive the tests, however these end. */
+    private static final Set<Process> PROCESSES = ConcurrentHashMap.newKeySet();
+
+    static {
+        Thread end = new Thread(() -> PROCESSES.forEach(Process::destroyForcibly));
+        Runtime.getRuntime().addShutdownHook(end);
+    }
+
     private static final HttpClient HTTP =
             HttpClient.newBuilder()
                     .version(HttpClient.Version.HTTP_1_1)
@@ -120,6 +131,7 @@ final class Node implements AutoCloseable {
                 .redirectOutput(Redirect.appendTo(directory.resolve("log").toFile()));
         try {
             process = builder.start();
+            PROCESSES.add(process);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -220,6 +232,13 @@ final class Node implements AutoCloseable {
         }
     }
 
+    /** Ends the process without waiting for it. */
+    void end() {
+        if (process != null) {
+            process.destroyForcibly();
+        }
+    }
+
     /** Sends SIGTERM. */
     void terminate() {
         process.destroy();
@@ -228,8 +247,10 @@ final class Node implements AutoCloseable {
     @Override
     public void close() {
         if (process != null) {
-            process.destroyForcibly();
-            exit(10);
+            end();
+            // This also waits if the test has been interrupted because it took too long.
+            process.onExit().orTimeout(10, TimeUnit.SECONDS).join();
+            PROCESSES.remove(process);
         }
     }
 
@@ -242,7 +263,10 @@ final class Node implements AutoCloseable {
     }
 
     HttpResponse<String> management(String path) {
-        return send(HttpRequest.newBuilder(uri(managementPort, path)).build());
+        return send(
+                HttpRequest.newBuilder(uri(managementPort, path))
+                        .timeout(Duration.ofSeconds(5))
+                        .build());
     }
 
     private static URI uri(int port, String path) {
