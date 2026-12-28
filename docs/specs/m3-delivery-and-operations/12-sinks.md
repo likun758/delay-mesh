@@ -78,6 +78,8 @@
 
 - **域名解析在单独的线程中进行**，等待不超过剩余的时限，超时返回 `HTTP_TIMEOUT`。OkHttp 的整体超时不能中断正在进行的解析。同时进行的解析最多 200 个，达到上限时返回 `HTTP_DNS_FAILED`。
 - **收到 `503` 和 `Retry-After: 0` 时，OkHttp 会立即再发送一次**，关闭自动重试也不能阻止，因此要在它处理响应之前去掉这个 Header。
+- **收到 `407` 时，OkHttp 抛出异常而不是返回响应**，因为没有使用代理。因此要在网络拦截器中取得状态码，否则会被当作连接中断而重试。
+- **响应体读满 64 KB 还没有结束时，取消这次请求**，不再复用这个连接。只关闭响应时，OkHttp 会继续读取，最多 100 毫秒，数量没有限制。
 - 域名有多个地址时，可以在连接失败后尝试下一个，因为此时还没有发送请求。
 - 解析和检查在建立连接时进行。复用已有连接时不重新解析，它连接的就是检查过的地址。
 
@@ -138,6 +140,8 @@ topic 不存在时，客户端表现为获取元数据超时，因此按可重�
 
 ## 5. 接口
 
+包 `com.delaymesh.sink.http` 和 `com.delaymesh.sink.kafka`，两个 Sink 都通过 `ServiceLoader` 提供：
+
 ```java
 public record HttpSinkConfig(
         String url,
@@ -187,10 +191,12 @@ v1=a7793944a9d2f21aa4d79d14ca8540ef31daaa6eeae48e0bdf7982333a0e26b9
 
 ### 6.2 Kafka
 
+- `bootstrap_servers` 是逗号分隔的 `<主机>:<端口>`，至少一项；IPv6 地址写在方括号中，主机名的写法与 §4.2 相同。`topic` 为 1 ~ 249 个字母、数字、`.`、`_` 和 `-`，不能是 `.` 或 `..`。都在提交时检查。
 - 请求不能指定 `traceparent`、`tracestate` 和以 `delaymesh-` 开头的 Header，不区分大小写。
 - `bootstrap_servers` 去掉空白、转换为小写并排序后，作为 `destination` 和 Producer 的标识。
-- Producer 最多 32 个，10 分钟没有使用时关闭。达到上限时关闭最久没有使用且没有正在发送的；没有可以关闭的则返回 `KAFKA_BUSY`。
+- Producer 最多 32 个，10 分钟没有使用时关闭。空闲时间用 `PluginContext.clock()` 计算，至少每 10 秒检查一次。达到上限时关闭最久没有使用且没有正在发送的；没有可以关闭的则返回 `KAFKA_BUSY`。
 - 每个 Producer 有 4 个发送线程，队列最多 200 条。
+- `client-config` 是一个 Java properties 文件的路径，内容是 Producer 的参数，启动时读取一次，文件不存在或无法读取时启动失败。
 - Producer 配置文件不能覆盖[技术方案 §11.3](../../init/03-technical-design.md#113-kafka-sink) 列出的参数、序列化方式和 `bootstrap.servers`，出现时启动失败。
 - 限制只针对 `bootstrap_servers`。Broker 返回的地址由 Kafka 集群决定，DelayMesh 无法检查，在部署文档中说明。
 
