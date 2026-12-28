@@ -13,7 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 
 /** Forwards connections to a local port, and can break them. */
-final class TcpProxy implements AutoCloseable {
+public final class TcpProxy implements AutoCloseable {
     private final ServerSocket listener = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
     private final int target;
     private final Set<Connection> open = ConcurrentHashMap.newKeySet();
@@ -30,13 +30,21 @@ final class TcpProxy implements AutoCloseable {
     /** Drops only what the server sends. */
     volatile boolean dropResponses;
 
-    TcpProxy(int target) throws IOException {
+    public TcpProxy(int target) throws IOException {
         this.target = target;
         Thread.ofVirtual().start(this::accept);
     }
 
-    int port() {
+    public int port() {
         return listener.getLocalPort();
+    }
+
+    /** Interrupts all connections, or allows new ones again. */
+    public void setConnected(boolean value) {
+        refuse = !value;
+        if (!value) {
+            closeConnections();
+        }
     }
 
     void closeConnections() {

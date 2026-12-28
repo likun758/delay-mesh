@@ -53,6 +53,17 @@ public final class InMemoryEtcd {
         return true;
     }
 
+    /** Ends the lease of a key, as if its owner had not renewed it in time. */
+    public synchronized void expire(String key) {
+        long lease =
+                leases.entrySet().stream()
+                        .filter(entry -> entry.getValue().contains(key))
+                        .map(Map.Entry::getKey)
+                        .findFirst()
+                        .orElseThrow();
+        endLease(lease);
+    }
+
     synchronized long grantLease() {
         lastLease++;
         leases.put(lastLease, new HashSet<>());

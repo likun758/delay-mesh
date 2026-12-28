@@ -21,14 +21,14 @@ final class EntryFormat {
 
     private static Consumer<String> formatOf(String key) {
         return switch (key) {
-            case EtcdKeys.CONTROLLER -> EntryFormat::checkString;
+            case EtcdKeys.CONTROLLER -> EtcdValues::parseString;
             case EtcdKeys.RING -> RingRecord::parse;
-            case EtcdKeys.NEXT_TW_ID -> EntryFormat::checkInteger;
+            case EtcdKeys.NEXT_TW_ID -> EtcdValues::parseLong;
             default -> {
                 if (isChild(key, EtcdKeys.NODES)) {
                     yield NodeRecord::parse;
                 } else if (isChild(key, EtcdKeys.WORKERS)) {
-                    yield EntryFormat::checkString;
+                    yield EtcdValues::parseString;
                 } else if (isChild(key, EtcdKeys.TIME_WHEELS)) {
                     yield TimeWheelRecord::parse;
                 } else {
@@ -40,18 +40,5 @@ final class EntryFormat {
 
     private static boolean isChild(String key, String parent) {
         return key.startsWith(parent) && key.indexOf('/', parent.length()) < 0;
-    }
-
-    private static void checkString(String value) {
-        if (!(Json.read(value) instanceof String)) {
-            throw new IllegalArgumentException("not a JSON string");
-        }
-    }
-
-    private static void checkInteger(String value) {
-        Object number = Json.read(value);
-        if (!(number instanceof Integer || number instanceof Long)) {
-            throw new IllegalArgumentException("not a 64-bit JSON integer");
-        }
     }
 }

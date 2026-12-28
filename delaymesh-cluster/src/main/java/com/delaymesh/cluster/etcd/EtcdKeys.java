@@ -3,6 +3,7 @@
 
 package com.delaymesh.cluster.etcd;
 
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 /** The keys below the prefix of the cluster. */
@@ -20,7 +21,8 @@ public final class EtcdKeys {
     static final String WORKERS = "workers/";
     static final String TIME_WHEELS = "timewheels/";
 
-    private static final int MAX_WORKER_ID = 1_023;
+    /** The smallest worker ID is 0. */
+    public static final int MAX_WORKER_ID = 1_023;
 
     /** Without a slash, which would lead to another key. */
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9._-]{1,128}");
@@ -55,6 +57,23 @@ public final class EtcdKeys {
      */
     public static String timeWheel(String twId) {
         return TIME_WHEELS + requireId(twId);
+    }
+
+    /** Returns the ID of the node if this is the key of one, or empty. */
+    public static Optional<String> nodeOf(String key) {
+        return idBelow(NODES, key);
+    }
+
+    /** Returns the ID of the time wheel if this is the key of one, or empty. */
+    public static Optional<String> timeWheelOf(String key) {
+        return idBelow(TIME_WHEELS, key);
+    }
+
+    private static Optional<String> idBelow(String parent, String key) {
+        if (!key.startsWith(parent)) {
+            return Optional.empty();
+        }
+        return Optional.of(key.substring(parent.length())).filter(ID.asMatchPredicate());
     }
 
     private static String requireId(String id) {

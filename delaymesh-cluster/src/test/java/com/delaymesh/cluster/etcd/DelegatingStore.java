@@ -7,10 +7,10 @@ import java.time.Duration;
 import java.util.List;
 
 /** Lets a test change single operations. */
-class DelegatingStore implements EtcdStore {
+public class DelegatingStore implements EtcdStore {
     private final EtcdStore store;
 
-    DelegatingStore(EtcdStore store) {
+    public DelegatingStore(EtcdStore store) {
         this.store = store;
     }
 
