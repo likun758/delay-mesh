@@ -6,16 +6,21 @@ package com.delaymesh.acceptance.m1;
 import com.delaymesh.cluster.etcd.EtcdConfig;
 import com.delaymesh.cluster.etcd.EtcdStore;
 import java.io.IOException;
-import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.testcontainers.containers.Container.ExecResult;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 
 /** One Redis and one ETCD server for all tests. Each test uses a cluster of its own. */
 final class Services {
+    /** Below the ports for outgoing connections, and different when tests run side by side. */
+    private static final AtomicInteger NEXT_PORT =
+            new AtomicInteger(ThreadLocalRandom.current().nextInt(10_000, 30_000));
+
     private static final GenericContainer<?> REDIS =
             new GenericContainer<>("redis:8.12.2").withExposedPorts(6379);
     private static final GenericContainer<?> ETCD =
@@ -91,11 +96,18 @@ final class Services {
                 new EtcdConfig(List.of("http://127.0.0.1:" + etcdPort()), null, null), cluster);
     }
 
+    /**
+     * Returns a port that is free, and that the system does not give to an outgoing connection
+     * before the node uses it.
+     */
     static int freePort() {
-        try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
-            return socket.getLocalPort();
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
+        while (true) {
+            int port = NEXT_PORT.getAndIncrement();
+            try (ServerSocket socket = new ServerSocket(port)) {
+                return socket.getLocalPort();
+            } catch (IOException e) {
+                // Something else uses this port: try the next one.
+            }
         }
     }
 }
