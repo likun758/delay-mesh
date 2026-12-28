@@ -18,6 +18,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
@@ -47,7 +48,7 @@ class QueueTest {
             }
             Waiting.until(5, () -> f.sinks.requests.size() == 1_200);
             Waiting.until(5, () -> f.engine.inflight() == 200);
-            assertEquals(800, f.metrics.value(Gauge.DELIVERY_WAITING, Sinks.TYPE));
+            Waiting.until(5, () -> f.metrics.value(Gauge.DELIVERY_WAITING, Sinks.TYPE) == 800);
             assertEquals(200, f.metrics.value(Gauge.DELIVERY_INFLIGHT, Sinks.TYPE));
             assertEquals(200, f.engine.inflight("1"));
             assertEquals(0, f.engine.inflight("2"));
@@ -66,7 +67,7 @@ class QueueTest {
             for (int i = 1; i <= 1_500; i++) {
                 f.deliver("1-" + i, "d" + i % 10);
             }
-            Waiting.until(10, () -> f.engine.inflight() == 1_000);
+            Waiting.until(10, () -> f.sinks.mostTogether.get() == 1_000);
             Waiting.sleep(300);
             assertEquals(1_000, f.sinks.mostTogether.get());
             end.countDown();
@@ -168,6 +169,27 @@ class QueueTest {
             assertEquals(MessageStatus.PENDING, f.state("1-1").status());
             f.clock.advance(Duration.ofSeconds(5));
             f.wheels.get("1").trigger(at, f.engine);
+            f.waitFor("1-1", MessageStatus.DELIVERED);
+        }
+    }
+
+    /** The time wheel may trigger it while the delivery still schedules it. */
+    @Test
+    void aMessageThatIsScheduledAgainCanBeTriggeredAtOnce() {
+        try (Fixture f = new Fixture()) {
+            long at = Fixture.NOW + 5_000;
+            List<Boolean> accepted = new CopyOnWriteArrayList<>();
+            f.wheels.immediately =
+                    entry -> {
+                        f.wheels.immediately = null;
+                        f.clock.advance(Duration.ofSeconds(5));
+                        accepted.add(f.engine.onDue(entry));
+                        return accepted.getFirst();
+                    };
+            f.create("1-1", Sinks.TYPE, "a", at);
+            f.engine.onDue(new ScheduleEntry("1-1", Fixture.NOW));
+            Waiting.until(5, () -> !accepted.isEmpty());
+            assertEquals(List.of(true), accepted);
             f.waitFor("1-1", MessageStatus.DELIVERED);
         }
     }

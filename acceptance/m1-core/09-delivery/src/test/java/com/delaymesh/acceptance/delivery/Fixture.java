@@ -27,6 +27,7 @@ import com.delaymesh.testsupport.InMemoryStoragePlugin;
 import com.delaymesh.testsupport.MutableClock;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -36,6 +37,7 @@ import java.util.function.BiConsumer;
 /** The delivery of one node. The time only passes when a test says so. */
 final class Fixture implements AutoCloseable {
     static final long NOW = 1_798_000_000_000L;
+    static final String PAYLOAD = "payload-Kq77";
     static final Duration RETRY = Duration.ofSeconds(30);
 
     /** The tests see the storage directly, and the delivery through {@link #before}. */
@@ -126,13 +128,18 @@ final class Fixture implements AutoCloseable {
     }
 
     ScheduleEntry create(String messageId, String sinkType, String config, long deliverAt) {
+        return create(messageId, sinkType, config, config, deliverAt);
+    }
+
+    ScheduleEntry create(
+            String messageId, String sinkType, String config, String destination, long deliverAt) {
         CreateCommand command =
                 new CreateCommand(
                         MessageRef.parse(messageId),
                         sinkType,
                         config,
-                        config,
-                        new byte[] {1, 2},
+                        destination,
+                        PAYLOAD.getBytes(StandardCharsets.UTF_8),
                         null,
                         clock.millis(),
                         deliverAt,

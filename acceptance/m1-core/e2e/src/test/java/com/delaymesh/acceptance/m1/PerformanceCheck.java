@@ -6,6 +6,7 @@ package com.delaymesh.acceptance.m1;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.delaymesh.cluster.etcd.EtcdStore;
 import com.delaymesh.common.DueMessageHandler;
 import com.delaymesh.common.Leadership;
 import com.delaymesh.common.NodeEndpoint;
@@ -266,8 +267,8 @@ class PerformanceCheck {
                         .with("DELAYMESH_TIMEWHEEL_MAX_PENDING", "1000000")
                         .start()
                         .ready()) {
-            // Not due before the end, however long the submission takes, but in the index.
-            long later = System.currentTimeMillis() + 6_000_000;
+            // Not due before the end, and soon enough to be in the index at any time of an hour.
+            long later = System.currentTimeMillis() + 1_800_000;
             submitAll(node, many, i -> later + i % 600_000);
             long first = System.currentTimeMillis() + 15_000;
             submitAll(node, measured, i -> first + (long) i * window / measured);
@@ -286,6 +287,7 @@ class PerformanceCheck {
                             + " later than 1 s",
                     "99% within 1 s",
                     passed);
+            assertTrue(System.currentTimeMillis() < later, "the submission took too long");
             node.terminate();
             node.exit(60);
             assertTrue(passed, "P3");
@@ -396,7 +398,7 @@ class PerformanceCheck {
         try (StoragePlugin storage = storage(Node.cluster())) {
             storage.saveTimeWheel(new TimeWheelMeta("1", "tw1-0"), 2);
             storage.takeOver("1", 1);
-            long later = System.currentTimeMillis() + 3_600_000;
+            long later = System.currentTimeMillis() + 1_800_000;
             Semaphore limit = new Semaphore(64);
             inParallel(count - soon, 64, i -> create(storage, limit, 1_000_000L + i, later + i));
             // They become due while the rest is loaded.
@@ -500,7 +502,18 @@ class PerformanceCheck {
     @Test
     @Order(6)
     void idleTimeWheelsCostLittle() throws IOException {
-        try (Node node = node().with("DELAYMESH_TIMEWHEELS_PER_NODE", "64").start().ready()) {
+        String cluster = Node.cluster();
+        try (EtcdStore etcd = Services.etcd(cluster);
+                Node node =
+                        new Node(cluster, "node-1")
+                                .heap("2g")
+                                .with("DELAYMESH_TIMEWHEELS_PER_NODE", "64")
+                                .start()
+                                .ready()) {
+            Waiting.until(60, () -> OutageTest.leaders(etcd).size() == 64);
+            assertTrue(
+                    OutageTest.leaders(etcd).values().stream()
+                            .allMatch(l -> l.startsWith("node-1/")));
             Waiting.sleep(10_000);
             int seconds = Math.max(10, scaled(60));
             long before = cpu(node);

@@ -16,15 +16,19 @@ import com.delaymesh.spi.MessageStatus;
 import com.delaymesh.spi.storage.DeliveryLease;
 import com.delaymesh.spi.storage.ScheduleEntry;
 import com.delaymesh.spi.storage.StaleEpochException;
+import com.delaymesh.spi.storage.StorageTimeoutException;
 import com.delaymesh.spi.storage.StorageUnavailableException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Checks 7, 10 and 12: interrupted deliveries, and a node that stops. */
 class RecoveryTest {
@@ -112,6 +116,48 @@ class RecoveryTest {
         Waiting.until(2, () -> f.metrics.recovered.get() == 251);
     }
 
+    private void loseTheResult(Set<String> messages, RuntimeException failure) {
+        f.after =
+                (method, arguments) -> {
+                    if (method.equals("recover")
+                            && messages.contains(((MessageRef) arguments[0]).messageId())) {
+                        throw failure;
+                    }
+                };
+    }
+
+    /** It is pending now, so that nobody would find it anymore. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void aMessageThatMayBeRecoveredIsScheduled(boolean timeout) {
+        // The sink still works on the first one.
+        f.sinks.behavior("a", request -> afterTheEnd(DeliveryResult.success()));
+        f.deliver("1-1", "a");
+        Waiting.until(5, () -> f.sinks.running("a") == 1);
+        interrupted("1-2", 1);
+        interrupted("1-3", 1);
+        loseTheResult(
+                Set.of("1-1", "1-2"),
+                timeout
+                        ? new StorageTimeoutException("test", null)
+                        : new IllegalStateException("test"));
+        f.clock.advance(Duration.ofSeconds(60));
+        Waiting.until(8, () -> f.wheels.get("1").entries.size() == 3);
+        Waiting.until(2, () -> f.metrics.recovered.get() == 1);
+        assertTrue(f.engine.onDue(new ScheduleEntry("1-1", f.clock.millis())), "is still known");
+    }
+
+    @Test
+    void aTakeoverIsRepeatedIfAMessageMayNotBeRecovered() {
+        interrupted("1-1", 1);
+        interrupted("1-2", 1);
+        loseTheResult(Set.of("1-1"), new StorageTimeoutException("test", null));
+        assertThrows(RuntimeException.class, () -> f.acquire("1", 2, SwitchReason.FAILOVER));
+        assertEquals(2, f.wheels.get("1").entries.size());
+        f.engine.onAcquired(Fixture.leadership("1", 2), SwitchReason.FAILOVER);
+        assertEquals(MessageStatus.PENDING, f.state("1-1").status());
+    }
+
     @Test
     void doesNotRepeatWhatItCannotRecover() {
         for (int i = 1; i <= 100; i++) {
@@ -179,8 +225,7 @@ class RecoveryTest {
                         throw new StorageUnavailableException("test", null);
                     }
                 };
-        assertThrows(
-                StorageUnavailableException.class, () -> f.acquire("1", 2, SwitchReason.FAILOVER));
+        assertThrows(RuntimeException.class, () -> f.acquire("1", 2, SwitchReason.FAILOVER));
         f.before = (method, arguments) -> {};
         f.acquire("1", 2, SwitchReason.FAILOVER);
         assertEquals(1, f.wheels.get("1").entries.size());

@@ -9,8 +9,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.delaymesh.observability.DelayMeshMetrics.Gauge;
 import com.delaymesh.spi.DeliveryResult;
 import com.delaymesh.spi.MessageStatus;
+import com.delaymesh.spi.storage.ScheduleEntry;
 import com.delaymesh.spi.storage.StorageTimeoutException;
 import java.time.Duration;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -57,6 +60,17 @@ class StressTest {
                         status == MessageStatus.DELIVERED || status == MessageStatus.FAILED,
                         "1-" + i + " is " + status);
             }
+            // Nothing is still regarded as being delivered.
+            Set<String> known = new HashSet<>(f.wheels.get("1").entries.keySet());
+            for (int i = 1; i <= MESSAGES; i++) {
+                known.add("1-" + i);
+            }
+            Waiting.until(
+                    20,
+                    () -> {
+                        known.removeIf(id -> f.engine.onDue(new ScheduleEntry(id, Fixture.NOW)));
+                        return known.isEmpty();
+                    });
             // All permits are there again.
             var latch = new java.util.concurrent.CountDownLatch(1);
             f.sinks.behavior =

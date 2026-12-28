@@ -40,7 +40,8 @@ class OutageTest {
             Waiting.sleep(5_000);
             proxy.refuse(true);
             Waiting.until(5, () -> node.readiness() == 503);
-            for (int i = 0; i < 60; i++) {
+            long end = System.nanoTime() + 60_000_000_000L;
+            while (System.nanoTime() < end) {
                 assertEquals(503, node.submit(1, GOOD, null).status());
                 assertEquals(503, node.readiness());
                 Waiting.sleep(1_000);
@@ -82,7 +83,7 @@ class OutageTest {
             }
             Waiting.until(5, () -> delivered(node).equals(accepted));
             for (Delivery d : node.deliveries()) {
-                assertTrue(d.delay() <= 1_000, () -> "is too late: " + d);
+                assertTrue(d.delay() <= Delivery.LATE, () -> "is too late: " + d);
             }
             proxy.refuse(false);
             // The node registers again.
@@ -99,7 +100,7 @@ class OutageTest {
     }
 
     /** The Leader and the epoch of each time wheel. */
-    private static Map<String, String> leaders(EtcdStore etcd) {
+    static Map<String, String> leaders(EtcdStore etcd) {
         Map<String, String> leaders = new TreeMap<>();
         etcd.readAll()
                 .entries()

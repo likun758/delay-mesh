@@ -14,6 +14,10 @@ directory=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$directory/../../.." && pwd)
 report=$root/target/acceptance/m1-core/performance.md
 rm -f "$report"
+if [[ $root == *[[:space:]]* ]]; then
+  echo "The path of the repository contains a space, which MAVEN_ARGS cannot pass on." >&2
+  exit 2
+fi
 
 code=0
 MAVEN_ARGS="-Dtest=PerformanceCheck -Dperformance.report=$report \

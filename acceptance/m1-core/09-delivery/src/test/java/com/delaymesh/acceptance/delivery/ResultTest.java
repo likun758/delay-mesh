@@ -14,8 +14,10 @@ import com.delaymesh.spi.DeliveryResult;
 import com.delaymesh.spi.MessageRef;
 import com.delaymesh.spi.MessageStatus;
 import com.delaymesh.spi.storage.DeliveryLease;
+import com.delaymesh.spi.storage.DeliveryOutcome;
 import com.delaymesh.spi.storage.MessageState;
 import com.delaymesh.spi.storage.ScheduleEntry;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -47,8 +49,17 @@ class ResultTest {
                     f.clock.advance(Duration.ofMillis(40));
                     return DeliveryResult.success();
                 };
+        List<DeliveryOutcome> outcomes = new CopyOnWriteArrayList<>();
+        f.before =
+                (method, arguments) -> {
+                    if (method.equals("complete")) {
+                        outcomes.add((DeliveryOutcome) arguments[0]);
+                    }
+                };
         assertTrue(f.engine.onDue(new ScheduleEntry("1-1", NOW)));
         f.waitFor("1-1", MessageStatus.DELIVERED);
+        assertEquals(NOW + 250, outcomes.getFirst().startedAt());
+        assertEquals(NOW + 290, outcomes.getFirst().finishedAt());
         f.waitUntilIdle();
         MessageState state = f.state("1-1");
         assertEquals(NOW + 290, state.deliveredAt());
@@ -58,7 +69,7 @@ class ResultTest {
         assertEquals("1-1", request.messageId());
         assertEquals(1, request.attempt());
         assertEquals(NOW, request.deliverAt());
-        assertArrayEquals(new byte[] {1, 2}, request.payload());
+        assertArrayEquals(Fixture.PAYLOAD.getBytes(StandardCharsets.UTF_8), request.payload());
         assertEquals("00-trace", request.traceParent());
         assertEquals(Map.of(), f.wheels.get("1").entries);
         Waiting.until(5, () -> !f.metrics.finished.isEmpty());

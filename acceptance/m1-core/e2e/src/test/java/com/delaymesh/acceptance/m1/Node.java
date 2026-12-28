@@ -137,12 +137,18 @@ final class Node implements AutoCloseable {
     }
 
     Node ready() {
-        Waiting.until(
-                40,
-                () -> {
-                    assertTrue(process.isAlive(), this::log);
-                    return readiness() == 200;
-                });
+        try {
+            Waiting.until(
+                    40,
+                    () -> {
+                        assertTrue(process.isAlive(), this::log);
+                        return readiness() == 200;
+                    });
+        } catch (AssertionError e) {
+            // Nobody else would end it, because the test has not got this node yet.
+            close();
+            throw e;
+        }
         return this;
     }
 

@@ -23,10 +23,10 @@ class ScheduleTest {
         return deliveries.stream().map(Delivery::messageId).collect(Collectors.toSet());
     }
 
-    /** Fails if one is too early, or later than a second. */
+    /** Fails if one is too early or too late. */
     private static void punctual(List<Delivery> deliveries) {
         for (Delivery d : deliveries) {
-            assertTrue(d.delay() >= 0 && d.delay() <= 1_000, () -> "is not punctual: " + d);
+            assertTrue(d.delay() >= 0 && d.delay() <= Delivery.LATE, () -> "is not punctual: " + d);
         }
     }
 

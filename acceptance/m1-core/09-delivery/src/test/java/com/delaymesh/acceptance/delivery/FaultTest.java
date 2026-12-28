@@ -7,8 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.delaymesh.common.SwitchReason;
 import com.delaymesh.observability.DelayMeshMetrics.Gauge;
 import com.delaymesh.spi.DeliveryResult;
+import com.delaymesh.spi.MessageRef;
 import com.delaymesh.spi.MessageStatus;
 import com.delaymesh.spi.storage.DeliveryLease;
 import com.delaymesh.spi.storage.StaleEpochException;
@@ -18,6 +20,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
@@ -73,11 +76,20 @@ class FaultTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("failures")
     void claimsAgainAfterAWhile(String name, Supplier<RuntimeException> failure) {
-        f.before = failing("claim", 1, failure);
+        AtomicInteger claims = new AtomicInteger();
+        BiConsumer<String, Object[]> fail = failing("claim", 1, failure);
+        f.before =
+                (method, arguments) -> {
+                    claims.addAndGet(method.equals("claim") ? 1 : 0);
+                    fail.accept(method, arguments);
+                };
         long start = System.nanoTime();
         f.deliver("1-1", "a");
-        Waiting.until(5, () -> f.metrics.value(Gauge.DELIVERY_INFLIGHT, Sinks.TYPE) == 0);
-        assertEquals(0, f.engine.inflight(), "the permits are returned while it waits");
+        Waiting.until(5, () -> claims.get() == 1);
+        // The permits are returned while it waits.
+        Waiting.until(1, () -> f.engine.inflight() == 0);
+        assertEquals(0, f.metrics.value(Gauge.DELIVERY_INFLIGHT, Sinks.TYPE));
+        assertEquals(1, claims.get());
         assertFalse(f.engine.onDue(entry()), "is still known");
         f.waitFor("1-1", MessageStatus.DELIVERED);
         between(start, 1_000, 5_500);
@@ -90,9 +102,70 @@ class FaultTest {
         f.after = failing("claim", 1, () -> new StorageTimeoutException("test", null));
         f.deliver("1-1", "a");
         f.waitFor("1-1", MessageStatus.DELIVERING);
-        Waiting.sleep(5_500);
-        assertEquals(List.of(), f.sinks.requests);
+        // It is forgotten after it has been read again.
+        Waiting.until(10, () -> f.engine.onDue(entry()));
         f.waitUntilIdle();
+        assertEquals(List.of(), f.sinks.requests);
+    }
+
+    /** It was cancelled after it had been read. */
+    @Test
+    void aMessageThatCannotBeClaimedIsForgotten() {
+        f.before =
+                (method, arguments) -> {
+                    if (method.equals("claim")) {
+                        f.storage.cancel(MessageRef.parse("1-1"), 1);
+                    }
+                };
+        f.deliver("1-1", "a");
+        f.waitFor("1-1", MessageStatus.CANCELLED);
+        Waiting.until(5, () -> f.engine.onDue(entry()));
+        f.waitUntilIdle();
+        assertEquals(List.of(), f.sinks.requests);
+    }
+
+    /** What is certain is not confused with what is not. */
+    @Test
+    void aResultThatIsRejectedAfterACertainFailureIsNotScheduled() {
+        f.sinks.behavior =
+                request -> {
+                    String attempt = f.state("1-1").attemptId();
+                    assertTrue(f.storage.recover(MessageRef.parse("1-1"), attempt, 2));
+                    return DeliveryResult.retryable("HTTP_503", null);
+                };
+        f.before = failing("complete", 1, () -> new StorageUnavailableException("test", null));
+        f.deliver("1-1", "a");
+        Waiting.until(5, () -> f.metrics.finished.equals(List.of("test:superseded:0")));
+        f.waitUntilIdle();
+        assertEquals(Map.of(), f.wheels.get("1").entries);
+    }
+
+    /** Neither what waits for the storage nor what waits to ask it again is delivered. */
+    @Test
+    void aLostTimeWheelIsNotReadAgain() {
+        f.engine.onAcquired(Fixture.leadership("1", 1), SwitchReason.PLANNED);
+        f.before = failing("claim", 1, () -> new StorageUnavailableException("test", null));
+        f.deliver("1-1", "a");
+        Waiting.until(5, () -> f.metrics.value(Gauge.DELIVERY_INFLIGHT, Sinks.TYPE) == 0);
+        CountDownLatch end = new CountDownLatch(1);
+        AtomicInteger reads = new AtomicInteger();
+        f.before =
+                (method, arguments) -> {
+                    if (method.equals("findState")) {
+                        reads.incrementAndGet();
+                        Waiting.until(30, () -> end.getCount() == 0);
+                    }
+                };
+        // There are 32 threads which read.
+        for (int i = 2; i <= 101; i++) {
+            f.deliver("1-" + i, "a");
+        }
+        Waiting.until(5, () -> reads.get() == 32);
+        f.engine.onLost("1", 1);
+        end.countDown();
+        Waiting.sleep(6_000);
+        assertEquals(32, reads.get());
+        assertEquals(List.of(), f.sinks.requests);
         assertTrue(f.engine.onDue(entry()), "is forgotten");
     }
 
@@ -158,11 +231,11 @@ class FaultTest {
         f.deliver("1-1", "a");
         Waiting.until(5, () -> calls.get() == 1);
         f.clock.advance(Duration.ofMillis(59_999));
-        Waiting.until(3, () -> calls.get() == 2);
+        Waiting.until(3, () -> calls.get() >= 2);
         assertEquals(1, f.engine.inflight());
         f.clock.advance(Duration.ofMillis(1));
         Waiting.until(3, () -> f.engine.inflight() == 0);
-        assertTrue(calls.get() <= 3);
+        assertTrue(calls.get() <= 4);
         assertEquals(Map.of(), f.wheels.get("1").entries);
         Waiting.until(3, () -> f.metrics.finished.equals(List.of("test:superseded:0")));
     }

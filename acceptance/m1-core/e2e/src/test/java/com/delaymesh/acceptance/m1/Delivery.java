@@ -12,6 +12,12 @@ record Delivery(
         long startedAt,
         String nodeId,
         String result) {
+    /**
+     * How late a delivery may be, in milliseconds. The threshold is one second, but these tests run
+     * at the same time, on a busy machine. {@link PerformanceCheck} checks the threshold.
+     */
+    static final long LATE = 3_000;
+
     long delay() {
         return startedAt - deliverAt;
     }

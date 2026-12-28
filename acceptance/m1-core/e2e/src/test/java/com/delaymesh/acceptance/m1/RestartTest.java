@@ -19,12 +19,12 @@ class RestartTest {
             Set<String> missed = new HashSet<>();
             Set<String> later = new HashSet<>();
             for (int i = 0; i < 50; i++) {
-                missed.add(node.send(5, "\"destination\": \"a\""));
+                missed.add(node.send(10, "\"destination\": \"a\""));
                 later.add(node.send(40, "\"destination\": \"a\""));
             }
             node.kill();
             assertEquals(List.of(), node.deliveries(), "the submission took too long");
-            Waiting.sleep(6_000);
+            Waiting.sleep(11_000);
             node.start().ready();
             long ready = System.currentTimeMillis();
             Waiting.until(6, () -> node.deliveries().size() >= 50);
@@ -38,7 +38,7 @@ class RestartTest {
                 delivered.add(d.messageId());
                 assertTrue(d.delay() >= 0, () -> "is too early: " + d);
                 assertTrue(
-                        missed.contains(d.messageId()) || d.delay() <= 1_000,
+                        missed.contains(d.messageId()) || d.delay() <= Delivery.LATE,
                         () -> "is too late: " + d);
             }
             missed.addAll(later);
