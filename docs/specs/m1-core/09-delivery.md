@@ -59,15 +59,20 @@
 
 ### 4.1 一次投递
 
-1. `onDue` 把 `message_id` 加入正在处理的集合，已存在则返回 `false`；加入成功则放入读取队列并返回 `true`；
-2. 读取线程查询 `findState`，不是 `pending` 或还没有到 `next_attempt_at` 的直接结束；否则按 `destination` 放入对应下游的等待队列；
+1. `onDue` 为消息创建一个登记对象，放入正在处理的集合。集合中已有同一条消息，或引擎已经关闭时返回 `false`；否则放入读取队列并返回 `true`。它在定时线程中执行，不访问存储，不等待，不使用可中断的调用；
+2. 读取线程查询 `findState`：
+   - 消息不存在或不是 `pending`：结束；
+   - 还没有到 `next_attempt_at`：结束，并用这个时间重新调用 `TimeWheel.add`。触发和安排重试同时发生时会出现这种情况，`claim` 不检查到期时间，必须在这里检查；
+   - 其他：按 `destination` 放入对应下游的等待队列；
 3. 调度器依次取得下游许可和节点许可，启动虚拟线程；
 4. 从 `TimeWheelRegistry` 取得时间轮，没有则结束；以它的 `epoch` 和 60 秒的租约调用 `claim`，返回空则结束；
 5. 用 `SinkRegistry.prepare` 得到 Sink 并调用 `deliver`；
 6. 根据结果调用 `complete`；
 7. **从正在处理的集合中移除，再**在需要重试时调用 `TimeWheel.add`，最后释放许可。
 
-任何一步结束或抛出异常，都必须从集合中移除并释放许可。
+任何一步结束或抛出异常，都必须从集合中移除并释放许可。**移除时比较登记对象，不只比较 `message_id`**：租约过期后，同一条消息可能已经有了新的登记（§4.4）。
+
+第 2 步和第 7 步的 `TimeWheel` 都从 `TimeWheelRegistry` 重新取得，找不到时不登记，由新的 Leader 加载。
 
 ### 4.2 结果处理
 
@@ -77,35 +82,49 @@
 | 可重试，且 `retry_count` 小于 5 | `pending`，按重试策略计算 `next_attempt_at` |
 | 可重试，但次数已用完 | `failed` |
 | 不可重试 | `failed` |
-| Sink 抛出异常 | 按可重试处理，错误码 `SINK_ERROR` |
+| Sink 抛出异常或 `Error`，或返回 `null` | 按可重试处理，错误码 `SINK_ERROR`，摘要只有异常的类名，因为异常信息可能包含敏感内容 |
 | 找不到对应的 Sink | 按可重试处理，错误码 `SINK_NOT_INSTALLED`，并告警 |
-| 配置不再合法 | 按不可重试处理，错误码 `INVALID_SINK_CONFIG` |
+| 配置不再合法 | 按不可重试处理，错误码 `INVALID_SINK_CONFIG`，摘要为 Sink 给出的说明 |
 | 目标不在允许范围内 | 按不可重试处理，错误码 `SINK_TARGET_NOT_ALLOWED` |
 
-`complete` 返回 `false` 说明消息已被恢复或重新投递，忽略本次结果并记录日志。
+`complete` 第一次就返回 `false`，说明消息已被恢复或重新投递：忽略本次结果，不登记重试，并记录日志。
 
 ### 4.3 存储异常
 
 | 步骤 | 处理 |
 |---|---|
-| 读取或 `claim` 时存储不可用 | 释放许可，1 ~ 5 秒（随机）后重新放入读取队列。消息仍在集合中，不会重复排队 |
+| 读取或 `claim` 时存储不可用，或抛出没有预料到的异常 | 释放许可，1 ~ 5 秒（随机）后重新放入读取队列。消息仍在集合中，不会重复排队 |
 | `claim` 超时 | 相同。如果实际已经取得，消息处于 `delivering`，租约过期后恢复 |
 | `claim` 时任期过期 | 调用 `fence`，结束 |
-| `complete` 时存储不可用或超时 | 每秒重试，直到成功或租约到期。重复写回时，`attempt_id` 不再匹配而返回 `false`，按已完成处理 |
+| `complete` 时存储不可用、超时或抛出没有预料到的异常 | 每秒用同样的内容重试，直到成功或租约到期。期间一直持有许可：存储不可用时，其他投递也无法开始 |
+| `complete` 的某次结果不明，之后的重试返回 `false` | 按已经写入处理，需要重试时照常登记。`attempt_id` 不再匹配，多半是上一次已经生效；即使不是，登记也没有影响，第 2 步会再次检查 |
+| 直到租约到期仍未写回 | 结束。消息由 §4.4 恢复，下游会再次收到 |
+
+等待重新读取的消息在 `onLost` 和关闭时同样清除。
 
 ### 4.4 恢复中断的投递
 
-- 每 5 秒对本节点的每个时间轮调用 `findInterrupted(twId, now, 0, 100)`，逐条 `recover`，成功的立即登记到时间轮，并计入 `leaseRecovered`。返回满 100 条时继续下一批。
+- 每 5 秒对本节点的每个时间轮调用 `findInterrupted(twId, now, 0, 100)`，逐条 `recover`。返回满 100 条，并且其中至少恢复了一条时，继续下一批。一个时间轮的存储异常不影响其他时间轮，5 秒后再试；任期过期时调用 `fence`。
+- 恢复成功后，先把旧的登记对象从集合中移除，再立即登记到时间轮。否则 Sink 仍未返回时，新的到期通知会被当作重复而忽略。旧的投递结束时只写回结果（会被拒绝）并释放自己的许可。
 - `onAcquired` 的原因为 `FAILOVER` 时，以当前任期作为 `epochBefore` 查询并立即恢复；为 `PLANNED` 时不处理，由上面的检查恢复过期的租约。
 - `onAcquired` 中恢复失败时抛出异常，由 `cluster` 重试。
+- 恢复成功的数量计入 `leaseRecovered`，两种情况都包括。
 
 ### 4.5 停止一个时间轮
 
-`onLost` 清除该时间轮在读取队列和等待队列中的消息，已经启动的投递继续完成并写回结果。
+`onLost` 清除该时间轮在读取队列和等待队列中的消息，并从集合中移除；已经启动的投递继续完成并写回结果。任期小于已接管的任期时忽略。它不等待任何投递。
+
+清除与第 2 ~ 4 步同时发生时，可能仍有个别消息进入第 4 步，此时时间轮已经不在 `TimeWheelRegistry` 中，因此不会取得投递权。
 
 ### 4.6 关闭
 
-停止接收新的到期通知，清空等待队列，最多等待 30 秒让已启动的投递完成。
+1. `onDue` 返回 `false`，停止恢复检查，清空读取队列和等待队列；
+2. 最多等待 30 秒，让已启动的投递完成并写回结果，不中断它们；
+3. 期满仍未完成时，记录它们的数量并返回。线程都是虚拟线程，不阻止进程退出。
+
+重复关闭没有影响。关闭后 `onAcquired` 抛出 `IllegalStateException`，`onLost` 没有作用。
+
+`server` 收到 `SIGTERM` 后，在停止 Controller 之后、关闭 `membership` 之前关闭 `DeliveryEngine`。顺序相反时，注册先被撤销，其他节点接管后会立即重新投递仍在进行的消息，下游因此收到重复消息。
 
 ---
 
@@ -126,7 +145,7 @@ public interface DeliveryEngine extends DueMessageHandler, LeadershipListener, A
         throw new UnsupportedOperationException("implemented by iteration 09");
     }
 
-    int inflight();                        // 已取得许可、尚未结束的投递数
+    int inflight();                        // 已取得节点许可、尚未释放的投递数
     int inflight(String twId);
     boolean awaitIdle(Duration timeout) throws InterruptedException;   // 等待已启动的投递全部完成
     @Override void close();
@@ -149,6 +168,8 @@ public interface RetryPolicy {
 }
 ```
 
+`DeliveryConfig` 的两个值都为 1 ~ 100,000，无效时 `create` 抛出 `IllegalArgumentException`。每个下游的上限可以大于节点上限，此时由节点上限决定。`create` 立即开始工作，没有单独的启动方法。
+
 `DeliveryEngine` 与 `TimeWheelManager` 互相引用，创建方法见[里程碑规格 §4](README.md#4-迭代间的接口)。
 
 ---
@@ -165,9 +186,14 @@ public interface RetryPolicy {
 | `attempt_id` | 128 位随机数，每次 `claim` 都重新生成 |
 
 - **不同下游轮流取得节点许可**，每次每个下游最多启动一条，避免积压最多的下游长期占用。
+- 同一个下游的消息按进入等待队列的先后启动。
 - 没有等待和投递中消息的下游，其队列立即删除。`destination` 由请求决定，数量没有上限，不能永久保留。
 - 正在处理的集合不会超过本节点已触发的消息数，不另设上限。
 - `last_error` 由错误码和摘要组成，不包含异常的完整信息。
+- `started_at` 是 `claim` 成功的时间，`finished_at` 是 Sink 返回的时间，都取自传入的 `Clock`。
+- Sink 必须自己限制时间（见[技术方案 §11.1](../../init/03-technical-design.md#111-插件接口)）。引擎不中断 Sink：中断不能让已经发出的请求撤回，还可能破坏连接池。一直不返回的 Sink 会一直占用许可，由 `DELIVERY_INFLIGHT` 发现。
+- `deliveryFinished` 的 `result` 为 `delivered`、`retry`、`failed` 或 `superseded`（结果没有写入）。每次投递只记录一次。
+- `DELIVERY_WAITING` 和 `DELIVERY_INFLIGHT` 按 `sink_type` 输出，某个类型第一次出现时登记，关闭时注销。前者包括等待队列，不包括读取队列。
 - `deliveryStarted` 只在 `attempt` 为 1 时记录，延迟为 `claim` 成功的时间减去 `deliver_at`。
 
 ---
@@ -181,7 +207,9 @@ public interface RetryPolicy {
 - 某个异常分支没有释放许可，运行一段时间后投递停止；
 - 写回结果超时后重试，第二次返回 `false`，被误认为消息已被其他节点处理；
 - 恢复与正常完成同时发生，旧的结果覆盖新的投递；
-- 关闭时中断了正在执行的下游请求。
+- 关闭时中断了正在执行的下游请求；
+- 租约过期后，旧的投递仍占着集合中的位置，恢复的消息被当作重复而忽略；
+- 触发时读到的是重试前的状态，重试被提前投递。
 
 运行 `./scripts/verify.sh 09`：
 
@@ -194,10 +222,12 @@ public interface RetryPolicy {
 | 5 | 重试间隔在规定的范围内，1,000 次采样覆盖范围的两端 | 单元测试 |
 | 6 | 等待中的消息可以取消，取消后没有投递，没有消耗重试次数 | 并发测试 |
 | 7 | 租约过期后恢复，旧的结果被拒绝；`retry_count` 不变，`attempt` 加一 | 可控时钟 |
-| 8 | 处理 10 万条消息并随机注入各种异常后，许可全部归还，集合和下游队列为空 | 压力测试 |
+| 8 | 处理 10 万条消息并随机注入各种异常后，许可全部归还，集合和下游队列为空 | 压力测试；下游队列已删除从外部看不到，由模块自己的单元测试检查 |
 | 9 | 一条消息同时收到 100 次到期通知，只投递一次 | 并发测试 |
 | 10 | `onLost` 后不再取得该时间轮的投递权，已启动的投递写回了结果 | 单元测试 |
-| 11 | 真实进程：提交后按时投递，失败后重试，`kill -9` 后恢复 | 运行[里程碑规格 §2](README.md#2-端到端场景) 的 E1、E2、E5 |
+| 11 | 触发早于 `next_attempt_at` 时不投递，并在到期后投递 | 单元测试 |
+| 12 | 关闭时等待正在进行的投递，结果写回之后才撤销注册 | 两个节点，`SIGTERM` 时下游正在处理，核对只投递了一次 |
+| 13 | 真实进程：提交后按时投递，失败后重试，`kill -9` 后恢复 | 运行[里程碑规格 §2](README.md#2-端到端场景) 的 E1、E2、E5 |
 
 ---
 
@@ -219,6 +249,7 @@ delaymesh-server/**
 ## 9. 附加约束
 
 - 持有许可期间，除 Sink 和存储外不等待其他资源。
+- `server` 增加配置 `DELAYMESH_DELIVERY_MAX_INFLIGHT` 和 `DELAYMESH_DELIVERY_MAX_INFLIGHT_PER_DESTINATION`，校验方式与 [08 §6.5](08-ingress-routing.md#65-配置) 相同。
 - 不使用 `synchronized` 包裹可能阻塞的调用，避免占住虚拟线程的底层线程。
 - 不记录 payload、`sink_config` 和 Sink 的响应内容。
 
