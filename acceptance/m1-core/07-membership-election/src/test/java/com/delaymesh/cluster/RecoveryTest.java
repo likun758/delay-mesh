@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -266,6 +267,26 @@ class RecoveryTest {
         Etcd.put(cluster.prefix + "timewheels/1", valid);
         cluster.waitUntilRunning();
         assertEquals(2, cluster.ring().version());
+        assertEquals(4, cluster.ring().twIds().size());
+    }
+
+    /** The Controller has already seen the valid content, and wants to publish all of them. */
+    @Test
+    void damageDuringATermDoesNotKeepTheOthersOutOfTheRing() {
+        Node a = cluster.node("a");
+        AtomicReference<String> valid = new AtomicReference<>();
+        a.store.before =
+                commit -> {
+                    if (commit.changes("ring") && valid.get() == null) {
+                        valid.set(damage("timewheels/1"));
+                    }
+                };
+        a.start();
+        Waiting.until(Cluster.LIMIT, () -> cluster.ring().version() == 1, "published");
+        assertEquals(Set.of("2", "3", "4"), Set.copyOf(cluster.ring().twIds()));
+        Etcd.put(cluster.prefix + "timewheels/1", valid.get());
+        cluster.waitUntilRunning();
+        Waiting.until(Cluster.LIMIT, () -> cluster.ring().version() == 2, "published again");
         assertEquals(4, cluster.ring().twIds().size());
     }
 
