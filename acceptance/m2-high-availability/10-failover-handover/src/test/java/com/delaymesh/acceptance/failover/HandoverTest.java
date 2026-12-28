@@ -62,6 +62,13 @@ class HandoverTest {
                 });
         assertEquals(NodeStatus.DRAINING, a.status());
         assertTrue(a.active(), "resigns only when it is closed");
+        Waiting.until(
+                Cluster.SOON,
+                () -> a.metrics.switches.size() == 4,
+                () -> "reported " + a.metrics.switches);
+        assertTrue(
+                a.metrics.switches.stream().allMatch(s -> s.reason().equals("planned")),
+                a.metrics.switches::toString);
     }
 
     @Test
@@ -157,6 +164,26 @@ class HandoverTest {
         for (int i = 1; i <= 4; i++) {
             cluster.check(i, "b", 3, SwitchReason.FAILOVER);
             assertTrue(b.events.contains("+" + i + "@3 FAILOVER"), b.events::toString);
+        }
+    }
+
+    /** Neither of the two that were chosen since then has recovered its messages. */
+    @Test
+    void theFormerLeaderDisappearsAfterTwoAttempts() {
+        a.closeController();
+        Waiting.until(Cluster.LIMIT, b::active, () -> "b is not the Controller");
+        b.failing = true;
+        a.drainInBackground(30);
+        cluster.until(Cluster.SOON, wheel -> "b".equals(wheel.leader()));
+        Node c = cluster.start("c", false);
+        c.blocked = new CountDownLatch(1);
+        cluster.until(Cluster.LIMIT, wheel -> "c".equals(wheel.leader()) && wheel.epoch() == 3);
+        a.crash();
+        cluster.until(Cluster.SOON, wheel -> wheel.epoch() == 4);
+        c.blocked.countDown();
+        cluster.until(Cluster.SOON, HandoverTest::runs);
+        for (int i = 1; i <= 4; i++) {
+            cluster.check(i, "c", 4, SwitchReason.FAILOVER);
         }
     }
 

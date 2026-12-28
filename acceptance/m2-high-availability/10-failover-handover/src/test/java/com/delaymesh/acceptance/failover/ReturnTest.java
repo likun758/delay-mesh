@@ -112,6 +112,47 @@ class ReturnTest {
         }
     }
 
+    /** Another process has the name of the former one, which therefore does not exist any more. */
+    @Test
+    void doesNotWaitForANodeThatHasRestarted() {
+        disconnectAll();
+        a.crash();
+        Node restarted = cluster.start("a", false);
+        cluster.until(
+                Cluster.LIMIT,
+                wheel ->
+                        !"a".equals(wheel.leader())
+                                || wheel.status() == TimeWheelStatus.RUNNING
+                                        && restarted.instance().equals(wheel.leaderInstance()));
+        assertEquals(before.get("3"), leaders().get("3"));
+        assertEquals(before.get("4"), leaders().get("4"));
+        cluster.check(1, "a", 2, SwitchReason.FAILOVER);
+        cluster.check(2, "a", 2, SwitchReason.FAILOVER);
+    }
+
+    /** It leads nothing, but it is one of the nodes that are missing. */
+    @Test
+    void countsANodeThatOnlyFollows() {
+        cluster.lead(3, a);
+        for (int i = 1; i <= 4; i++) {
+            cluster.lead(i, a);
+            cluster.follower(i, "b");
+        }
+        before = leaders();
+        a.cut();
+        b.cut();
+        // In the other order, only the Leader would be missing for a moment, which is no reason to
+        // wait.
+        b.disconnect();
+        a.disconnect();
+        untilController(c);
+        Waiting.sleep(6_000);
+        assertEquals(before, leaders());
+        cluster.until(
+                Duration.ofSeconds(9),
+                wheel -> "c".equals(wheel.leader()) && wheel.status() == TimeWheelStatus.RUNNING);
+    }
+
     @Test
     void doesNotWaitForever() {
         disconnectAll();

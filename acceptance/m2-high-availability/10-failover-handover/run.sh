@@ -12,9 +12,8 @@ if ! docker info > /dev/null 2>&1; then
   echo 'Docker is required and must be running' >&2
   exit 2
 fi
-for image in quay.io/coreos/etcd:v3.7.5; do
-  docker image inspect "$image" > /dev/null 2>&1 || docker pull -q "$image" || exit 2
-done
+image=quay.io/coreos/etcd:v3.7.5
+docker image inspect "$image" > /dev/null 2>&1 || docker pull -q "$image" || exit 2
 "$directory/../../run-java.sh" "$directory"
 DELAYMESH_REUSE_JARS=true \
   MAVEN_ARGS='-Dtest=KillTest,FormerLeaderTest,OutageTest,HandoverTest' \

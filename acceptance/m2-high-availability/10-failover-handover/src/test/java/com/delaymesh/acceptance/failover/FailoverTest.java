@@ -14,6 +14,7 @@ import com.delaymesh.common.SwitchReason;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -52,6 +53,7 @@ class FailoverTest {
         cluster.untilTakenFrom(a, Cluster.SOON);
         cluster.check(1, "b", 2, SwitchReason.FAILOVER);
         cluster.check(2, "b", 2, SwitchReason.FAILOVER);
+        assertEquals("c", cluster.wheel(1).follower(), "it has not taken over and may do so later");
     }
 
     @Test
@@ -87,6 +89,18 @@ class FailoverTest {
         for (int i = 1; i <= 4; i++) {
             cluster.check(i, "c", i <= 2 ? 3 : 2, SwitchReason.FAILOVER);
         }
+        // Since the failure, and not since the last attempt.
+        Waiting.until(
+                Cluster.SOON,
+                () -> longSwitches() == 2,
+                () -> "reported " + b.metrics.switches + c.metrics.switches);
+    }
+
+    private long longSwitches() {
+        return Stream.of(b, c)
+                .flatMap(node -> node.metrics.switches.stream())
+                .filter(s -> s.duration().toMillis() > 9_000)
+                .count();
     }
 
     /** Check 4: it is not only repeated once, and not with the same node. */
