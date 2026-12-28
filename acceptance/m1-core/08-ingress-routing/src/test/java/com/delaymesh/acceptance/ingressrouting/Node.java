@@ -90,6 +90,8 @@ final class Node implements AutoCloseable {
                 new ProcessBuilder(
                         Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                         "-Xmx256m",
+                        // Without it, a request that needs too much memory may fail unnoticed.
+                        "-XX:+ExitOnOutOfMemoryError",
                         "-cp",
                         classPath,
                         "com.delaymesh.server.DelayMeshServer");

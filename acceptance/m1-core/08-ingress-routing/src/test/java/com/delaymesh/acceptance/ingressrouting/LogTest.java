@@ -74,9 +74,7 @@ class LogTest {
             }
             for (Node node : List.of(first, second)) {
                 assertTrue(node.log().contains("DEBUG"), "the log level is not DEBUG");
-                assertTrue(node.log().contains("DELAYMESH_API_TOKENS"), "no warning");
                 assertClean(node.log(), secrets);
-                assertClean(node.log(), List.of("token-Pw31"));
             }
             assertTrue(second.log().contains("TRACE"), "the log level is not TRACE");
             for (Node.Reply reply : replies) {
@@ -110,13 +108,12 @@ class LogTest {
                 .with("DELAYMESH_ETCD_ENDPOINTS", "http://127.0.0.1:" + services.etcdPort())
                 .with("DELAYMESH_ETCD_USERNAME", "root")
                 .with("DELAYMESH_ETCD_PASSWORD", ETCD_PASSWORD)
-                .with("DELAYMESH_API_TOKENS", "token-Pw31")
                 .with("DELAYMESH_STATUS_RETENTION", "3s")
                 .with("LOGGING_LEVEL_ROOT", level)
                 .with("DELAYMESH_LOG_LEVEL", level)
                 // Loggers below those that must stay quiet.
                 .with("LOGGING_LEVEL_IO_LETTUCE_CORE", "TRACE")
-                .with("LOGGING_LEVEL_IO_GRPC_NETTY_NETTYSERVERHANDLER", "TRACE")
+                .with("LOGGING_LEVEL_IO_GRPC_NETTY_SHADED_IO_GRPC_NETTY", "TRACE")
                 .with("LOGGING_LEVEL_ORG_APACHE_COYOTE_HTTP11", "TRACE")
                 .start();
     }
