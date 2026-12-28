@@ -1,0 +1,238 @@
+// Copyright The DelayMesh Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.delaymesh.server;
+
+import com.delaymesh.cluster.ClusterConfig;
+import com.delaymesh.cluster.etcd.EtcdConfig;
+import com.delaymesh.timewheel.TimeWheelConfig;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** Reads and checks all settings, so that all problems are reported at once. */
+final class ServerSettingsReader {
+    private static final Pattern CLUSTER_NAME = Pattern.compile("[a-z0-9-]{1,32}");
+    private static final Pattern NODE_ID = Pattern.compile("[A-Za-z0-9._-]{1,128}");
+    private static final Pattern HOST = Pattern.compile("[^\\s/:@]{1,253}");
+    private static final Pattern NODE = Pattern.compile("[^\\s/:@]+:([0-9]{1,5})");
+    private static final Pattern NUMBER = Pattern.compile("[0-9]{1,18}");
+    private static final Pattern RETENTION = Pattern.compile("([0-9]{1,9})([smhd])");
+    private static final Set<String> REDIS_MODES = Set.of("standalone", "sentinel", "cluster");
+    private static final Set<String> LOG_LEVELS = Set.of("TRACE", "DEBUG", "INFO", "WARN", "ERROR");
+    private static final int MAX_PORT = 65_535;
+    private static final int MAX_TIME_WHEELS = 64;
+    private static final Duration MAX_RETENTION = Duration.ofDays(365);
+
+    private final SettingsSource source;
+    private final List<String> problems = new ArrayList<>();
+
+    ServerSettingsReader(SettingsSource source) {
+        this.source = source;
+    }
+
+    ServerSettings read() {
+        int httpPort = port("DELAYMESH_HTTP_PORT", 8080);
+        int managementPort = port("DELAYMESH_MANAGEMENT_PORT", 8081);
+        int grpcPort = port("DELAYMESH_GRPC_PORT", 9080);
+        if (httpPort == managementPort || httpPort == grpcPort || managementPort == grpcPort) {
+            problems.add(
+                    "DELAYMESH_HTTP_PORT, DELAYMESH_MANAGEMENT_PORT and DELAYMESH_GRPC_PORT"
+                            + " must be different");
+        }
+        ClusterConfig cluster = readCluster(grpcPort);
+        EtcdConfig etcd = readEtcd();
+        Map<String, String> redis = readRedis();
+        TimeWheelConfig timeWheels =
+                new TimeWheelConfig(
+                        number("DELAYMESH_TIMEWHEEL_MAX_ENTRIES", 2_000_000, Long.MAX_VALUE),
+                        number("DELAYMESH_TIMEWHEEL_MAX_PENDING", 500_000, Long.MAX_VALUE));
+        String logLevel = source.get("DELAYMESH_LOG_LEVEL");
+        if (logLevel != null && !LOG_LEVELS.contains(logLevel)) {
+            problems.add("DELAYMESH_LOG_LEVEL must be TRACE, DEBUG, INFO, WARN or ERROR");
+        }
+        if (!problems.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "The settings are not valid: " + String.join("; ", problems));
+        }
+        return new ServerSettings(
+                httpPort,
+                managementPort,
+                cluster,
+                etcd,
+                redis,
+                timeWheels,
+                logLevel,
+                source.get(ServerSettings.API_TOKENS) != null);
+    }
+
+    private int port(String name, int defaultValue) {
+        return (int) number(name, defaultValue, MAX_PORT);
+    }
+
+    /** Reads a number between 1 and a maximum. */
+    private long number(String name, long defaultValue, long max) {
+        String value = source.get(name);
+        if (value == null) {
+            return defaultValue;
+        }
+        long number = NUMBER.matcher(value).matches() ? Long.parseLong(value) : 0;
+        if (number < 1 || number > max) {
+            problems.add(
+                    max == Long.MAX_VALUE
+                            ? name + " must be a number greater than 0"
+                            : name + " must be a number between 1 and " + max);
+        }
+        return number;
+    }
+
+    private String text(String name, String defaultValue, Pattern format, String requirement) {
+        String value = source.get(name);
+        if (value == null) {
+            value = defaultValue;
+        }
+        if (!format.matcher(value).matches()) {
+            problems.add(name + " must be " + requirement);
+        }
+        return value;
+    }
+
+    private ClusterConfig readCluster(int grpcPort) {
+        String name =
+                text(
+                        "DELAYMESH_CLUSTER_NAME",
+                        "default",
+                        CLUSTER_NAME,
+                        "1 to 32 lowercase letters, digits or hyphens");
+        String hostName = "";
+        if (source.get("DELAYMESH_NODE_ID") == null
+                || source.get("DELAYMESH_ADVERTISED_HOST") == null) {
+            hostName = hostName();
+        }
+        String nodeId =
+                text(
+                        "DELAYMESH_NODE_ID",
+                        hostName,
+                        NODE_ID,
+                        "1 to 128 letters, digits, dots, underscores or hyphens");
+        String host = text("DELAYMESH_ADVERTISED_HOST", hostName, HOST, "a host name or address");
+        int timeWheels = (int) number("DELAYMESH_TIMEWHEELS_PER_NODE", 4, MAX_TIME_WHEELS);
+        return new ClusterConfig(name, nodeId, host, grpcPort, timeWheels);
+    }
+
+    /** Returns an empty text if the system has no name, so that the settings are required. */
+    private static String hostName() {
+        try {
+            return InetAddress.getLocalHost().getHostName();
+        } catch (UnknownHostException e) {
+            return "";
+        }
+    }
+
+    /** Returns null if a setting is not valid. */
+    private EtcdConfig readEtcd() {
+        int before = problems.size();
+        List<String> endpoints = list("DELAYMESH_ETCD_ENDPOINTS");
+        if (!endpoints.stream().allMatch(ServerSettingsReader::isEtcdEndpoint)) {
+            problems.add(
+                    "DELAYMESH_ETCD_ENDPOINTS must be one or more http://host:port,"
+                            + " separated by commas");
+        }
+        String username = source.get("DELAYMESH_ETCD_USERNAME");
+        String password = source.getExactly("DELAYMESH_ETCD_PASSWORD");
+        if ((username == null) != (password == null)) {
+            problems.add(
+                    "DELAYMESH_ETCD_USERNAME and DELAYMESH_ETCD_PASSWORD must be set together");
+        }
+        return problems.size() == before ? new EtcdConfig(endpoints, username, password) : null;
+    }
+
+    /** Reads a list that is required. */
+    private List<String> list(String name) {
+        String value = source.get(name);
+        if (value == null) {
+            problems.add(name + " is required");
+            return List.of();
+        }
+        return Arrays.stream(value.split(",", -1)).map(String::strip).toList();
+    }
+
+    private static boolean isEtcdEndpoint(String endpoint) {
+        try {
+            return !new EtcdConfig(List.of(endpoint), null, null).endpoints().isEmpty();
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    private Map<String, String> readRedis() {
+        String mode = source.get("DELAYMESH_REDIS_MODE");
+        if (mode == null) {
+            mode = "standalone";
+        }
+        if (!REDIS_MODES.contains(mode)) {
+            problems.add("DELAYMESH_REDIS_MODE must be standalone, sentinel or cluster");
+        }
+        List<String> nodes = list("DELAYMESH_REDIS_NODES");
+        if (!nodes.stream().allMatch(ServerSettingsReader::isRedisNode)) {
+            problems.add(
+                    "DELAYMESH_REDIS_NODES must be one or more host:port, separated by commas");
+        } else if (mode.equals("standalone") && nodes.size() > 1) {
+            problems.add(
+                    "DELAYMESH_REDIS_NODES must be a single host:port"
+                            + " if DELAYMESH_REDIS_MODE is standalone");
+        }
+        Map<String, String> redis = new HashMap<>();
+        redis.put("mode", mode);
+        redis.put("nodes", String.join(",", nodes));
+        redis.put("status-retention", Long.toString(retention().toMillis()));
+        putIfSet(redis, "sentinel-master", source.get("DELAYMESH_REDIS_SENTINEL_MASTER"));
+        putIfSet(redis, "username", source.get("DELAYMESH_REDIS_USERNAME"));
+        putIfSet(redis, "password", source.getExactly("DELAYMESH_REDIS_PASSWORD"));
+        return redis;
+    }
+
+    private static void putIfSet(Map<String, String> target, String key, String value) {
+        if (value != null) {
+            target.put(key, value);
+        }
+    }
+
+    private static boolean isRedisNode(String node) {
+        Matcher matcher = NODE.matcher(node);
+        if (!matcher.matches()) {
+            return false;
+        }
+        int port = Integer.parseInt(matcher.group(1));
+        return port >= 1 && port <= MAX_PORT;
+    }
+
+    private Duration retention() {
+        String name = "DELAYMESH_STATUS_RETENTION";
+        String value = source.get(name);
+        Matcher matcher = RETENTION.matcher(value == null ? "7d" : value);
+        Duration retention = matcher.matches() ? duration(matcher) : Duration.ZERO;
+        if (retention.isZero() || retention.compareTo(MAX_RETENTION) > 0) {
+            problems.add(name + " must be a number with the unit s, m, h or d, at most 365 days");
+        }
+        return retention;
+    }
+
+    private static Duration duration(Matcher matcher) {
+        long amount = Long.parseLong(matcher.group(1));
+        return switch (matcher.group(2)) {
+            case "s" -> Duration.ofSeconds(amount);
+            case "m" -> Duration.ofMinutes(amount);
+            case "h" -> Duration.ofHours(amount);
+            default -> Duration.ofDays(amount);
+        };
+    }
+}

@@ -1,0 +1,147 @@
+// Copyright The DelayMesh Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.delaymesh.router;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import com.delaymesh.common.HashRing;
+import com.delaymesh.common.Leadership;
+import com.delaymesh.common.TimeWheelLifecycle;
+import com.delaymesh.rpc.LeaderRejectedException;
+import com.delaymesh.rpc.LeaderRejectedException.Reason;
+import com.delaymesh.spi.MessageRef;
+import com.delaymesh.spi.storage.CancelResult;
+import com.delaymesh.spi.storage.CreateCommand;
+import com.delaymesh.spi.storage.CreateResult;
+import com.delaymesh.testsupport.InMemoryStoragePlugin.Fault;
+import com.delaymesh.testsupport.InMemoryStoragePlugin.Operation;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
+
+class LocalLeaderTest {
+    private static final MessageRef REF = MessageRef.of("1", 42);
+    private static final CreateCommand PLAIN = Fixture.command(REF, null);
+    private static final CreateCommand WITH_KEY = Fixture.command(REF, "hash");
+    private static final Map<String, Long> SCHEDULED = Map.of(REF.messageId(), PLAIN.deliverAt());
+
+    private final Fixture fixture = new Fixture();
+    private final TestTimeWheel wheel = fixture.lead("1");
+    private final LocalLeader leader = fixture.localLeader();
+
+    private static LeaderRejectedException assertRejected(Reason reason, Executable operation) {
+        LeaderRejectedException e = assertThrows(LeaderRejectedException.class, operation);
+        assertEquals(reason, e.reason());
+        return e;
+    }
+
+    private void setLifecycle(TimeWheelLifecycle lifecycle) {
+        fixture.cluster.setLeader(
+                new Leadership("1", Fixture.node("local"), TestTimeWheel.EPOCH, lifecycle));
+    }
+
+    @Test
+    void createsAndSchedules() {
+        assertEquals(CreateResult.Type.CREATED, leader.create(WITH_KEY).type());
+        assertEquals(SCHEDULED, wheel.scheduled);
+
+        wheel.scheduled.clear();
+        assertEquals(CreateResult.Type.DUPLICATE, leader.create(WITH_KEY).type());
+        assertEquals(SCHEDULED, wheel.scheduled);
+    }
+
+    @Test
+    void schedulesOnlyItsOwnPendingMessages() {
+        leader.create(WITH_KEY);
+        assertEquals(CancelResult.Type.CANCELLED, leader.cancel(REF).type());
+        assertEquals(Map.of(), wheel.scheduled);
+
+        assertEquals(CreateResult.Type.DUPLICATE, leader.create(WITH_KEY).type());
+        assertEquals(CreateResult.Type.ID_CONFLICT, leader.create(PLAIN).type());
+        assertEquals(Map.of(), wheel.scheduled);
+    }
+
+    @Test
+    void schedulesAfterAnUnknownResult() {
+        fixture.storage.failNext(Operation.CREATE, Fault.TIMEOUT_APPLIED, 1);
+        assertRejected(Reason.STORAGE_TIMEOUT, () -> leader.create(PLAIN));
+        assertEquals(SCHEDULED, wheel.scheduled);
+    }
+
+    @Test
+    void unexpectedFailuresAreUnknownResults() {
+        CreateCommand tooOld =
+                new CreateCommand(REF, "test", "{}", "target", new byte[0], null, 0, 0, null, null);
+        assertRejected(Reason.STORAGE_TIMEOUT, () -> leader.create(tooOld));
+    }
+
+    @Test
+    void schedulesNothingWithoutTheStorage() {
+        fixture.storage.failNext(Operation.CREATE, Fault.UNAVAILABLE, 1);
+        assertRejected(Reason.STORAGE_UNAVAILABLE, () -> leader.create(PLAIN));
+        assertEquals(Map.of(), wheel.scheduled);
+    }
+
+    @Test
+    void namesTheLeaderItKnows() {
+        Leadership known = Fixture.leadership("2", "other", 3);
+        fixture.cluster.setLeader(known);
+        MessageRef elsewhere = MessageRef.of("2", 42);
+        LeaderRejectedException e =
+                assertRejected(
+                        Reason.NOT_LEADER, () -> leader.create(Fixture.command(elsewhere, null)));
+        assertEquals(Optional.of(known), e.leadership());
+        assertRejected(Reason.NOT_LEADER, () -> leader.cancel(elsewhere));
+    }
+
+    @Test
+    void isFencedByANewerEpoch() {
+        fixture.storage.takeOver("1", TestTimeWheel.EPOCH + 1);
+        assertRejected(Reason.NOT_LEADER, () -> leader.create(PLAIN));
+        assertEquals(Map.of(), fixture.timeWheels);
+    }
+
+    @Test
+    void aClosedTimeWheelIsFencedAsWell() {
+        // The storage does not know it.
+        fixture.timeWheels.put("2", new TestTimeWheel("2"));
+        assertRejected(Reason.CLOSED, () -> leader.cancel(MessageRef.of("2", 42)));
+        assertEquals(Map.of("1", wheel), fixture.timeWheels);
+    }
+
+    @Test
+    void aRetiringTimeWheelAcceptsOnlyRequestsWithAKey() {
+        HashRing ring = new HashRing(3, List.of("2"));
+        fixture.cluster.setRing(ring);
+        setLifecycle(TimeWheelLifecycle.RETIRING);
+        assertEquals(
+                Optional.of(ring),
+                assertRejected(Reason.RETIRING, () -> leader.create(PLAIN)).ring());
+        assertEquals(CreateResult.Type.CREATED, leader.create(WITH_KEY).type());
+        assertEquals(CancelResult.Type.CANCELLED, leader.cancel(REF).type());
+    }
+
+    @Test
+    void aTimeWheelBeingDeletedOnlyCancels() {
+        leader.create(WITH_KEY);
+        setLifecycle(TimeWheelLifecycle.DELETING);
+        assertRejected(Reason.DELETING, () -> leader.create(WITH_KEY));
+        assertEquals(CancelResult.Type.CANCELLED, leader.cancel(REF).type());
+    }
+
+    @Test
+    void aFullTimeWheelAcceptsOnlyRepeatedRequests() {
+        wheel.full = true;
+        assertRejected(Reason.CAPACITY_EXCEEDED, () -> leader.create(PLAIN));
+        assertRejected(Reason.CAPACITY_EXCEEDED, () -> leader.create(WITH_KEY));
+
+        wheel.full = false;
+        leader.create(WITH_KEY);
+        wheel.full = true;
+        assertEquals(CreateResult.Type.DUPLICATE, leader.create(WITH_KEY).type());
+    }
+}
