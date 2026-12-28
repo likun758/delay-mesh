@@ -97,7 +97,7 @@ Controller 自动保持合理的分布，节点数变化时不需要人工调整
 
 ### 4.3 指定 Follower
 
-**无效**是指：没有 Follower，与 Leader 相同，所在的节点未注册或不是 `ready`。无效的 Follower 立即改派，不等待稳定期：
+**无效**是指：没有 Follower，与 Leader 相同，所在的节点未注册或不是 `ready`。没有 Leader 的时间轮不指定 Follower，等指定 Leader 之后再处理，第 2 项也不因它们而视为未完成。无效的 Follower 立即改派，不等待稳定期：
 
 - 选择与 Leader 不同的 `ready` 节点，依次比较：同一个 Leader 节点的 Follower 中，落在该节点上的数量最少；该节点担任的 Follower 总数最少；`node_id` 较小；
 - 没有可以选择的节点时，已有的 Follower 仍然注册并且与 Leader 不同的，保持不变，避免 Redis 短暂故障时清空全部记录；否则改为空；
