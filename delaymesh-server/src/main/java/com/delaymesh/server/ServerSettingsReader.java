@@ -5,6 +5,7 @@ package com.delaymesh.server;
 
 import com.delaymesh.cluster.ClusterConfig;
 import com.delaymesh.cluster.etcd.EtcdConfig;
+import com.delaymesh.delivery.DeliveryConfig;
 import com.delaymesh.timewheel.TimeWheelConfig;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
@@ -30,6 +31,7 @@ final class ServerSettingsReader {
     private static final Set<String> LOG_LEVELS = Set.of("TRACE", "DEBUG", "INFO", "WARN", "ERROR");
     private static final int MAX_PORT = 65_535;
     private static final int MAX_TIME_WHEELS = 64;
+    private static final int MAX_DELIVERIES = 100_000;
     private static final Duration MAX_RETENTION = Duration.ofDays(365);
 
     private final SettingsSource source;
@@ -55,6 +57,14 @@ final class ServerSettingsReader {
                 new TimeWheelConfig(
                         number("DELAYMESH_TIMEWHEEL_MAX_ENTRIES", 2_000_000, Long.MAX_VALUE),
                         number("DELAYMESH_TIMEWHEEL_MAX_PENDING", 500_000, Long.MAX_VALUE));
+        DeliveryConfig delivery =
+                new DeliveryConfig(
+                        (int) number("DELAYMESH_DELIVERY_MAX_INFLIGHT", 1_000, MAX_DELIVERIES),
+                        (int)
+                                number(
+                                        "DELAYMESH_DELIVERY_MAX_INFLIGHT_PER_DESTINATION",
+                                        200,
+                                        MAX_DELIVERIES));
         String logLevel = source.get("DELAYMESH_LOG_LEVEL");
         if (logLevel != null && !LOG_LEVELS.contains(logLevel)) {
             problems.add("DELAYMESH_LOG_LEVEL must be TRACE, DEBUG, INFO, WARN or ERROR");
@@ -70,6 +80,7 @@ final class ServerSettingsReader {
                 etcd,
                 redis,
                 timeWheels,
+                delivery,
                 logLevel,
                 source.get(ServerSettings.API_TOKENS) != null);
     }

@@ -3,15 +3,16 @@
 
 package com.delaymesh.server;
 
+import com.delaymesh.cluster.ClusterMembership;
 import com.delaymesh.cluster.ClusterModule;
 import com.delaymesh.cluster.etcd.NodeStatus;
-import com.delaymesh.common.DueMessageHandler;
 import com.delaymesh.common.MessageService;
+import com.delaymesh.delivery.DeliveryEngine;
+import com.delaymesh.delivery.RetryPolicy;
 import com.delaymesh.observability.DelayMeshMetrics;
 import com.delaymesh.router.RouterModule;
 import com.delaymesh.rpc.LeaderClients;
 import com.delaymesh.rpc.RpcServer;
-import com.delaymesh.spi.storage.ScheduleEntry;
 import com.delaymesh.spi.storage.StoragePlugin;
 import com.delaymesh.storage.redis.RedisStoragePlugin;
 import com.delaymesh.timewheel.TimeWheelManager;
@@ -19,6 +20,8 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Clock;
 import java.util.List;
+import java.util.Random;
+import java.util.concurrent.atomic.AtomicReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.tomcat.TomcatWebServer;
@@ -28,10 +31,10 @@ import org.springframework.context.support.GenericApplicationContext;
 /** The modules of a node, put together. */
 final class Node {
     private static final Logger LOG = LoggerFactory.getLogger(Node.class);
-    private static final Logger DUE = LoggerFactory.getLogger(DueMessageHandler.class);
 
     private final ServerSettings settings;
     private final Readiness readiness;
+    private final DeliveryEngine delivery;
     private final ClusterModule cluster;
     private final RouterModule router;
     private final RequestGate gate = new RequestGate();
@@ -40,10 +43,12 @@ final class Node {
     private Node(
             ServerSettings settings,
             Readiness readiness,
+            DeliveryEngine delivery,
             ClusterModule cluster,
             RouterModule router) {
         this.settings = settings;
         this.readiness = readiness;
+        this.delivery = delivery;
         this.cluster = cluster;
         this.router = router;
     }
@@ -67,11 +72,30 @@ final class Node {
         storage.init(new ServerPluginContext(clusterName, settings.redis(), clock));
         SinkPlugins sinks = resources.add("the sinks", new SinkPlugins());
         sinks.load(source, clusterName, clock);
+        // The time wheels and the delivery need each other. No message is due before this node has
+        // become a Leader, which is long after both have been created.
+        AtomicReference<DeliveryEngine> handler = new AtomicReference<>();
         TimeWheelManager timeWheels =
                 resources.add(
                         "the time wheels",
                         TimeWheelManager.create(
-                                storage, Node::logDue, metrics, clock, settings.timeWheels()));
+                                storage,
+                                entry -> handler.get().onDue(entry),
+                                metrics,
+                                clock,
+                                settings.timeWheels()));
+        DeliveryEngine delivery =
+                resources.add(
+                        "the delivery",
+                        DeliveryEngine.create(
+                                storage,
+                                sinks,
+                                timeWheels,
+                                RetryPolicy.standard(new Random()),
+                                metrics,
+                                clock,
+                                settings.delivery()));
+        handler.set(delivery);
         ClusterModule cluster =
                 resources.add(
                         "the connection to ETCD",
@@ -79,7 +103,7 @@ final class Node {
                                 settings.cluster(),
                                 settings.etcd(),
                                 storage,
-                                List.of(timeWheels),
+                                List.of(timeWheels, delivery),
                                 metrics,
                                 clock));
         LeaderClients clients =
@@ -99,16 +123,7 @@ final class Node {
         resources
                 .add("the storage monitor", new StorageMonitor(storage))
                 .start(available -> reportStorage(available, readiness, cluster));
-        return new Node(settings, readiness, cluster, router);
-    }
-
-    /**
-     * Until messages are delivered. They stay pending and are reported again and again, so this
-     * must not be logged at a higher level.
-     */
-    private static boolean logDue(ScheduleEntry entry) {
-        DUE.debug("Message {} is due", entry.messageId());
-        return true;
+        return new Node(settings, readiness, delivery, cluster, router);
     }
 
     /**
@@ -149,7 +164,11 @@ final class Node {
         }
         LOG.info("Waiting until the node is registered in ETCD");
         // Added before they start, so that closing them ends the waiting.
-        resources.add("the registration", cluster.membership()).start();
+        ClusterMembership membership = resources.add("the registration", cluster.membership());
+        // Once more, so that it is closed before the registration ends: another node would deliver
+        // the messages again whose delivery is still running here. Closing it twice has no effect.
+        resources.add("the running deliveries", delivery);
+        membership.start();
         resources.add("the Controller", cluster.controller()).start();
         TomcatWebServer webServer =
                 (TomcatWebServer) ((ServletWebServerApplicationContext) context).getWebServer();

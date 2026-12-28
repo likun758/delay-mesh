@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.delaymesh.delivery.DeliveryConfig;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -36,6 +37,7 @@ class ServerSettingsTest {
         assertEquals(4, server.cluster().timeWheelsPerNode());
         assertEquals(2_000_000, server.timeWheels().maxEntriesPerNode());
         assertEquals(500_000, server.timeWheels().maxPendingPerWheel());
+        assertEquals(new DeliveryConfig(1_000, 200), server.delivery());
         assertEquals(
                 Map.of(
                         "mode",
@@ -60,6 +62,8 @@ class ServerSettingsTest {
         settings.put("DELAYMESH_REDIS_USERNAME", "user");
         settings.put("DELAYMESH_REDIS_PASSWORD", "s3cret");
         settings.put("DELAYMESH_STATUS_RETENTION", "365d");
+        settings.put("DELAYMESH_DELIVERY_MAX_INFLIGHT", "100000");
+        settings.put("DELAYMESH_DELIVERY_MAX_INFLIGHT_PER_DESTINATION", "1");
         settings.put("DELAYMESH_LOG_LEVEL", "DEBUG");
         settings.put("DELAYMESH_API_TOKENS", "s3cret");
         ServerSettings server = read();
@@ -74,6 +78,7 @@ class ServerSettingsTest {
                         "password", "s3cret",
                         "status-retention", "31536000000"),
                 server.redis());
+        assertEquals(new DeliveryConfig(100_000, 1), server.delivery());
         assertEquals("DEBUG", server.logLevel());
         assertTrue(server.hasUnsupportedTokens());
         assertFalse(server.toString().contains("s3cret"));
@@ -136,6 +141,9 @@ class ServerSettingsTest {
         "DELAYMESH_TIMEWHEELS_PER_NODE, 65",
         "DELAYMESH_TIMEWHEEL_MAX_ENTRIES, 0",
         "DELAYMESH_TIMEWHEEL_MAX_PENDING, 99999999999999999999",
+        "DELAYMESH_DELIVERY_MAX_INFLIGHT, 0",
+        "DELAYMESH_DELIVERY_MAX_INFLIGHT, 100001",
+        "DELAYMESH_DELIVERY_MAX_INFLIGHT_PER_DESTINATION, Lm42",
         "DELAYMESH_LOG_LEVEL, Lm42"
     })
     void namesInvalidSettingsButNotTheirValues(String name, String value) {
