@@ -1,0 +1,360 @@
+# Copyright The DelayMesh Authors
+# SPDX-License-Identifier: Apache-2.0
+openapi: 3.0.3
+info:
+  title: DelayMesh API
+  version: "1"
+  description: |
+    Stores messages and delivers them to a target when they are due.
+
+    - Times are Unix milliseconds. Requests with unknown or duplicate fields are rejected. A field
+      of a request that is `null` counts as missing, except for those inside of `sink_config`.
+    - Paths that do not exist, methods that are not allowed and content types that are not supported
+      lead to 404, 405 and 415 with an `ErrorResponse` and the code `INVALID_ARGUMENT`.
+    - Messages are delivered at least once.
+  license:
+    name: Apache-2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0.txt
+servers:
+  - url: /
+tags:
+  - name: Messages
+    description: Submit, find and cancel messages
+paths:
+  /api/v1/messages:
+    post:
+      tags: [Messages]
+      operationId: submitMessage
+      summary: Submit a message
+      description: |
+        The message has been stored durably when this returns 201 or 200.
+
+        After a 503 with the code `STORAGE_UNAVAILABLE`, or without any response, the message may
+        have been stored nevertheless. Repeat the request with the same `Idempotency-Key`; without
+        one, repeating it may create a second message.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        description: At most 128 KB.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitMessageRequest'
+      responses:
+        '201':
+          description: The message has been created.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Location:
+              $ref: '#/components/headers/MessageLocation'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmitMessageResponse'
+        '200':
+          description: |
+            The request repeats an earlier one with the same `Idempotency-Key`. The response
+            describes the message of that request, with its current status.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Location:
+              $ref: '#/components/headers/MessageLocation'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmitMessageResponse'
+        '400':
+          description: |
+            The request is invalid: `INVALID_ARGUMENT`, `INVALID_DELIVER_AT`, `INVALID_SINK_CONFIG`
+            or `SINK_TARGET_NOT_ALLOWED`.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: 'The body or the payload is too large: `PAYLOAD_TOO_LARGE`.'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '415':
+          description: 'The content type is not `application/json`: `INVALID_ARGUMENT`.'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: |
+            The `Idempotency-Key` has been used for a different request: `IDEMPOTENCY_KEY_REUSED`.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/messages/{message_id}:
+    get:
+      tags: [Messages]
+      operationId: getMessage
+      summary: Find a message
+      parameters:
+        - $ref: '#/components/parameters/MessageId'
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: The current state of the message.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '404':
+          $ref: '#/components/responses/MessageNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    delete:
+      tags: [Messages]
+      operationId: cancelMessage
+      summary: Cancel a message
+      description: Only a message with the status `pending` can be cancelled.
+      parameters:
+        - $ref: '#/components/parameters/MessageId'
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: The message has been cancelled. This is its new state.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '404':
+          $ref: '#/components/responses/MessageNotFound'
+        '409':
+          description: |
+            The status does not allow it: `MESSAGE_STATE_CONFLICT`. The error message contains the
+            current status, which is `cancelled` if the message has been cancelled before.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+components:
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: |
+        Identifies repeated requests: 1 to 128 visible ASCII characters. It is kept until
+        `deliver_at` plus the retention time of the server.
+      schema:
+        type: string
+    RequestId:
+      name: X-Request-Id
+      in: header
+      required: false
+      description: |
+        An ID for troubleshooting: 1 to 64 letters, digits, `.`, `_` or `-`. The server generates
+        one if it is missing or has another format.
+      schema:
+        type: string
+    MessageId:
+      name: message_id
+      in: path
+      required: true
+      schema:
+        type: string
+  headers:
+    RequestId:
+      description: The ID of the request.
+      required: true
+      schema:
+        type: string
+    MessageLocation:
+      description: The path of the message.
+      required: true
+      schema:
+        type: string
+    RetryAfter:
+      description: After how many seconds to try again.
+      required: true
+      schema:
+        type: integer
+  responses:
+    MessageNotFound:
+      description: 'The message does not exist or has expired: `MESSAGE_NOT_FOUND`.'
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    InternalError:
+      description: 'An unexpected error: `INTERNAL_ERROR`.'
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unavailable:
+      description: |
+        Temporarily not possible: `STORAGE_UNAVAILABLE`, `LEADER_UNAVAILABLE`, `NODE_NOT_READY` or
+        `CAPACITY_EXCEEDED`.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+  schemas:
+    SubmitMessageRequest:
+      type: object
+      description: Exactly one of `deliver_at` and `delay_seconds` is required.
+      required: [sink_type, sink_config]
+      properties:
+        deliver_at:
+          type: integer
+          format: int64
+          nullable: true
+          description: When to deliver the message, from 1 second to 30 days from now.
+        delay_seconds:
+          type: integer
+          format: int64
+          nullable: true
+          description: How long to wait before the delivery, from 1 to 2592000.
+        sink_type:
+          type: string
+          description: |
+            The kind of target, such as `http`: 1 to 32 lowercase letters, digits or hyphens.
+        sink_config:
+          $ref: '#/components/schemas/SinkConfig'
+        payload:
+          type: string
+          nullable: true
+          description: The payload in standard Base64, at most 64 KB after decoding.
+        business_tag:
+          type: string
+          nullable: true
+          description: A tag of your own, 1 to 128 characters without control characters.
+    SinkConfig:
+      type: object
+      description: |
+        The configuration of the target, at most 16 KB. Its fields depend on `sink_type`. It is
+        never returned.
+    SubmitMessageResponse:
+      type: object
+      required: [message_id, status, deliver_at]
+      properties:
+        message_id:
+          $ref: '#/components/schemas/MessageId'
+        status:
+          $ref: '#/components/schemas/MessageStatus'
+        deliver_at:
+          type: integer
+          format: int64
+          description: When the message is due.
+    Message:
+      type: object
+      required:
+        - message_id
+        - status
+        - sink_type
+        - business_tag
+        - created_at
+        - deliver_at
+        - next_attempt_at
+        - delivered_at
+        - retry_count
+        - last_error
+      properties:
+        message_id:
+          $ref: '#/components/schemas/MessageId'
+        status:
+          $ref: '#/components/schemas/MessageStatus'
+        sink_type:
+          type: string
+        business_tag:
+          type: string
+          nullable: true
+        created_at:
+          type: integer
+          format: int64
+        deliver_at:
+          type: integer
+          format: int64
+          description: When the message was due originally.
+        next_attempt_at:
+          type: integer
+          format: int64
+          description: When the next delivery is due. Equal to `deliver_at` before the first one.
+        delivered_at:
+          type: integer
+          format: int64
+          nullable: true
+          description: When the message was delivered, `null` before.
+        retry_count:
+          type: integer
+          format: int32
+          description: The number of retries, without the first delivery.
+        last_error:
+          type: string
+          nullable: true
+          description: A summary of the most recent error.
+    MessageId:
+      type: string
+      description: Identifies the message. Do not interpret its content.
+    MessageStatus:
+      type: string
+      enum: [pending, delivering, delivered, failed, cancelled]
+    ErrorResponse:
+      type: object
+      required: [code, message, request_id]
+      properties:
+        code:
+          type: string
+          description: |
+            A stable code, as listed for each response. Clients should accept codes they do not
+            know.
+        message:
+          type: string
+          description: An explanation for people. It may change at any time.
+        request_id:
+          type: string
+          description: The same as the header `X-Request-Id`.

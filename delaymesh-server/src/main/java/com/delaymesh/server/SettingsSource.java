@@ -1,0 +1,87 @@
+// Copyright The DelayMesh Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.delaymesh.server;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeSet;
+import org.springframework.core.env.ConfigurableEnvironment;
+import org.springframework.core.env.EnumerablePropertySource;
+import org.springframework.core.env.SystemEnvironmentPropertySource;
+
+/** Finds settings by their names, which are the same in the environment and in the files. */
+final class SettingsSource {
+    private static final String SINK_PREFIX = "DELAYMESH_SINK_";
+
+    private final ConfigurableEnvironment environment;
+
+    private SettingsSource(ConfigurableEnvironment environment) {
+        this.environment = environment;
+    }
+
+    /**
+     * @param overrides settings that take precedence over all others. They are added to the
+     *     environment
+     */
+    static SettingsSource of(ConfigurableEnvironment environment, Map<String, String> overrides) {
+        environment
+                .getPropertySources()
+                .addFirst(
+                        new SystemEnvironmentPropertySource(
+                                "delaymesh-systemEnvironment", new HashMap<>(overrides)));
+        return new SettingsSource(environment);
+    }
+
+    /** Returns a setting, or null if it is missing or blank. */
+    String get(String name) {
+        String value = environment.getProperty(name);
+        return value == null || value.isBlank() ? null : value.strip();
+    }
+
+    /**
+     * Returns the settings of a sink. {@code DELAYMESH_SINK_TEST_MAX_SIZE} is {@code max-size} of
+     * the type {@code test}.
+     *
+     * @param types all types. If there are {@code test} and {@code test-max}, the setting above
+     *     only belongs to the latter
+     */
+    Map<String, String> ofSink(String type, List<String> types) {
+        String prefix = prefixOf(type);
+        List<String> longer =
+                types.stream()
+                        .map(SettingsSource::prefixOf)
+                        .filter(other -> other.length() > prefix.length())
+                        .filter(other -> other.startsWith(prefix))
+                        .toList();
+        Map<String, String> settings = new HashMap<>();
+        for (String name : names()) {
+            String value = get(name);
+            if (value != null
+                    && name.length() > prefix.length()
+                    && name.startsWith(prefix)
+                    && longer.stream().noneMatch(name::startsWith)) {
+                String key = name.substring(prefix.length());
+                settings.put(key.toLowerCase(Locale.ROOT).replace('_', '-'), value);
+            }
+        }
+        return settings;
+    }
+
+    private static String prefixOf(String type) {
+        return SINK_PREFIX + type.toUpperCase(Locale.ROOT).replace('-', '_') + "_";
+    }
+
+    private TreeSet<String> names() {
+        TreeSet<String> names = new TreeSet<>();
+        environment.getPropertySources().stream()
+                .filter(EnumerablePropertySource.class::isInstance)
+                .map(source -> ((EnumerablePropertySource<?>) source).getPropertyNames())
+                .map(List::of)
+                .forEach(names::addAll);
+        names.removeIf(name -> !name.startsWith(SINK_PREFIX));
+        return names;
+    }
+}

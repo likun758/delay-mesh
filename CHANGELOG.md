@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- The first service that can be run, `com.delaymesh.server.DelayMeshServer`: messages can be submitted, found and cancelled through the HTTP API in `openapi/delaymesh-v1.yaml`, on any node of the cluster. Repeated requests with the same `Idempotency-Key` lead to one message, and a request whose result is unknown is never reported as successful. Health checks are on the management port. Messages are not delivered yet.
 - Membership and election in `delaymesh-cluster`: a node registers itself, one of the nodes becomes the Controller, creates the first time wheels and gives every time wheel a Leader that is online. Losing ETCD for a while stops nothing, and the time wheels are restored from the storage if the data in ETCD is lost.
 - Time wheels in `delaymesh-timewheel`: the Leader of a time wheel loads its messages of the next one to two hours, triggers each one when it is due, and finds messages that are missing in memory within about a minute.
 - Access to ETCD in `delaymesh-cluster` for the coordination of the cluster: writes that only take effect if nothing has changed meanwhile, a mirror of all cluster data that recovers from lost connections without missing a change, and a lease that is renewed independently of other requests.

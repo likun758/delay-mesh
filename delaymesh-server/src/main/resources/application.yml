@@ -1,0 +1,14 @@
+# Copyright The DelayMesh Authors
+# SPDX-License-Identifier: Apache-2.0
+
+# Settings of Spring Boot. Those of DelayMesh have their defaults in ServerSettings.
+spring:
+  main:
+    banner-mode: "off"
+  web:
+    resources:
+      # Otherwise, paths that do not exist are looked up as files.
+      add-mappings: false
+logging:
+  # DelayMeshServer still logs while it stops.
+  register-shutdown-hook: false

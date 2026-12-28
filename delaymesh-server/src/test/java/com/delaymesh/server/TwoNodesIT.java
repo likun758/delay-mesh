@@ -1,0 +1,103 @@
+// Copyright The DelayMesh Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.delaymesh.server;
+
+import static com.delaymesh.server.TestNode.field;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.net.http.HttpResponse;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+/** Two nodes: the first one leads all time wheels, so the second one has to forward everything. */
+class TwoNodesIT {
+    private static TestServices services;
+    private static TestNode leader;
+    private static TestNode other;
+
+    @BeforeAll
+    static void start() {
+        services = new TestServices();
+        leader = new TestNode(services, "two-nodes", "node-1").start();
+        other = new TestNode(services, "two-nodes", "node-2").start();
+    }
+
+    @AfterAll
+    static void stop() {
+        for (AutoCloseable closeable : new AutoCloseable[] {other, leader, services}) {
+            if (closeable != null) {
+                assertDoesNotThrow(closeable::close);
+            }
+        }
+    }
+
+    private static String location(HttpResponse<String> response) {
+        return response.headers().firstValue("Location").orElseThrow();
+    }
+
+    @Test
+    void everyNodeAcceptsEveryRequest() {
+        for (List<TestNode> nodes : List.of(List.of(leader, other), List.of(other, leader))) {
+            HttpResponse<String> created = nodes.get(0).submit(TestNode.BODY, null);
+            assertEquals(201, created.statusCode(), created.body());
+            String path = location(created);
+            assertEquals("pending", field(nodes.get(1).find(path), "status"));
+            assertEquals("cancelled", field(nodes.get(1).cancel(path), "status"));
+            assertEquals(409, nodes.get(0).cancel(path).statusCode());
+        }
+    }
+
+    @Test
+    void createsOneMessageForConcurrentRequestsWithTheSameKey() {
+        List<HttpResponse<String>> responses =
+                IntStream.range(0, 40)
+                        .parallel()
+                        .mapToObj(i -> (i % 2 == 0 ? leader : other).submit(TestNode.BODY, "same"))
+                        .toList();
+        assertEquals(1, responses.stream().filter(r -> r.statusCode() == 201).count());
+        assertEquals(39, responses.stream().filter(r -> r.statusCode() == 200).count());
+        Set<String> locations =
+                responses.stream().map(TwoNodesIT::location).collect(Collectors.toSet());
+        assertEquals(1, locations.size());
+        assertEquals(200, other.cancel(locations.iterator().next()).statusCode());
+        HttpResponse<String> repeated = other.submit(TestNode.BODY, "same");
+        assertEquals(200, repeated.statusCode());
+        assertEquals("cancelled", field(repeated, "status"));
+    }
+
+    @Test
+    void eachPortHasItsOwnPaths() {
+        assertEquals("{\"status\":\"up\"}", leader.management("/health").body());
+        for (HttpResponse<String> response :
+                List.of(
+                        leader.find("/ready"),
+                        leader.find("/error"),
+                        leader.find("/api/v1/../../ready"),
+                        leader.management("/api/v1/messages/1-5"))) {
+            assertEquals(404, response.statusCode());
+            assertEquals("INVALID_ARGUMENT", field(response, "code"));
+            assertEquals(
+                    response.headers().firstValue("X-Request-Id").orElseThrow(),
+                    field(response, "request_id"));
+        }
+    }
+
+    @Test
+    void reportsErrors() {
+        HttpResponse<String> empty = leader.submit("", null);
+        assertEquals(400, empty.statusCode(), empty.body());
+        HttpResponse<String> unsupported =
+                leader.submit(TestNode.BODY.replace("\"test\"", "\"none\""), null);
+        assertEquals(400, unsupported.statusCode());
+        assertTrue(field(unsupported, "message").contains("sink_type"));
+        assertEquals(404, leader.find("/api/v1/messages/1-5").statusCode());
+    }
+}
