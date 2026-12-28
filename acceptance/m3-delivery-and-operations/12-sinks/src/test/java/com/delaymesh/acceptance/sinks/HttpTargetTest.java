@@ -69,7 +69,8 @@ class HttpTargetTest {
                 "[::ffff:a9fe:a9fe]",
                 "[::169.254.169.254]",
                 "[64:ff9b::169.254.169.254]",
-                "[2002:a9fe:a9fe::1]"
+                "[2002:a9fe:a9fe::1]",
+                "[64:ff9b:1::a00:1]"
             })
     void someAddressesAreNeverAllowed(String host) {
         for (String allowed : new String[] {null, "0.0.0.0/0,::/0"}) {
@@ -105,6 +106,13 @@ class HttpTargetTest {
         }
     }
 
+    @Test
+    void theIpv6LoopbackAddressCanBeListed() {
+        try (Sink<HttpSinkConfig> sink = create("::1", true)) {
+            assertDoesNotThrow(() -> sink.validate(to("http://[::1]/")));
+        }
+    }
+
     /** Clients take these for an address, so that no lookup of a name would notice them. */
     @ParameterizedTest
     @ValueSource(
@@ -118,7 +126,12 @@ class HttpTargetTest {
                 "127.0.0.1.",
                 "256.1.1.1",
                 "example.1",
-                "example.com."
+                "example.com.",
+                "169%2e254%2e169%2e254",
+                "169\u3002254\u3002169\u3002254",
+                "\uff11\uff16\uff19.254.169.254",
+                "example.com\\@169.254.169.254",
+                "b\u00fccher.example"
             })
     void otherSpellingsOfAnAddressAreInvalid(String host) throws Exception {
         try (Receiver receiver = new Receiver(Receiver.status(200));
@@ -195,6 +208,8 @@ class HttpTargetTest {
         "2001:db8::/33, [2001:db8:7fff::1], true",
         "2001:db8::/33, [2001:db8:8000::1], false",
         "10.0.0.0/8, [2001:db8::1], false",
+        "64:ff9b::/96, [64:ff9b::10.0.0.1], false",
+        "10.0.0.0/8, [64:ff9b::10.0.0.1], true",
         "example.com, 10.0.0.1, false",
         "10.0.0.0/8, example.com, true"
     })

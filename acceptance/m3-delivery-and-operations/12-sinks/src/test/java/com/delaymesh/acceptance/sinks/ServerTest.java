@@ -14,6 +14,7 @@ import com.example.FileSink;
 import com.example.SecondHttpSink;
 import com.example.WronglyNamedSink;
 import java.io.IOException;
+import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
@@ -101,9 +102,26 @@ class ServerTest {
     }
 
     @Test
+    void warnsWhenEveryTargetIsAllowed() throws IOException {
+        try (Server server = new Server(directory)) {
+            server.start().ready();
+            for (String name :
+                    List.of(
+                            "DELAYMESH_SINK_HTTP_ALLOWED_HOSTS",
+                            "DELAYMESH_SINK_KAFKA_ALLOWED_BOOTSTRAP")) {
+                assertEquals(
+                        1,
+                        server.log().lines().filter(line -> line.contains(name)).count(),
+                        server::log);
+            }
+        }
+    }
+
+    @Test
     void deliversWithTheSettingsOfTheServer() throws IOException {
         try (Server server = new Server(directory);
-                Receiver receiver = new Receiver(Receiver.status(200))) {
+                Receiver receiver = new Receiver(Receiver.status(200));
+                ServerSocket silent = new ServerSocket(0)) {
             server.settings.put("DELAYMESH_SINK_HTTP_ALLOW_LOOPBACK", "true");
             server.settings.put("DELAYMESH_SINK_SIGNING_KEY", "secret-signing-key");
             Path file = directory.resolve("client.properties");
@@ -116,16 +134,11 @@ class ServerTest {
                       username="somebody" password="secret-password";
                     """);
             server.settings.put("DELAYMESH_SINK_KAFKA_CLIENT_CONFIG", file.toString());
+            server.settings.put("DELAYMESH_LOG_LEVEL", "DEBUG");
+            String kafka = "127.0.0.1:" + silent.getLocalPort();
+            server.settings.put(
+                    "DELAYMESH_SINK_KAFKA_ALLOWED_BOOTSTRAP", kafka + "," + Broker.secure());
             server.start().ready();
-            for (String name :
-                    List.of(
-                            "DELAYMESH_SINK_HTTP_ALLOWED_HOSTS",
-                            "DELAYMESH_SINK_KAFKA_ALLOWED_BOOTSTRAP")) {
-                assertEquals(
-                        1,
-                        server.log().lines().filter(line -> line.contains(name)).count(),
-                        server::log);
-            }
 
             String config =
                     """
@@ -156,22 +169,38 @@ class ServerTest {
                             "http", "{\"url\": \"http://169.254.169.254/secret-path\"}", payload);
             assertEquals(400, refused.status());
             assertFalse(refused.body().toString().contains("secret"));
-            // It fails, but only after a while.
-            assertEquals(
-                    201,
+            Server.Reply failing =
                     server.submit(
+                            "kafka",
+                            """
+                            {"bootstrap_servers": "%s", "topic": "secret-topic", "key": "secret-key"}
+                            """
+                                    .formatted(kafka),
+                            payload);
+            JsonNode[] retried = {null};
+            Server.until(
+                    20,
+                    () -> {
+                        retried[0] = server.find(failing);
+                        return retried[0].toString().contains("KAFKA_TIMEOUT");
+                    });
+            assertFalse(retried[0].toString().contains("secret"), retried[0]::toString);
+            // This makes the client of Kafka log an error with the address.
+            message =
+                    server.finished(
+                            server.submit(
                                     "kafka",
                                     """
-                                    {"bootstrap_servers": "127.0.0.1:%d", "topic": "secret-topic"}
+                                    {"bootstrap_servers": "%s", "topic": "secret-topic"}
                                     """
-                                            .formatted(receiver.port()),
-                                    payload)
-                            .status());
-            Server.until(20, () -> receiver.connections.get() > 1);
+                                            .formatted(Broker.secure()),
+                                    payload));
+            assertTrue(message.toString().contains("KAFKA_AUTH_FAILED"), message::toString);
             server.stop(true);
             for (String line : server.log().lines().toList()) {
-                assertFalse(line.contains("secret-") && !line.contains("secret-topic"), line);
+                assertFalse(line.contains("secret-"), line);
                 assertFalse(line.contains(payload), line);
+                assertFalse(line.contains(kafka) || line.contains(Broker.secure()), line);
             }
         }
     }

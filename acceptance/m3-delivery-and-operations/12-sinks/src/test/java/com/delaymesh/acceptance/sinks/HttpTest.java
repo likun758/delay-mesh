@@ -28,6 +28,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -96,6 +97,58 @@ class HttpTest {
         } catch (IOException e) {
             throw new AssertionError(e);
         }
+    }
+
+    /** OkHttp refuses these, although the receiver has accepted the message. */
+    @ParameterizedTest
+    @ValueSource(ints = {204, 205})
+    void aBodyThatShouldNotBeThereDoesNotMatter(int status) {
+        String text = "HTTP/1.1 " + status + " Status\r\nContent-Length: 5\r\n\r\nhello";
+        receiver.answer(out -> out.write(text.getBytes(ISO_8859_1)));
+        assertResult(Type.SUCCESS, null, deliver(receiver.url(), null));
+        receiver.answer(Receiver.status(200));
+        assertResult(Type.SUCCESS, null, deliver(receiver.url(), null));
+        assertEquals(2, receiver.requests.size());
+    }
+
+    /** Longer than the limits that OkHttp has for each part of a request. */
+    @Test
+    void waitsForASlowReceiver() {
+        receiver.answer(out -> {
+            Thread.sleep(12_000);
+            Receiver.status(200).write(out);
+        });
+        assertResult(Type.SUCCESS, null, deliver(receiver.url(), 30_000));
+    }
+
+    @Test
+    void aSlowNameDoesNotHoldUpAnother() throws Exception {
+        AtomicInteger lookups = new AtomicInteger();
+        Names.set(
+                "stuck.test",
+                () -> {
+                    lookups.incrementAndGet();
+                    try {
+                        Thread.sleep(5_000);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                    return List.of("127.0.0.1");
+                });
+        Names.set("quick.test", "127.0.0.1");
+        String port = ":" + receiver.port() + "/";
+        try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<DeliveryResult>> stuck = new ArrayList<>();
+            for (int i = 0; i < 250; i++) {
+                stuck.add(threads.submit(() -> deliver("http://stuck.test" + port, 2_000)));
+            }
+            Thread.sleep(500);
+            assertResult(Type.SUCCESS, null, deliver("http://quick.test" + port, 1_000));
+            for (Future<DeliveryResult> result : stuck) {
+                assertResult(Type.RETRYABLE_FAILURE, "HTTP_TIMEOUT", result.get());
+            }
+        }
+        assertEquals(1, lookups.get());
     }
 
     @Test
@@ -293,14 +346,15 @@ class HttpTest {
             deliver(receiver.url(), null);
         }
         assertEquals(1, receiver.connections.get());
-        // More than the 64 that OkHttp would allow for calls of its own threads.
+        // Fewer than macOS lets wait for a server, and more than the 64 that OkHttp would allow for
+        // calls of its own threads.
         receiver.answer(out -> {
             Thread.sleep(500);
             Receiver.status(200).write(out);
         });
         try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
             List<Callable<DeliveryResult>> calls = new ArrayList<>();
-            for (int i = 0; i < 150; i++) {
+            for (int i = 0; i < 100; i++) {
                 calls.add(() -> deliver(receiver.url(), null));
             }
             long start = System.nanoTime();
@@ -310,7 +364,16 @@ class HttpTest {
             long took = (System.nanoTime() - start) / 1_000_000;
             assertTrue(took < 2_000, () -> "took " + took + " ms");
         }
-        assertEquals(200, receiver.requests.size());
-        assertTrue(receiver.connections.get() <= 150);
+        assertEquals(150, receiver.requests.size());
+        int first = receiver.connections.get();
+        assertTrue(first <= 100);
+        // They stay open.
+        try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int i = 0; i < 100; i++) {
+                threads.submit(() -> deliver(receiver.url(), null));
+            }
+        }
+        int second = receiver.connections.get();
+        assertTrue(second <= 110, () -> first + " connections, then " + second);
     }
 }

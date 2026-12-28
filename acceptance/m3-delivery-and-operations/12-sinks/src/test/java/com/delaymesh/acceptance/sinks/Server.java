@@ -6,6 +6,7 @@ package com.delaymesh.acceptance.sinks;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.delaymesh.spi.Sink;
 import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -28,6 +29,7 @@ import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.slf4j.Logger;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import tools.jackson.databind.JsonNode;
@@ -104,7 +106,14 @@ final class Server implements AutoCloseable {
             }
         }
         try (Stream<Path> libraries = Files.list(CLASSES.resolveSibling("plugin-lib"))) {
-            for (Path library : libraries.toList()) {
+            // The last two belong to the server, but some plugins bring them by mistake.
+            Stream<Path> all =
+                    Stream.concat(
+                            libraries, Stream.of(location(Sink.class), location(Logger.class)));
+            for (Path library : all.toList()) {
+                if (Files.isDirectory(library)) {
+                    throw new IllegalStateException(library + " is not a JAR");
+                }
                 Files.copy(library, plugin.resolve(library.getFileName()));
             }
         }
@@ -216,15 +225,20 @@ final class Server implements AutoCloseable {
                         .POST(BodyPublishers.ofString(body)));
     }
 
-    /** Waits until a message has one of the final states, and returns it. */
-    JsonNode finished(Reply submitted) {
+    /** Returns a message as it is now. */
+    JsonNode find(Reply submitted) {
         assertEquals(201, submitted.status(), () -> submitted.body().toString());
         String path = "/api/v1/messages/" + submitted.body().get("message_id").stringValue();
+        return call(HttpRequest.newBuilder(uri(port, path))).body();
+    }
+
+    /** Waits until a message has one of the final states, and returns it. */
+    JsonNode finished(Reply submitted) {
         JsonNode[] found = {null};
         until(
                 20,
                 () -> {
-                    found[0] = call(HttpRequest.newBuilder(uri(port, path))).body();
+                    found[0] = find(submitted);
                     String status = found[0].get("status").stringValue();
                     return status.equals("delivered") || status.equals("failed");
                 });

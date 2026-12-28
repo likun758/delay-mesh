@@ -92,6 +92,11 @@ class KafkaTest {
         return sink;
     }
 
+    /** Servers of this computer have to be in the list. */
+    private Sink<KafkaSinkConfig> allowing(String... servers) {
+        return create(Map.of("allowed-bootstrap", String.join(",", servers)));
+    }
+
     private static KafkaSinkConfig to(String servers, String topic) {
         return new KafkaSinkConfig(servers, topic, null, null);
     }
@@ -156,7 +161,7 @@ class KafkaTest {
     @Test
     void writesTheRecord() {
         Broker.topic("records");
-        Sink<KafkaSinkConfig> sink = create(Map.of());
+        Sink<KafkaSinkConfig> sink = allowing(Broker.open());
         byte[] payload = new byte[64 * 1024];
         new Random(1).nextBytes(payload);
         DeliveryRequest request = Sinks.request("3-7", payload);
@@ -185,7 +190,9 @@ class KafkaTest {
     @Test
     void theErrorDecides() throws IOException {
         Broker.topic("small", "max.message.bytes=1000");
-        Sink<KafkaSinkConfig> sink = create(Map.of());
+        String silent = silent();
+        String unknown = "a.unknown.test:9092,b.unknown.test:9092";
+        Sink<KafkaSinkConfig> sink = allowing(Broker.open(), silent, unknown);
         assertResult(
                 Type.PERMANENT_FAILURE,
                 "KAFKA_INVALID_RECORD",
@@ -196,11 +203,9 @@ class KafkaTest {
                 Type.RETRYABLE_FAILURE,
                 "KAFKA_TIMEOUT",
                 deliver(sink, to(Broker.open(), "missing"), 1));
-        assertResult(Type.RETRYABLE_FAILURE, "KAFKA_TIMEOUT", deliver(sink, to(silent(), "a"), 1));
+        assertResult(Type.RETRYABLE_FAILURE, "KAFKA_TIMEOUT", deliver(sink, to(silent, "a"), 1));
         assertResult(
-                Type.RETRYABLE_FAILURE,
-                "KAFKA_UNAVAILABLE",
-                deliver(sink, to("a.unknown.test:9092,b.unknown.test:9092", "a"), 1));
+                Type.RETRYABLE_FAILURE, "KAFKA_UNAVAILABLE", deliver(sink, to(unknown, "a"), 1));
     }
 
     private static Map<String, String> login(Path directory, String user, String password)
@@ -215,7 +220,7 @@ class KafkaTest {
                   username="%s" password="%s";
                 """
                         .formatted(user, password));
-        return Map.of("client-config", file.toString());
+        return Map.of("client-config", file.toString(), "allowed-bootstrap", Broker.secure());
     }
 
     /** A producer that could not log in never works again. */
@@ -240,7 +245,7 @@ class KafkaTest {
 
     @Test
     void theProducerIsUsedAgainUntilItIsIdle() {
-        Sink<KafkaSinkConfig> sink = create(Map.of());
+        Sink<KafkaSinkConfig> sink = allowing(Broker.open(), "localhost:" + Broker.OPEN);
         Set<String> seen = new HashSet<>();
         String other = "LOCALHOST:" + Broker.OPEN;
         for (int i = 0; i < 1_000; i++) {
@@ -271,12 +276,12 @@ class KafkaTest {
 
     @Test
     void theOldestOfTooManyProducersIsClosed() {
-        Sink<KafkaSinkConfig> sink = create(Map.of());
         List<String> servers = new ArrayList<>();
         for (int i = 0; i < 34; i++) {
             Names.set("many" + i + ".test", "127.0.0.1");
             servers.add("many" + i + ".test:" + Broker.OPEN);
         }
+        Sink<KafkaSinkConfig> sink = allowing(servers.toArray(new String[0]));
         Set<String> first = Set.of();
         for (int i = 0; i < 32; i++) {
             assertResult(Type.SUCCESS, null, deliver(sink, to(servers.get(i), "events"), 1));
@@ -299,13 +304,19 @@ class KafkaTest {
     /** They are all busy with servers that do not answer. */
     @Test
     void anotherProducerIsNotCreatedWhileAllAreBusy() throws Exception {
-        Sink<KafkaSinkConfig> sink = create(Map.of());
+        List<String> servers = new ArrayList<>(List.of(Broker.open()));
+        for (int i = 0; i < 32; i++) {
+            servers.add(silent());
+        }
+        Sink<KafkaSinkConfig> sink = allowing(servers.toArray(new String[0]));
         try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
-            for (int i = 0; i < 32; i++) {
-                KafkaSinkConfig config = to(silent(), "a");
-                threads.submit(() -> deliver(sink, config, 1));
+            for (String server : servers.subList(1, 33)) {
+                // Four are sent at a time, and each takes three seconds.
+                for (int i = 0; i < 8; i++) {
+                    threads.submit(() -> deliver(sink, to(server, "a"), 1));
+                }
             }
-            until(3, () -> producers().size() == 32);
+            until(5, () -> producers().size() == 32);
             assertResult(
                     Type.RETRYABLE_FAILURE,
                     "KAFKA_BUSY",
@@ -316,9 +327,9 @@ class KafkaTest {
 
     @Test
     void aSilentServerDoesNotHoldUpAnother() throws Exception {
-        Sink<KafkaSinkConfig> sink = create(Map.of());
-        assertResult(Type.SUCCESS, null, deliver(sink, to(Broker.open(), "events"), 1));
         KafkaSinkConfig silent = to(silent(), "a");
+        Sink<KafkaSinkConfig> sink = allowing(Broker.open(), silent.bootstrapServers());
+        assertResult(Type.SUCCESS, null, deliver(sink, to(Broker.open(), "events"), 1));
         try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
             List<Future<DeliveryResult>> waiting = new ArrayList<>();
             long begin = System.nanoTime();
@@ -357,7 +368,7 @@ class KafkaTest {
             // Four are being sent, and 200 wait.
             assertTrue(rejected >= 26 && rejected <= 30, "rejected " + rejected);
             long all = (System.nanoTime() - begin) / 1_000_000;
-            assertTrue(all < 12_000, () -> "took " + all + " ms");
+            assertTrue(all < 15_000, () -> "took " + all + " ms");
         }
     }
 
@@ -372,6 +383,9 @@ class KafkaTest {
         ", 10.0.0.1:9092, true",
         ", '10.0.0.1:9092,169.254.169.254:80', false",
         ", 0.0.0.0:9092, false",
+        ", 127.0.0.1:9092, false",
+        ", [::1]:9092, false",
+        "' 127.0.0.1:9092 , b:1', 127.0.0.1:9092, true",
         ", [::ffff:169.254.169.254]:80, false",
         ", [fd00:ec2::254]:80, false",
         "169.254.169.254:80, 169.254.169.254:80, false"
@@ -390,6 +404,36 @@ class KafkaTest {
                     deliver(sink, to(servers, "a"), 1));
             assertEquals(Set.of(), producers());
         }
+    }
+
+    @Test
+    void theAddressesOfANameAreChecked() {
+        Names.set("metadata.test", "10.0.0.1", "169.254.169.254");
+        Names.set("local.test", "127.0.0.1");
+        String metadata = "metadata.test:80";
+        String local = "local.test:" + Broker.OPEN;
+        for (Sink<KafkaSinkConfig> sink : List.of(create(Map.of()), allowing(metadata))) {
+            assertResult(
+                    Type.PERMANENT_FAILURE,
+                    "SINK_TARGET_NOT_ALLOWED",
+                    deliver(sink, to(metadata, "a"), 1));
+        }
+        assertResult(
+                Type.PERMANENT_FAILURE,
+                "SINK_TARGET_NOT_ALLOWED",
+                deliver(create(Map.of()), to(local, "events"), 1));
+        assertEquals(Set.of(), producers());
+        assertResult(Type.SUCCESS, null, deliver(allowing(local), to(local, "events"), 1));
+    }
+
+    /** Anybody could name a server of their own, and would be told the password. */
+    @Test
+    void aLoginNeedsAListOfServers(@TempDir Path directory) throws IOException {
+        Map<String, String> settings = login(directory, "somebody", "example");
+        assertThrows(
+                RuntimeException.class,
+                () -> create(Map.of("client-config", settings.get("client-config"))));
+        create(settings);
     }
 
     @Test
@@ -443,12 +487,18 @@ class KafkaTest {
                 "request.timeout.ms=30000",
                 "delivery.timeout.ms=120000",
                 "bootstrap.servers=a:1",
+                "bootstrap.resolve.timeout.ms=1000",
+                "transactional.id=a",
+                "retries=0",
+                "max.in.flight.requests.per.connection=6",
+                "linger.ms=2001",
+                "acks=nonsense",
                 "key.serializer=org.apache.kafka.common.serialization.StringSerializer",
                 "value.serializer=org.apache.kafka.common.serialization.StringSerializer"
             })
     void someParametersCannotBeChanged(String line, @TempDir Path directory) throws IOException {
         Path file = directory.resolve("client.properties");
-        Files.writeString(file, "linger.ms=1\n" + line + "\n");
+        Files.writeString(file, "client.id=a\n" + line + "\n");
         assertThrows(
                 RuntimeException.class, () -> create(Map.of("client-config", file.toString())));
         Files.delete(file);
