@@ -1,0 +1,194 @@
+// Copyright The DelayMesh Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.delaymesh.cluster;
+
+import com.delaymesh.cluster.etcd.EtcdException;
+import com.delaymesh.cluster.etcd.EtcdKeys;
+import com.delaymesh.cluster.etcd.EtcdStore;
+import com.delaymesh.cluster.etcd.TimeWheelRecord;
+import com.delaymesh.cluster.etcd.TimeWheelStatus;
+import com.delaymesh.cluster.etcd.Write;
+import com.delaymesh.common.Leadership;
+import com.delaymesh.common.NodeEndpoint;
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * What this node does for one time wheel. Compares the latest state with what has been taken over,
+ * one step after the other: an older state can never be applied after a newer one.
+ */
+final class LocalRole {
+    private static final Logger LOG = LoggerFactory.getLogger(LocalRole.class);
+
+    /** No Leader has this epoch: the first one has epoch 1. */
+    private static final long NONE = 0;
+
+    private final String twId;
+    private final LocalIdentity identity;
+    private final NodeEndpoint endpoint;
+    private final StateReader reader;
+    private final EtcdStore store;
+    private final RoleListeners listeners;
+    private final ScheduledThreadPoolExecutor pool;
+    private final SerialTask check;
+    private final CountDownLatch ended = new CountDownLatch(1);
+
+    private volatile boolean closing;
+
+    /** The epoch that could not be taken over, until it is time to try it again. */
+    private final AtomicLong failedEpoch = new AtomicLong(NONE);
+
+    // Only used by the task.
+    private long heldEpoch = NONE;
+    private long confirmedRevision;
+
+    LocalRole(
+            String twId,
+            LocalIdentity identity,
+            NodeEndpoint endpoint,
+            StateReader reader,
+            EtcdStore store,
+            RoleListeners listeners,
+            ScheduledThreadPoolExecutor pool) {
+        this.twId = twId;
+        this.identity = identity;
+        this.endpoint = endpoint;
+        this.reader = reader;
+        this.store = store;
+        this.listeners = listeners;
+        this.pool = pool;
+        this.check = new SerialTask(pool, this::check);
+    }
+
+    /** Compares again, because something may have changed. */
+    void request() {
+        check.request();
+    }
+
+    /** Returns whether this process is the Leader according to a record. */
+    static boolean isLedBy(LocalIdentity identity, TimeWheelRecord timeWheel) {
+        return identity.nodeId().equals(timeWheel.leader())
+                && identity.instanceId().equals(timeWheel.leaderInstance());
+    }
+
+    private boolean check() {
+        if (closing) {
+            release("closing", NONE);
+            ended.countDown();
+            return true;
+        }
+        ClusterState state = reader.current();
+        Versioned<TimeWheelRecord> assigned = assignedIn(state);
+        if (assigned == null) {
+            release("another Leader", state.term());
+            return true;
+        }
+        long epoch = assigned.value().epoch();
+        if (epoch == failedEpoch.get()) {
+            return true;
+        }
+        if (epoch > heldEpoch && !takeOver(assigned.value(), state.term())) {
+            return true;
+        }
+        return confirm();
+    }
+
+    /** Returns the record if this process is the Leader, otherwise null. */
+    private Versioned<TimeWheelRecord> assignedIn(ClusterState state) {
+        Versioned<TimeWheelRecord> timeWheel = state.timeWheels().get(twId);
+        return timeWheel != null && isLedBy(identity, timeWheel.value()) ? timeWheel : null;
+    }
+
+    private void release(String reason, long term) {
+        if (heldEpoch == NONE) {
+            return;
+        }
+        LOG.info(
+                "Time wheel {}: no longer the Leader in epoch {}, reason: {}, term {}",
+                twId,
+                heldEpoch,
+                reason,
+                term);
+        listeners.lost(twId, heldEpoch);
+        heldEpoch = NONE;
+    }
+
+    private boolean takeOver(TimeWheelRecord timeWheel, long term) {
+        long epoch = timeWheel.epoch();
+        LOG.info(
+                "Time wheel {}: becoming the Leader in epoch {}, reason: {}, term {}",
+                twId,
+                epoch,
+                timeWheel.switchReason(),
+                term);
+        Leadership leadership = new Leadership(twId, endpoint, epoch, timeWheel.lifecycle());
+        if (listeners.acquired(leadership, timeWheel.switchReason())) {
+            heldEpoch = epoch;
+            return true;
+        }
+        // The listeners have also given up an earlier epoch.
+        heldEpoch = NONE;
+        failedEpoch.set(epoch);
+        pool.schedule(
+                () -> tryAgain(epoch), SerialTask.RETRY_DELAY.toMillis(), TimeUnit.MILLISECONDS);
+        return false;
+    }
+
+    private void tryAgain(long epoch) {
+        // Meanwhile a later epoch may have failed, which has a pause of its own.
+        failedEpoch.compareAndSet(epoch, NONE);
+        check.request();
+    }
+
+    /** Reports that the time wheel is running. Returns false if it has to be tried again. */
+    private boolean confirm() {
+        // Taking over may have lasted a while.
+        ClusterState state = reader.current();
+        Versioned<TimeWheelRecord> current = assignedIn(state);
+        if (closing
+                || current == null
+                || current.value().epoch() != heldEpoch
+                || current.value().status() == TimeWheelStatus.RUNNING
+                || current.modRevision() == confirmedRevision) {
+            return true;
+        }
+        String key = EtcdKeys.timeWheel(twId);
+        try {
+            boolean written =
+                    store.commit(
+                            List.of(Versioned.unchanged(key, current)),
+                            List.of(new Write.Put(key, current.value().running().toJson(), 0)));
+            if (written) {
+                confirmedRevision = current.modRevision();
+                LOG.info(
+                        "Time wheel {}: running in epoch {}, reason: {}, term {}",
+                        twId,
+                        heldEpoch,
+                        current.value().switchReason(),
+                        state.term());
+            }
+            return written;
+        } catch (EtcdException e) {
+            LOG.warn("Time wheel {}: not reported as running: {}", twId, e.getMessage());
+            return false;
+        }
+    }
+
+    /** Gives up the time wheel after the running step. */
+    void close() {
+        closing = true;
+        check.request();
+    }
+
+    /** Returns whether everything has ended in time. */
+    boolean awaitEnd(Duration limit) throws InterruptedException {
+        return ended.await(limit.toNanos(), TimeUnit.NANOSECONDS);
+    }
+}

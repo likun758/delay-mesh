@@ -65,6 +65,63 @@ public record TimeWheelRecord(
         unknown = Collections.unmodifiableMap(new LinkedHashMap<>(unknown));
     }
 
+    /** Returns the record after the Controller has chosen a Leader, which does not work yet. */
+    public TimeWheelRecord withLeader(
+            String node, String instance, long newEpoch, SwitchReason reason) {
+        return new TimeWheelRecord(
+                node,
+                instance,
+                follower,
+                hashTag,
+                newEpoch,
+                TimeWheelStatus.SWITCHING,
+                reason,
+                lifecycle,
+                unknown);
+    }
+
+    /** Returns the record without a Leader. */
+    public TimeWheelRecord withoutLeader(long newEpoch) {
+        return new TimeWheelRecord(
+                null,
+                null,
+                follower,
+                hashTag,
+                newEpoch,
+                TimeWheelStatus.UNASSIGNED,
+                switchReason,
+                lifecycle,
+                unknown);
+    }
+
+    /** Returns the record after its Leader has started to work. */
+    public TimeWheelRecord running() {
+        return new TimeWheelRecord(
+                leader,
+                leaderInstance,
+                follower,
+                hashTag,
+                epoch,
+                TimeWheelStatus.RUNNING,
+                switchReason,
+                lifecycle,
+                unknown);
+    }
+
+    /** Returns the record in another stage of its life. */
+    public TimeWheelRecord withLifecycle(TimeWheelLifecycle stage) {
+        return new TimeWheelRecord(
+                leader,
+                leaderInstance,
+                follower,
+                hashTag,
+                epoch,
+                status,
+                switchReason,
+                stage,
+                unknown);
+    }
+
     public String toJson() {
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put(LEADER, leader);

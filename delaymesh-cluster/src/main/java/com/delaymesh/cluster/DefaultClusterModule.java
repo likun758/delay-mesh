@@ -1,0 +1,137 @@
+// Copyright The DelayMesh Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.delaymesh.cluster;
+
+import com.delaymesh.cluster.etcd.EtcdConfig;
+import com.delaymesh.cluster.etcd.EtcdMirror;
+import com.delaymesh.cluster.etcd.EtcdStore;
+import com.delaymesh.common.ClusterView;
+import com.delaymesh.common.LeadershipListener;
+import com.delaymesh.common.NodeEndpoint;
+import com.delaymesh.observability.DelayMeshMetrics;
+import com.delaymesh.spi.storage.StoragePlugin;
+import java.time.Clock;
+import java.util.List;
+
+/** Puts the objects of this module together, and closes them in the right order. */
+final class DefaultClusterModule implements ClusterModule {
+    private final EtcdStore store;
+    private final EtcdStore renewals;
+    private final ClusterView view;
+    private final ClusterMembership membership;
+    private final ClusterController controller;
+    private final DelayMeshMetrics.Registration connected;
+
+    /** Guarded by this. */
+    private boolean closed;
+
+    /**
+     * @param store for the mirror and all transactions
+     * @param renewals only for the lease. Both are closed by {@link #close}
+     */
+    DefaultClusterModule(
+            ClusterConfig config,
+            EtcdStore store,
+            EtcdStore renewals,
+            StoragePlugin storage,
+            List<LeadershipListener> listeners,
+            DelayMeshMetrics metrics,
+            Clock clock) {
+        this.store = store;
+        this.renewals = renewals;
+        LocalIdentity identity = LocalIdentity.create(config.nodeId());
+        NodeEndpoint endpoint =
+                new NodeEndpoint(config.nodeId(), config.advertisedHost(), config.grpcPort());
+        EtcdMirror mirror = EtcdMirror.create(store);
+        StateReader reader = new StateReader(mirror);
+        Registration registration =
+                new Registration(identity, endpoint, mirror, reader, store, renewals, clock);
+        LocalRoles roles = new LocalRoles(identity, endpoint, reader, store, listeners);
+        view = new MirroredClusterView(reader, registration::localNode);
+        membership = new DefaultClusterMembership(mirror, registration, roles);
+        controller =
+                new DefaultClusterController(
+                        identity,
+                        registration,
+                        mirror,
+                        reader,
+                        store,
+                        storage,
+                        new ControllerPlanner(config.timeWheelsPerNode()),
+                        metrics);
+        connected =
+                metrics.gauge(
+                        DelayMeshMetrics.Gauge.ETCD_CONNECTED,
+                        "",
+                        () -> mirror.connected() ? 1 : 0);
+    }
+
+    /** Uses two connections to ETCD, which are not established yet. */
+    static ClusterModule connect(
+            ClusterConfig config,
+            EtcdConfig etcd,
+            StoragePlugin storage,
+            List<LeadershipListener> listeners,
+            DelayMeshMetrics metrics,
+            Clock clock) {
+        config.requireValid();
+        return new DefaultClusterModule(
+                config,
+                EtcdStore.create(etcd, config.clusterName()),
+                EtcdStore.create(etcd, config.clusterName()),
+                storage,
+                listeners,
+                metrics,
+                clock);
+    }
+
+    @Override
+    public ClusterView view() {
+        return view;
+    }
+
+    @Override
+    public ClusterMembership membership() {
+        return membership;
+    }
+
+    @Override
+    public ClusterController controller() {
+        return controller;
+    }
+
+    /** A second call waits for the first one, which still uses the connections. */
+    @Override
+    public synchronized void close() {
+        if (closed) {
+            return;
+        }
+        closed = true;
+        try {
+            controller.close();
+        } finally {
+            closeMembership();
+        }
+    }
+
+    private void closeMembership() {
+        try {
+            membership.close();
+        } finally {
+            closeConnections();
+        }
+    }
+
+    private void closeConnections() {
+        try {
+            store.close();
+        } finally {
+            try {
+                renewals.close();
+            } finally {
+                connected.close();
+            }
+        }
+    }
+}

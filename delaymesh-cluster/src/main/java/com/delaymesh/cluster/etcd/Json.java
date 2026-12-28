@@ -4,7 +4,6 @@
 package com.delaymesh.cluster.etcd;
 
 import java.util.Locale;
-import java.util.Map;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
@@ -20,8 +19,9 @@ final class Json {
 
     private Json() {}
 
-    static String write(Map<String, Object> fields) {
-        return MAPPER.writeValueAsString(fields);
+    /** Writes a map, a string or a number. */
+    static String write(Object value) {
+        return MAPPER.writeValueAsString(value);
     }
 
     /**
