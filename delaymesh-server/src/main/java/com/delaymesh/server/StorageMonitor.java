@@ -11,7 +11,10 @@ import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Checks every second whether the storage can be used, in a thread of its own. */
+/**
+ * Checks whether the storage can be used, in a thread of its own. A check begins every second. They
+ * never overlap: if one takes longer, the next one begins as soon as it has ended.
+ */
 final class StorageMonitor implements AutoCloseable {
     private static final Logger LOG = LoggerFactory.getLogger(StorageMonitor.class);
 
@@ -41,7 +44,7 @@ final class StorageMonitor implements AutoCloseable {
      * @param listener is told the first result and every change
      */
     void start(Consumer<Boolean> listener) {
-        thread.scheduleWithFixedDelay(() -> check(listener), 0, 1, TimeUnit.SECONDS);
+        thread.scheduleAtFixedRate(() -> check(listener), 0, 1, TimeUnit.SECONDS);
     }
 
     /** Checks once. */

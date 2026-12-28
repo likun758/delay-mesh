@@ -61,7 +61,7 @@ final class TestNode implements AutoCloseable {
      * Returns a port below those that the system uses for outgoing connections. One of these could
      * be taken again before the node opens it.
      */
-    private static int freePort() {
+    static int freePort() {
         while (true) {
             int port = NEXT_PORT.getAndIncrement();
             try (ServerSocket socket = new ServerSocket(port)) {

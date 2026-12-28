@@ -23,8 +23,9 @@ class ServerConfiguration {
     }
 
     /**
-     * Sets what a node relies on. The port of the web server is the management port, because it is
-     * opened first and closed last; {@link BusinessPort} is added to it.
+     * Sets what a node relies on, so that the environment cannot change it. The port of the web
+     * server is the management port, because it is opened first and closed last; {@link
+     * BusinessPort} is added to it.
      */
     static void setManagementPort(ConfigurableEnvironment environment, int port) {
         Map<String, Object> properties =
@@ -35,7 +36,16 @@ class ServerConfiguration {
                         "server.shutdown",
                         "immediate",
                         "spring.threads.virtual.enabled",
-                        true);
+                        true,
+                        // These would read a body, partly without a limit, before the controllers.
+                        "spring.mvc.formcontent.filter.enabled",
+                        false,
+                        "spring.mvc.hiddenmethod.filter.enabled",
+                        false,
+                        "spring.servlet.multipart.enabled",
+                        false,
+                        "spring.mvc.log-request-details",
+                        false);
         environment
                 .getPropertySources()
                 .addFirst(new MapPropertySource("delaymesh-web-server", properties));

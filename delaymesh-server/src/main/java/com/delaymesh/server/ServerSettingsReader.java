@@ -147,7 +147,7 @@ final class ServerSettingsReader {
                             + " separated by commas");
         }
         String username = source.get("DELAYMESH_ETCD_USERNAME");
-        String password = source.get("DELAYMESH_ETCD_PASSWORD");
+        String password = source.getExactly("DELAYMESH_ETCD_PASSWORD");
         if ((username == null) != (password == null)) {
             problems.add(
                     "DELAYMESH_ETCD_USERNAME and DELAYMESH_ETCD_PASSWORD must be set together");
@@ -194,14 +194,13 @@ final class ServerSettingsReader {
         redis.put("mode", mode);
         redis.put("nodes", String.join(",", nodes));
         redis.put("status-retention", Long.toString(retention().toMillis()));
-        putIfSet(redis, "sentinel-master", "DELAYMESH_REDIS_SENTINEL_MASTER");
-        putIfSet(redis, "username", "DELAYMESH_REDIS_USERNAME");
-        putIfSet(redis, "password", "DELAYMESH_REDIS_PASSWORD");
+        putIfSet(redis, "sentinel-master", source.get("DELAYMESH_REDIS_SENTINEL_MASTER"));
+        putIfSet(redis, "username", source.get("DELAYMESH_REDIS_USERNAME"));
+        putIfSet(redis, "password", source.getExactly("DELAYMESH_REDIS_PASSWORD"));
         return redis;
     }
 
-    private void putIfSet(Map<String, String> target, String key, String name) {
-        String value = source.get(name);
+    private static void putIfSet(Map<String, String> target, String key, String value) {
         if (value != null) {
             target.put(key, value);
         }

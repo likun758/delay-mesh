@@ -61,8 +61,9 @@ final class BusinessPort implements AutoCloseable {
     }
 
     /**
-     * Accepts no more connections and requests, and waits up to 10 seconds for the running ones.
-     * The connections are closed together with the web server, so that all responses get out.
+     * Accepts no more connections, and waits up to 10 seconds for the running requests. New ones on
+     * the open connections are rejected by {@link PortFilter} until the web server is stopped,
+     * which closes the connections, so that all responses get out.
      */
     @Override
     public synchronized void close() {
@@ -70,7 +71,7 @@ final class BusinessPort implements AutoCloseable {
             return;
         }
         gate.close();
-        connector.pause();
+        // Without pausing the connector, which would close the open connections without a response.
         connector.getProtocolHandler().closeServerSocketGraceful();
         connector = null;
         try {

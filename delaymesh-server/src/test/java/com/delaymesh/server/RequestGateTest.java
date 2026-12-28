@@ -26,4 +26,15 @@ class RequestGateTest {
         assertTrue(gate.awaitIdle(Duration.ofSeconds(20)));
         last.join();
     }
+
+    @Test
+    void limitsTheRunningRequests() {
+        for (int i = 0; i < 2_000; i++) {
+            assertTrue(gate.enter());
+        }
+        assertFalse(gate.enter());
+        gate.leave();
+        assertTrue(gate.enter());
+        assertFalse(gate.enter());
+    }
 }

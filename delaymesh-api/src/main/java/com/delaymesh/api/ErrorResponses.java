@@ -23,7 +23,10 @@ final class ErrorResponses {
     /** Creates a response for what the web server or Spring has rejected. */
     static ResponseEntity<ErrorResponse> of(HttpServletRequest request, HttpStatusCode status) {
         if (status.value() == HttpStatus.SERVICE_UNAVAILABLE.value()) {
-            return of(request, ErrorCode.NODE_NOT_READY, "the node is starting or stopping");
+            return of(
+                    request,
+                    ErrorCode.NODE_NOT_READY,
+                    "the node is starting, stopping or overloaded");
         }
         if (!status.is4xxClientError()) {
             return of(request, ErrorCode.INTERNAL_ERROR, "an unexpected error");

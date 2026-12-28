@@ -79,6 +79,25 @@ class ServerSettingsTest {
         assertFalse(server.toString().contains("s3cret"));
     }
 
+    @Test
+    void passwordsAreNotChanged() {
+        settings.put("DELAYMESH_ETCD_USERNAME", "root");
+        settings.put("DELAYMESH_ETCD_PASSWORD", " a${b ");
+        settings.put("DELAYMESH_REDIS_PASSWORD", " ${c:d} ");
+        ServerSettings server = read();
+        assertEquals(" a${b ", server.etcd().password());
+        assertEquals(" ${c:d} ", server.redis().get("password"));
+    }
+
+    @Test
+    void blankPasswordsAreMissing() {
+        settings.put("DELAYMESH_REDIS_PASSWORD", "  ");
+        assertFalse(read().redis().containsKey("password"));
+        settings.put("DELAYMESH_ETCD_USERNAME", "root");
+        settings.put("DELAYMESH_ETCD_PASSWORD", "  ");
+        assertTrue(problem().contains("DELAYMESH_ETCD_PASSWORD must be set together"));
+    }
+
     @ParameterizedTest
     @CsvSource({"5s, 5000", "2m, 120000", "1h, 3600000", "1d, 86400000"})
     void readsTheUnitsOfTheRetention(String value, String expected) {

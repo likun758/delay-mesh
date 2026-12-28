@@ -10,9 +10,13 @@ import java.util.Map;
 import java.util.TreeSet;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.EnumerablePropertySource;
+import org.springframework.core.env.PropertySource;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
 
-/** Finds settings by their names, which are the same in the environment and in the files. */
+/**
+ * Finds settings by their names, which are the same in the environment and in the files. The values
+ * are used literally: <code>${...}</code> is not replaced, because it may be part of a password.
+ */
 final class SettingsSource {
     private static final String SINK_PREFIX = "DELAYMESH_SINK_";
 
@@ -35,15 +39,28 @@ final class SettingsSource {
         return new SettingsSource(environment);
     }
 
-    /** Returns a setting, or null if it is missing or blank. */
+    /** Returns a setting without the blanks around it, or null if it is missing or blank. */
     String get(String name) {
-        String value = environment.getProperty(name);
-        return value == null || value.isBlank() ? null : value.strip();
+        String value = getExactly(name);
+        return value == null ? null : value.strip();
+    }
+
+    /** Returns a setting that may be a secret with all its blanks, or null like {@link #get}. */
+    String getExactly(String name) {
+        // The environment itself would replace placeholders.
+        for (PropertySource<?> source : environment.getPropertySources()) {
+            Object value = source.getProperty(name);
+            if (value != null) {
+                String text = value.toString();
+                return text.isBlank() ? null : text;
+            }
+        }
+        return null;
     }
 
     /**
-     * Returns the settings of a sink. {@code DELAYMESH_SINK_TEST_MAX_SIZE} is {@code max-size} of
-     * the type {@code test}.
+     * Returns the settings of a sink with all their blanks, because any of them may be a secret.
+     * {@code DELAYMESH_SINK_TEST_MAX_SIZE} is {@code max-size} of the type {@code test}.
      *
      * @param types all types. If there are {@code test} and {@code test-max}, the setting above
      *     only belongs to the latter
@@ -58,7 +75,7 @@ final class SettingsSource {
                         .toList();
         Map<String, String> settings = new HashMap<>();
         for (String name : names()) {
-            String value = get(name);
+            String value = getExactly(name);
             if (value != null
                     && name.length() > prefix.length()
                     && name.startsWith(prefix)

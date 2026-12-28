@@ -19,7 +19,8 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Cancels messages that may have been created although their request has failed. The creation may
- * even happen later than the first attempt, so only a message that was found ends the attempts.
+ * even happen later than the first attempt, so NOT_FOUND does not end the attempts. They end when
+ * the message was found, or when its time wheel has been deleted.
  */
 final class BackgroundCancellation implements AutoCloseable {
     /** When to try it, counted from the moment at which the result turned out to be unknown. */
@@ -122,13 +123,17 @@ final class BackgroundCancellation implements AutoCloseable {
         }
     }
 
-    /** Returns whether the message exists and does not wait for its delivery any more. */
+    /** Returns whether the message does not wait for its delivery, and never will. */
     private boolean isCancelled(MessageRef ref) {
         try {
             CancelResult.Type result = cancel.apply(ref).type();
             LOG.debug("Message {}: cancelled in the background: {}", ref.messageId(), result);
             return result != CancelResult.Type.NOT_FOUND;
         } catch (HandoverException e) {
+            if (e.failure() == HandoverException.Failure.CLOSED) {
+                LOG.debug("Message {}: its time wheel has been deleted", ref.messageId());
+                return true;
+            }
             LOG.debug("Message {}: not cancelled yet: {}", ref.messageId(), e.failure());
         } catch (RuntimeException e) {
             LOG.error(

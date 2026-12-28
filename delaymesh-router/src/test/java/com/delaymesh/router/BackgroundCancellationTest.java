@@ -89,6 +89,18 @@ class BackgroundCancellationTest {
     }
 
     @Test
+    void endsWhenTheTimeWheelIsDeleted() throws InterruptedException {
+        start(
+                THREE_TIMES,
+                10,
+                ref -> {
+                    throw new HandoverException(HandoverException.Failure.CLOSED, null);
+                });
+        cancellation.add(FIRST);
+        assertAttempts(1);
+    }
+
+    @Test
     void endsWhenTheMessageIsNotPending() throws InterruptedException {
         start(THREE_TIMES, 10, answer(CancelResult.Type.STATE_CONFLICT));
         cancellation.add(FIRST);

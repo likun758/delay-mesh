@@ -52,8 +52,8 @@ final class PortFilter extends OncePerRequestFilter {
             HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         if (!gate.enter()) {
-            // It came through a connection that was open before the node began to stop.
-            response.setHeader("Connection", "close");
+            // Too many requests, or the connection was open before the node began to stop. The web
+            // server closes the connection after this status, and says so in the response.
             response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
             return;
         }

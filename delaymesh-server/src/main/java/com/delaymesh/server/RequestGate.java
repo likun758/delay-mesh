@@ -7,8 +7,10 @@ import java.time.Duration;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 
-/** Counts the requests of clients that are running, and lets no more in once it is closed. */
+/** Limits the requests of clients that are running, and lets no more in once it is closed. */
 final class RequestGate {
+    static final int MAX_RUNNING = 2_000;
+
     private final ReentrantLock lock = new ReentrantLock();
     private final Condition idle = lock.newCondition();
     private int running;
@@ -18,7 +20,7 @@ final class RequestGate {
     boolean enter() {
         lock.lock();
         try {
-            if (closed) {
+            if (closed || running >= MAX_RUNNING) {
                 return false;
             }
             running++;
