@@ -17,7 +17,9 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /** Replays everything that has been written, and checks section 6.3 of the spec after each step. */
@@ -47,9 +49,23 @@ final class History {
                         .add(change));
         Map<String, TimeWheelRecord> wheels = new TreeMap<>();
         RingRecord ring = new RingRecord(0, List.of());
+        Map<String, String> valid = new TreeMap<>();
+        Set<String> damaged = new TreeSet<>();
         for (List<Change> transaction : revisions.values()) {
             for (Change change : transaction) {
                 String description = change.toString();
+                if ("{".equals(change.value)) {
+                    // A test has damaged it, and only the test may repair it.
+                    damaged.add(change.key);
+                    continue;
+                }
+                if (damaged.remove(change.key)) {
+                    assertEquals(valid.get(change.key), change.value, description);
+                    continue;
+                }
+                if (change.value != null) {
+                    valid.put(change.key, change.value);
+                }
                 if (change.key.equals("ring") && change.value != null) {
                     RingRecord next = RingRecord.parse(change.value);
                     assertEquals(ring.version() + 1, next.version(), description);
