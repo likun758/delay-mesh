@@ -129,7 +129,7 @@ Leader 已均衡，没有进行中的交接，并且 `active` 与 `creating` 的
 
 ### 4.6 删除时间轮
 
-1. **进入 `deleting`**：Controller 对 `retiring` 的时间轮读取 `stat`，待投递和投递中都为 0，且 `latestStateExpiry` 已过时，改为 `deleting`。此后不能再恢复；
+1. **进入 `deleting`**：Controller 对 `retiring` 的时间轮读取 `stat`，待投递和投递中都为 0，且 `latestStateExpiry` 已过时，改为 `deleting`。此后不能再恢复。`latestStateExpiry` 是偏保守的上限，在 Redis 中至少为到期时间加 7 天（04 §6.3），因此处理完最后一条消息后约 7 天才会删除，缩短保留时间不会使它提前；
 2. **Leader 永久关闭**：Leader 看到 `deleting` 至少 10 秒后，确认 `recount` 为 0、投递中为 0 且 `latestStateExpiry` 已过，再调用 `takeOver(twId, CLOSED_EPOCH)`，并对该时间轮调用 `onLost`。仍有消息时照常处理，1 分钟后再检查；
 3. **删除记录**：Controller 看到 `currentEpoch` 为 `CLOSED_EPOCH` 后，先删除 ETCD 中的记录，再调用 `deleteTimeWheel`。后者失败时继续重试。
 
@@ -140,6 +140,8 @@ Leader 已均衡，没有进行中的交接，并且 `active` 与 `creating` 的
 - `deleting` 的时间轮更换 Leader 之前，Controller 先读取 `currentEpoch`，已经永久关闭的直接执行第 3 步，不再指定 Leader；
 - 新 Leader 接管时发现已经永久关闭的，不算接管失败，不再重试，等待 Controller 执行第 3 步；
 - 只在 Redis 中有元数据，并且 `epoch` 为 `CLOSED_EPOCH` 的，说明第 3 步中断在两次删除之间。Controller 当选后核对元数据时，对它再次调用 `deleteTimeWheel`。
+
+**幂等键登记在已删除的时间轮上**：键登记后，消息可能一直没有创建成功，这时时间轮仍可以被删除。它不会再有 Leader，按 08 §4.3 重试会一直得到 503，直到键过期。因此带幂等键的请求得到"没有 Leader"时，再读取一次 `loadMeta`：编号小于下一个编号，但已经没有元数据的，说明时间轮已经删除，按 `CLOSED` 处理，用 `replace` 换到新的时间轮。元数据还在时仍返回 503。不会产生第二条消息：时间轮删除之前，其中已经没有任何可以查询到的消息。
 
 ---
 
@@ -227,6 +229,13 @@ interface AssignmentPlanner {
 }
 ```
 
+`delaymesh-server` 的 `DelayMeshServer`（08 §5）增加方法，供 14 和端到端测试使用：
+
+```java
+/** 启动完成后可以调用。 */
+public ClusterAdmin admin();
+```
+
 ---
 
 ## 6. 数据与规则
@@ -273,9 +282,9 @@ interface AssignmentPlanner {
 | 4 | 3 个节点增加到 4 个：Leader 为 4 / 4 / 4 / 4，时间轮为 16 个，哈希环只改变一次 | 真实的进程 |
 | 5 | 持续提交期间增加节点，没有请求因为新时间轮未就绪而失败 | 同上 |
 | 6 | 依次重启三个节点，期间没有发生均衡，时间轮数量不变 | 三次重启之间没有超过 30 秒的稳定期 |
-| 7 | 停止一个节点并减少时间轮：选中待投递最少的；已有的消息照常查询、取消和投递；处理完后被删除 | 缩短延时和保留时间 |
+| 7 | 停止一个节点并减少时间轮：选中待投递最少的；已有的消息照常查询、取消和投递；处理完后被删除 | 缩短延时和保留时间；处理完后，把 Redis 中的 `latest_state_expiry` 改为当前时间，代替等待 7 天 |
 | 8 | `nodeCount` 与实际不符，或有节点未就绪时，没有任何修改 | 单元测试和进程测试 |
-| 9 | 带幂等键的请求在时间轮 `retiring`、`deleting` 和删除之后重试，都没有产生第二条消息 | 逐个阶段测试 |
+| 9 | 带幂等键的请求在时间轮 `retiring`、`deleting` 和删除之后重试，都没有产生第二条消息；键登记后没有创建成功的，时间轮删除后重试成功 | 逐个阶段测试 |
 | 10 | 在创建、减少和删除的每一步之后终止 Controller，新 Controller 都能继续，结果相同 | 在一个进程中启动多个 `ClusterModule`，逐步注入故障 |
 | 11 | 时间轮删除后，向它写入的请求仍被拒绝，编号没有重复使用 | 集成测试 |
 

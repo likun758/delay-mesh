@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright The DelayMesh Authors
+  SPDX-License-Identifier: Apache-2.0
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>com.delaymesh</groupId>
+    <artifactId>delaymesh-acceptance</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+    <relativePath>../../pom.xml</relativePath>
+  </parent>
+
+  <artifactId>acceptance-11-controller-balancing</artifactId>
+  <name>DelayMesh :: acceptance :: 11 Controller and balancing</name>
+  <description>Checks several nodes in one process against a real ETCD server</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.delaymesh</groupId>
+      <artifactId>delaymesh-spi</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.delaymesh</groupId>
+      <artifactId>delaymesh-common</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.delaymesh</groupId>
+      <artifactId>delaymesh-cluster</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.delaymesh</groupId>
+      <artifactId>delaymesh-router</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.delaymesh</groupId>
+      <artifactId>delaymesh-observability</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.delaymesh</groupId>
+      <artifactId>delaymesh-test-support</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- Shows what is logged through SLF4J, like the logs of jetcd, in java.util.logging. -->
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-jdk14</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- Reads and changes ETCD directly. -->
+    <dependency>
+      <groupId>io.etcd</groupId>
+      <artifactId>jetcd-core</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>tools.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>testcontainers</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+</project>

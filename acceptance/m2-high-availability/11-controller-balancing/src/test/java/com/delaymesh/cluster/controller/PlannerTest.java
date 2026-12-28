@@ -28,16 +28,15 @@ class PlannerTest {
     void reachesABalancedStateFromAnyOther() {
         IntStream.range(0, 10_000)
                 .parallel()
-                .forEach(
-                        seed -> {
-                            Simulation simulation = Simulation.random(planner, new Random(seed));
-                            String start = "seed " + seed + ": " + simulation;
-                            try {
-                                simulation.runUntilNothingChanges();
-                            } catch (AssertionError e) {
-                                throw new AssertionError(start + "\n" + e.getMessage(), e);
-                            }
-                        });
+                .forEach(seed -> {
+                    Simulation simulation = Simulation.random(planner, new Random(seed));
+                    String start = "seed " + seed + ": " + simulation;
+                    try {
+                        simulation.runUntilNothingChanges();
+                    } catch (AssertionError e) {
+                        throw new AssertionError(start + "\n" + e.getMessage(), e);
+                    }
+                });
     }
 
     @Test

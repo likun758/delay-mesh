@@ -124,16 +124,15 @@ final class Simulation {
                         .toList();
         List<PlanWheel> input =
                 wheels.stream()
-                        .map(
-                                w ->
-                                        new PlanWheel(
-                                                w.id,
-                                                w.leader,
-                                                w.follower,
-                                                w.switching,
-                                                w.planned,
-                                                w.lifecycle,
-                                                w.lastMovedAt))
+                        .map(w ->
+                                new PlanWheel(
+                                        w.id,
+                                        w.leader,
+                                        w.follower,
+                                        w.switching,
+                                        w.planned,
+                                        w.lifecycle,
+                                        w.lastMovedAt))
                         .toList();
         PlanInput all = new PlanInput(now, stableSince, nodes, input, perNode);
         List<Change> changes = planner.plan(all);
@@ -143,7 +142,9 @@ final class Simulation {
         return changes;
     }
 
-    /** Runs until nothing changes any more, first with the nodes as they are, then with all ready. */
+    /**
+     * Runs until nothing changes any more, first with the nodes as they are, then with all ready.
+     */
     void runUntilNothingChanges() {
         if (ready.contains(false)) {
             runWithoutCondition();
@@ -210,11 +211,10 @@ final class Simulation {
         wheels.stream()
                 .filter(w -> w.switching)
                 .findFirst()
-                .ifPresent(
-                        w -> {
-                            w.switching = false;
-                            w.planned = false;
-                        });
+                .ifPresent(w -> {
+                    w.switching = false;
+                    w.planned = false;
+                });
         wheels.stream()
                 .filter(w -> w.lifecycle == TimeWheelLifecycle.CREATING)
                 .forEach(w -> w.lifecycle = TimeWheelLifecycle.ACTIVE);
@@ -273,10 +273,8 @@ final class Simulation {
                     assertTrue(!twIds.isEmpty() && twIds.size() <= 64, change::toString);
                     assertTrue(
                             twIds.stream()
-                                    .allMatch(
-                                            id ->
-                                                    find(id).lifecycle
-                                                            == TimeWheelLifecycle.RETIRING),
+                                    .allMatch(id ->
+                                            find(id).lifecycle == TimeWheelLifecycle.RETIRING),
                             change::toString);
                     long active = wheels.stream().filter(Wheel::active).count();
                     assertTrue(
@@ -336,8 +334,7 @@ final class Simulation {
     }
 
     private void assertBalanced() {
-        List<Long> active =
-                IntStream.range(0, ready.size()).mapToObj(n -> count(n, true)).toList();
+        List<Long> active = IntStream.range(0, ready.size()).mapToObj(n -> count(n, true)).toList();
         assertClose(leaders(), "Leaders");
         assertClose(active, "active Leaders");
         for (int n = 0; n < ready.size(); n++) {
@@ -389,7 +386,9 @@ final class Simulation {
                         int moreActive = choice % 2;
                         int targetActive = active / n + moreActive;
                         int targetOther = all / n + moreAll - targetActive;
-                        if (t + moreAll > all % n || a + moreActive > active % n || targetOther < 0) {
+                        if (t + moreAll > all % n
+                                || a + moreActive > active % n
+                                || targetOther < 0) {
                             continue;
                         }
                         int cost =
