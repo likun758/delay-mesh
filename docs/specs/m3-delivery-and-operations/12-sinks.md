@@ -72,25 +72,36 @@
 | 超过 `timeout_ms` | 可重试 | `HTTP_TIMEOUT` |
 | 目标不在允许范围内 | 不可重试 | `SINK_TARGET_NOT_ALLOWED` |
 
-`timeout_ms` 是整个请求的时限，包括解析、连接、发送和读取响应头。响应体最多读取 64 KB，用于复用连接，内容不保存。
+`timeout_ms` 是整个请求的时限，包括解析、连接、发送、读取响应头和响应体。响应体最多读取 64 KB，用于复用连接，内容不保存；收到响应头后，读取响应体超时或出错不改变结果。
+
+以下几点由 OkHttp 的行为决定，只设置它的超时和重试开关并不够：
+
+- **域名解析在单独的线程中进行**，等待不超过剩余的时限，超时返回 `HTTP_TIMEOUT`。OkHttp 的整体超时不能中断正在进行的解析。同时进行的解析最多 200 个，达到上限时返回 `HTTP_DNS_FAILED`。
+- **收到 `503` 和 `Retry-After: 0` 时，OkHttp 会立即再发送一次**，关闭自动重试也不能阻止，因此要在它处理响应之前去掉这个 Header。
+- 域名有多个地址时，可以在连接失败后尝试下一个，因为此时还没有发送请求。
+- 解析和检查在建立连接时进行。复用已有连接时不重新解析，它连接的就是检查过的地址。
 
 ### 4.2 目标检查
 
 | 时间 | 检查内容 |
 |---|---|
-| 提交 | 协议、端口和域名是否在名单内；目标是 IP 时，检查该地址 |
+| 提交 | 域名是否在名单内；目标是 IP 时，检查该地址 |
 | 投递 | 以上全部，以及域名解析得到的每一个地址，任意一个不允许则拒绝 |
 
 - **始终拒绝**：链路本地地址（`169.254.0.0/16`、`fe80::/10`）、`fd00:ec2::254`、未指定地址和组播地址。
 - **默认拒绝**：回环地址。
-- IPv6 中嵌入的 IPv4 地址（如 `::ffff:169.254.169.254`）先还原再检查。
-- 名单中只有网段，而目标是域名时，提交时无法判断，直接接受，投递时按解析结果检查。
+- IPv6 中嵌入的 IPv4 地址先还原，再对两者都做检查：`::ffff:0:0/96`、`::/96`、`64:ff9b::/96` 和 `2002::/16`。
+- 配置了名单时，还必须满足以下之一：域名与名单中的某个域名匹配；目标地址（域名则为解析得到的每一个地址）都在名单的网段内。名单不能放行上面拒绝的地址，回环地址仍需要 `allow-loopback`。
+- 名单中有网段，而目标域名不匹配任何域名时，提交时无法判断，直接接受，投递时按解析结果检查；名单中没有网段时，提交时就拒绝。
+- 名单用逗号分隔，每项是域名、`*.` 加域名、IP 或 CIDR，不区分大小写，不含端口。有不合法的项时启动失败。
+
+**主机名的写法**：最后一段全是数字，或以 `0x` 开头时，必须是标准的四段十进制 IPv4，否则配置不合法。`127.1`、`2130706433`、`0177.0.0.1` 会被客户端当作 IP 直接连接。主机名也不能以点结尾。
 
 **目标是 IP 时，OkHttp 不会调用自定义的域名解析**，因此必须在发送前单独检查。同时关闭系统代理，否则由代理解析域名，检查过的地址不是实际连接的地址。
 
 ### 4.3 Kafka 投递
 
-1. 检查 `bootstrap_servers` 是否全部在名单内；
+1. 检查 `bootstrap_servers` 是否全部在名单内。名单的每项是 `<主机>:<端口>`，完整匹配，不区分大小写。地址是 IP 时，同样拒绝 §4.2 中始终拒绝的地址；
 2. 取得对应的 Producer，没有则创建；
 3. 在该 Producer 的发送线程中调用 `send`，等待 Broker 确认；
 4. 根据异常返回：
@@ -104,18 +115,24 @@
 | 序列化错误、消息过大、topic 名称不合法 | 不可重试 | `KAFKA_INVALID_RECORD` |
 | 其他异常 | 可重试 | `KAFKA_ERROR` |
 
+从进入队列算起，最多等待 10 秒，超过时返回 `KAFKA_TIMEOUT`，还没有开始的发送不再执行。已经开始的可能仍会写入，这符合至少一次。
+
+创建 Producer 会解析域名，因此也在它自己的发送线程中进行，不持有锁；所有地址都无法解析时返回 `KAFKA_UNAVAILABLE`。
+
 topic 不存在时，客户端表现为获取元数据超时，因此按可重试处理。
 
-发生不可恢复的错误（如认证失败）后，Producer 不能继续使用，必须关闭并在下次重新创建，否则修正配置后仍然失败。
+发生不可恢复的错误（如认证失败）后，Producer 不能继续使用，必须关闭并在下次重新创建，否则修正配置后仍然失败。关闭不能阻塞投递。
 
 ### 4.4 加载插件
 
 1. 内置 Sink 在应用的 classpath 中，通过 `ServiceLoader` 加载；
-2. `plugins/` 下的每个子目录是一个插件，使用独立的 ClassLoader 加载其中的 JAR；
+2. `plugins/` 下的每个子目录是一个插件，使用独立的 ClassLoader 加载其中的 JAR。目录由系统属性 `delaymesh.plugins.dir` 指定，默认为工作目录下的 `plugins`；目录不存在表示没有插件；
 3. ClassLoader 优先使用插件自带的类，`com.delaymesh.spi`、JDK 和 SLF4J 除外，它们始终来自服务端；
-4. 对每个 Sink 调用 `init`；关闭服务时调用 `close`。
+4. 对每个 Sink 调用 `init`；关闭服务时调用 `close`，再关闭 ClassLoader。
 
-`type()` 重复、不合法，或初始化失败时，启动失败并指出插件的目录。
+调用插件的任何方法时，线程的上下文 ClassLoader 都设为该插件的 ClassLoader，返回后恢复：很多库用它查找自己的实现。
+
+`type()` 重复、不合法，子目录中没有 Sink，或初始化失败时，启动失败并指出插件的目录。
 
 ---
 
@@ -144,7 +161,9 @@ public record KafkaSinkConfig(
 | `http` | `allowed-hosts`、`allow-loopback` | `DELAYMESH_SINK_HTTP_ALLOWED_HOSTS`、`DELAYMESH_SINK_HTTP_ALLOW_LOOPBACK` |
 | | `signing-key` | `DELAYMESH_SINK_SIGNING_KEY` |
 | `kafka` | `allowed-bootstrap`、`client-config` | `DELAYMESH_SINK_KAFKA_ALLOWED_BOOTSTRAP`、`DELAYMESH_SINK_KAFKA_CLIENT_CONFIG` |
-| 第三方 | `<名称>` | `DELAYMESH_SINK_<TYPE>_<名称>`，下划线转换为连字符 |
+| 第三方 | `<名称>` | `DELAYMESH_SINK_<TYPE>_<名称>`，转换为小写，下划线转换为连字符；`<TYPE>` 是 `type()` 的大写，连字符写成下划线 |
+
+没有配置 `allowed-hosts` 或 `allowed-bootstrap` 时，启动时各输出一条警告。
 
 ---
 
@@ -152,11 +171,17 @@ public record KafkaSinkConfig(
 
 ### 6.1 HTTP
 
-- `url` 不能包含用户名和密码，不能有片段（`#`）。
-- 以下 Header 不允许由请求指定，不区分大小写：`Host`、`Content-Length`、`Transfer-Encoding`、`Connection`、`traceparent`、`tracestate` 和 `X-DelayMesh-*`。值中不允许控制字符。
+- `url` 的协议是 `http` 或 `https`，不能包含用户名和密码，不能有片段（`#`）。`method` 区分大小写。
+- 以下 Header 不允许由请求指定，不区分大小写：`Host`、`Content-Length`、`Transfer-Encoding`、`Connection`、`traceparent`、`tracestate` 和 `X-DelayMesh-*`。名称必须是合法的 HTTP Header 名称，值只能包含可见的 ASCII 字符、空格和制表符。
 - 没有指定 `Content-Type` 时为 `application/octet-stream`。
 - `destination` 为 `<协议>://<域名>:<端口>`，域名转换为小写，端口始终写出。
-- 签名：`v1=` 加上 HMAC-SHA256 的小写十六进制，内容为 `<message_id>.<timestamp>.<body>`。文档中提供一组固定的输入和结果，供接收方核对。
+- 签名：`v1=` 加上 HMAC-SHA256 的小写十六进制，内容为 `<message_id>.<timestamp>.<body>`，`timestamp` 与 `X-DelayMesh-Timestamp` 相同，单位为毫秒，取自 `PluginContext.clock()`，密钥使用 UTF-8。
+
+供接收方核对的例子：密钥 `example-signing-key`，`message_id` 为 `3-7`，时间为 `1750000000000`，请求体为 `{"order":1}`，签名为：
+
+```text
+v1=a7793944a9d2f21aa4d79d14ca8540ef31daaa6eeae48e0bdf7982333a0e26b9
+```
 
 所有请求共用一个客户端。空闲连接最多 200 个，保留 5 分钟。
 
@@ -181,7 +206,8 @@ public record KafkaSinkConfig(
 
 - 自定义域名解析检查了地址，但目标是 IP 时没有经过它；
 - 先解析检查，再由客户端重新解析并连接另一个地址；
-- OkHttp 自动重发请求，下游收到两次相同的 `attempt`；
+- OkHttp 自动重发请求（包括 `503` 加 `Retry-After: 0`），下游收到两次相同的 `attempt`；
+- 域名解析很慢，超过时限仍不返回；
 - 3xx 被自动跟随，绕过目标检查；
 - 每次投递都创建新的客户端或 Producer；
 - 一个不可用的 Kafka 集群占满线程，其他集群的投递停止；
@@ -193,9 +219,9 @@ public record KafkaSinkConfig(
 |---|---|---|
 | 1 | §4.1 和 §4.3 表格的每一行都返回正确的结果和错误码 | 本地 HTTP 服务，以及真实的 Kafka |
 | 2 | Header、签名和请求体正确，64 KB 的二进制内容不变 | 接收端逐字节比较 |
-| 3 | §4.2 的地址全部被拒绝，包括 IPv6 嵌入形式、十进制形式的 IP，以及第二次解析时改变指向的域名 | 参数化测试，自定义解析结果 |
+| 3 | §4.2 的地址全部被拒绝，包括 IPv6 嵌入形式、非标准写法的 IP，以及第二次解析时改变指向的域名 | 参数化测试，自定义解析结果 |
 | 4 | 名单支持域名、`*.example.com` 和 CIDR；`*.example.com` 不匹配 `example.com` 和 `badexample.com` | 单元测试 |
-| 5 | 每次 `deliver` 最多发送一次请求 | 接收端在不同阶段断开连接，统计次数 |
+| 5 | 每次 `deliver` 最多发送一次请求 | 接收端在不同阶段断开连接，并返回 `503` 和 `Retry-After: 0`，统计次数 |
 | 6 | 响应体无限长或很慢时，在时限内结束，2xx 仍为成功 | 本地 HTTP 服务 |
 | 7 | 1,000 次投递只创建一个 Producer；空闲后关闭；认证失败后会重新创建 | 统计创建和关闭的次数 |
 | 8 | 一个 Kafka 地址不可用时，另一个的 500 条消息在 10 秒内送达 | 集成测试 |
