@@ -131,11 +131,16 @@
 
 1. `leaderOf` 为空时，结果为没有 Leader；
 2. Leader 的 `nodeId` 与本节点相同时直接调用本地实现，否则通过 `LeaderClients` 转发；
-3. 收到 `NOT_LEADER` 时，用附带的信息更新 `ClusterView`；对方告知的 `epoch` 更大时，向新的 Leader 重试一次，否则视为没有 Leader；
+3. 收到 `NOT_LEADER` 时，用附带的信息更新 `ClusterView`；对方告知的 `epoch` 更大时，向新的 Leader 重试一次，否则视为没有 Leader，但符合第 5 步的条件时先执行第 5 步；
 4. 收到 `RETIRING` 时，用附带的哈希环更新 `ClusterView`；
-5. **本地执行被拒绝为 `NOT_LEADER`，而 `leaderOf` 仍指向本节点时，询问另一个节点**：把请求转发给哈希环中按顺序第一个 Leader 不是本节点的时间轮的 Leader。它正好是新的 Leader 时直接执行；它回答 `NOT_LEADER` 时按第 3 步处理。没有其他已知节点时视为没有 Leader。
+5. **本地执行被拒绝为 `NOT_LEADER`，而 `leaderOf` 仍指向本节点时，询问另一个节点**：按 `HashRing.twIds` 的顺序，跳过没有 Leader 的时间轮，找到第一个由其他节点担任 Leader 的，把请求转发给这个节点。它正好是新的 Leader 时直接执行；它回答 `NOT_LEADER` 时按第 3 步处理。没有其他已知节点时视为没有 Leader。
 
-第 5 步用于与 ETCD 断开的旧 Leader：时间轮已被接管，但它的副本不再更新，没有其他途径得知新的 Leader。`NOT_LEADER` 表示没有写入，因此可以再次转发。一个请求最多执行 3 次：本地、另一个节点、新的 Leader。
+第 5 步用于与 ETCD 断开的旧 Leader：时间轮已被接管，但它的副本不再更新，没有其他途径得知新的 Leader。`NOT_LEADER` 表示没有写入，因此可以再次转发。节点正在接管时间轮时也可能执行这一步，只是多一次会被拒绝的调用。
+
+- **提交和取消都适用**。这里只借助哈希环列出其他节点，不重新选择时间轮，`message_id` 不变。
+- **只由接收客户端请求的节点执行**。收到转发的节点直接返回拒绝，不会再次转发。
+- **每次交给 Leader 最多执行 3 次**，其中第 5 步最多一次；达到上限仍为 `NOT_LEADER` 时视为没有 Leader。“每次”指 §4.2、§4.3 中对一个时间轮的一次尝试，或一次取消，不是整个 HTTP 请求。
+- **仍然无法处理的情况**：被询问的节点无法连接，或它自己也是与 ETCD 断开的旧 Leader。这需要两个故障同时发生。取消和带幂等键的提交会失败，直到其中一个恢复；不带幂等键的提交仍按 §4.2 更换时间轮。
 
 **结果不明**是指异常的 `maybeExecuted()` 为真。本地执行时，`StorageUnavailableException` 转换为拒绝 `STORAGE_UNAVAILABLE`；`StorageTimeoutException` 和没有预料到的异常转换为 `STORAGE_TIMEOUT`，后者同时记录错误日志：不能证明没有写入，就按结果不明处理。
 

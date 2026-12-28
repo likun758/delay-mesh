@@ -318,16 +318,98 @@ class LeaderTest {
     @Test
     void asksOnlyOneOtherNode() {
         try (Fixture other = replaced()) {
+            other.view.setLeader(Fixture.leadership("3", "node-3", Fixture.EPOCH));
+            other.view.setRing(new HashRing(3, List.of("1", "2", "3")));
             other.clients.onCreate =
                     (node, command) -> {
                         throw Rejections.notLeader(null);
                     };
             Fixture.fails(ErrorCode.LEADER_UNAVAILABLE, () -> other.submit(keyOfTheFirst(other)));
             assertEquals(1, other.clients.creates.size());
-            // The other time wheel now belongs to this node as well, so that nobody is left to ask.
+            // The other time wheels now belong to this node as well, so that nobody is left to ask.
             other.view.setLeader(Fixture.leadership("2", "node-1", Fixture.EPOCH));
+            other.view.setLeader(Fixture.leadership("3", "node-1", Fixture.EPOCH));
             Fixture.fails(ErrorCode.LEADER_UNAVAILABLE, () -> other.submit(keyOfTheFirst(other)));
             assertEquals(1, other.clients.creates.size());
+        }
+    }
+
+    @Test
+    void aFormerLeaderAsksAnotherNodeToCancel() {
+        try (Fixture other = replaced()) {
+            other.storage.create(command(null), Fixture.EPOCH + 1);
+            other.clients.onCancel =
+                    (node, ref) -> {
+                        if (node.equals("node-2")) {
+                            throw Rejections.notLeader(
+                                    Fixture.leadership("1", "node-3", Fixture.EPOCH + 1));
+                        }
+                        return other.storage.cancel(ref, Fixture.EPOCH + 1);
+                    };
+            other.router.messageService().cancel(REF.messageId());
+            assertEquals(
+                    List.of("node-2", "node-3"),
+                    other.clients.cancels.stream().map(Clients.Call::node).toList());
+            assertEquals(
+                    MessageStatus.CANCELLED, other.storage.findState(REF).orElseThrow().status());
+        }
+    }
+
+    /** Two former Leaders must not send a request back and forth. */
+    @Test
+    void doesNotAskAnotherNodeForSomebodyElse() {
+        try (Fixture other = replaced()) {
+            LeaderOperations operations = other.router.localOperations();
+            rejected(Reason.NOT_LEADER, () -> operations.create(command(null)));
+            rejected(Reason.NOT_LEADER, () -> operations.cancel(REF));
+            assertEquals(List.of(), other.clients.creates);
+            assertEquals(List.of(), other.clients.cancels);
+        }
+    }
+
+    @Test
+    void theOtherNodeMayNameThisOne() {
+        try (Fixture other = replaced()) {
+            other.clients.onCreate =
+                    (node, command) -> {
+                        long epoch = Fixture.EPOCH + 1 + other.clients.creates.size();
+                        throw Rejections.notLeader(Fixture.leadership("1", "node-1", epoch));
+                    };
+            Fixture.fails(ErrorCode.LEADER_UNAVAILABLE, () -> other.submit(keyOfTheFirst(other)));
+            assertEquals(1, other.clients.creates.size());
+        }
+    }
+
+    @Test
+    void doesNotFollowOneLeaderAfterTheOther() {
+        try (Fixture other = replaced()) {
+            other.clients.onCreate =
+                    (node, command) -> {
+                        long epoch = Fixture.EPOCH + 1 + other.clients.creates.size();
+                        throw Rejections.notLeader(Fixture.leadership("1", "node-" + epoch, epoch));
+                    };
+            Fixture.fails(ErrorCode.LEADER_UNAVAILABLE, () -> other.submit(keyOfTheFirst(other)));
+            assertEquals(2, other.clients.creates.size());
+        }
+    }
+
+    /** Another time wheel could store the message a second time. */
+    @Test
+    void theOtherNodeMayNotAnswer() {
+        try (Fixture other = replaced()) {
+            other.clients.onCreate =
+                    (node, command) -> {
+                        throw Rejections.noAnswer();
+                    };
+            boolean asked = false;
+            // Without a key, the message belongs to either of the two time wheels.
+            for (int i = 0; i < 40 && !asked; i++) {
+                other.clients.creates.clear();
+                Fixture.fails(ErrorCode.STORAGE_UNAVAILABLE, other::submit);
+                assertEquals(1, other.clients.creates.size());
+                asked = other.clients.creates.getFirst().twId().equals("1");
+            }
+            assertTrue(asked);
         }
     }
 

@@ -115,9 +115,13 @@ final class Node implements AutoCloseable {
                         assertTrue(process.isAlive(), this::log);
                         return readiness() == 200;
                     });
-        } catch (AssertionError e) {
+        } catch (AssertionError | RuntimeException e) {
             // Nobody else would end it, because the test has not got this node yet.
-            close();
+            try {
+                close();
+            } catch (AssertionError | RuntimeException suppressed) {
+                e.addSuppressed(suppressed);
+            }
             throw e;
         }
         return this;
@@ -171,7 +175,10 @@ final class Node implements AutoCloseable {
     }
 
     HttpResponse<String> management(String path) {
-        return send(HttpRequest.newBuilder(uri(managementPort, path)).build());
+        return send(
+                HttpRequest.newBuilder(uri(managementPort, path))
+                        .timeout(Duration.ofSeconds(5))
+                        .build());
     }
 
     private static URI uri(int port, String path) {
