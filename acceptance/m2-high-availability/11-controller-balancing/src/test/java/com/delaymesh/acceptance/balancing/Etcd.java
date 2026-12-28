@@ -70,8 +70,23 @@ final class Etcd {
     }
 
     static Map<String, String> read(String prefix) {
+        return values(prefix, entries(prefix));
+    }
+
+    /** What was there right after the latest change of a key. */
+    static Map<String, String> readWhenChanged(String prefix, String key) {
+        long revision =
+                get(CLIENT.getKVClient().get(bytes(prefix + key)))
+                        .getKvs()
+                        .getFirst()
+                        .getModRevision();
+        GetOption option = GetOption.builder().isPrefix(true).withRevision(revision).build();
+        return values(prefix, get(CLIENT.getKVClient().get(bytes(prefix), option)).getKvs());
+    }
+
+    private static Map<String, String> values(String prefix, List<KeyValue> entries) {
         Map<String, String> found = new TreeMap<>();
-        for (KeyValue entry : entries(prefix)) {
+        for (KeyValue entry : entries) {
             found.put(
                     entry.getKey().toString(UTF_8).substring(prefix.length()),
                     entry.getValue().toString(UTF_8));

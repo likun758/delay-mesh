@@ -133,6 +133,9 @@ class GrowthTest {
                                                 && wheel.status() == TimeWheelStatus.RUNNING));
         long took = (System.nanoTime() - first.get()) / 1_000_000;
         assertTrue(took >= 9_000, () -> "returned after " + took + " ms");
+        cluster.until(
+                Cluster.LIMIT,
+                wheels -> Map.of("b", 8).equals(cluster.count(TimeWheelRecord::follower)));
         Map<String, TimeWheelRecord> before = cluster.wheels();
         tried.forEach(id -> assertEquals(SwitchReason.PLANNED, before.get(id).switchReason()));
         // Longer than a time wheel has to stay where it is.
@@ -158,6 +161,7 @@ class GrowthTest {
         cluster.untilActive(8, Cluster.LIMIT);
         assertEquals(Set.of("1", "2", "3", "4"), ledBy("b"));
         b.crash();
+        cluster.until(Cluster.LIMIT, wheels -> ledBy("b").isEmpty());
         cluster.start("b");
         cluster.until(AFTER_THE_WAIT, wheels -> ledBy("b").size() == 4);
         assertEquals(Set.of("5", "6", "7", "8"), ledBy("b"));

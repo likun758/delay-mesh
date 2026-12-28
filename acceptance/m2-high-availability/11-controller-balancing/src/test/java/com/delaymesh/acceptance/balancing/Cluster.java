@@ -125,13 +125,13 @@ final class Cluster implements AutoCloseable {
         return Long.parseLong(Etcd.read(prefix).get("config/next_tw_id"));
     }
 
-    /** Waits for another ring, all of whose time wheels must be running at that moment. */
+    /** Waits for another ring, all of whose time wheels must run when it is published. */
     RingRecord untilPublished(long version, Duration limit) {
         AtomicReference<RingRecord> published = new AtomicReference<>();
         Waiting.until(
                 limit,
                 () -> {
-                    Map<String, String> all = Etcd.read(prefix);
+                    Map<String, String> all = Etcd.readWhenChanged(prefix, "ring");
                     RingRecord ring = RingRecord.parse(all.get("ring"));
                     if (ring.version() == version) {
                         return false;

@@ -262,6 +262,18 @@ class PlannerTest {
         assertEquals(List.of(new AddTimeWheels(2)), s.plan());
     }
 
+    /** It will get a Leader as part of its creation. */
+    @Test
+    void ignoresATimeWheelWithoutALeader() {
+        Simulation s = new Simulation(planner, 2, 2);
+        s.wheel(0, 1, TimeWheelLifecycle.ACTIVE);
+        s.wheel(1, 0, TimeWheelLifecycle.ACTIVE);
+        Simulation.Wheel created = s.wheel(0, 1, TimeWheelLifecycle.CREATING);
+        created.leader = null;
+        created.follower = null;
+        assertEquals(List.of(), s.plan());
+    }
+
     @Test
     void addsAtMostSixtyFourAtOnce() {
         Simulation s = new Simulation(planner, 50, 3);
