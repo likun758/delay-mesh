@@ -10,7 +10,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
@@ -66,8 +65,10 @@ class KillTest {
         return node.deliveries().stream().map(Delivery::messageId).collect(Collectors.toSet());
     }
 
-    @Test
-    void e2RepeatsAnInterruptedDeliveryAtOnce() {
+    /** Twice, because the regular check could happen to run at the right time. */
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2})
+    void e2RepeatsAnInterruptedDeliveryAtOnce(int run) {
         try (Cluster cluster = new Cluster(2)) {
             Node second = cluster.node(2);
             String id = second.send(1, "\"destination\": \"a\", \"response_millis\": 25000");
@@ -83,7 +84,7 @@ class KillTest {
             assertEquals(2, deliveries.getFirst().attempt());
             // The regular check for expired leases runs every 5 seconds.
             long after = deliveries.getFirst().startedAt() - running;
-            Report.add("E2", "delivered again after the takeover", after);
+            Report.add("E2." + run, "delivered again after the takeover", after);
             assertTrue(after <= 2_000, () -> "only after " + after + " ms");
             assertEquals(0, second.find(id).number("retry_count"));
         }

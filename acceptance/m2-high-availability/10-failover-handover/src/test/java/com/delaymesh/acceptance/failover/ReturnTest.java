@@ -12,6 +12,7 @@ import com.delaymesh.common.SwitchReason;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -139,6 +140,49 @@ class ReturnTest {
         cluster.check(1, cluster.wheel(1).leader(), 2, SwitchReason.FAILOVER);
         assertEquals(before.get("3"), leaders().get("3"));
         assertEquals(before.get("4"), leaders().get("4"));
+    }
+
+    /** All of them were paused, for example, so that only the leases have ended. */
+    @Test
+    void waitsAfterTheRegistrationsHaveExpired() {
+        cluster.preventControllers();
+        a.disconnect();
+        b.expire();
+        c.expire();
+        // They come back by themselves.
+        Waiting.until(
+                Cluster.LIMIT,
+                () -> cluster.registered().keySet().equals(Set.of("b", "c")),
+                () -> "registered " + cluster.registered());
+        cluster.allowControllers();
+        Waiting.until(Cluster.LIMIT, () -> b.active() || c.active(), () -> "no Controller");
+        Waiting.sleep(3_000);
+        assertEquals(before, leaders());
+        Waiting.until(
+                Duration.ofSeconds(12),
+                () -> !"a".equals(cluster.wheel(1).leader()),
+                () -> "time wheel " + cluster.wheel(1));
+    }
+
+    /** The registration of the Controller has survived, but another one has not. */
+    @Test
+    void waitsAfterTheControllerWasDisconnected() {
+        assertTrue(a.active());
+        a.cut();
+        Waiting.until(
+                Cluster.SOON, () -> !a.membership().connected(), () -> "a is still connected");
+        b.disconnect();
+        a.connect();
+        Waiting.until(Cluster.LIMIT, () -> a.membership().connected(), () -> "a is disconnected");
+        Waiting.sleep(3_000);
+        assertEquals(before, leaders());
+        b.connect();
+        Waiting.until(
+                Cluster.LIMIT,
+                () -> cluster.registered().size() == 3,
+                () -> "registered " + cluster.registered());
+        Waiting.sleep(10_000);
+        assertEquals(before, leaders());
     }
 
     /** Another process has the name of the former one, which therefore does not exist any more. */

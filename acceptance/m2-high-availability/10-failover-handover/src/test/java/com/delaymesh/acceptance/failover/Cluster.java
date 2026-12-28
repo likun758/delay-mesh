@@ -301,6 +301,11 @@ final class Cluster implements AutoCloseable {
             Etcd.expire(prefix + "nodes/" + id);
         }
 
+        /** Ends the lease of a node that stays connected, as if it had been paused. */
+        void expire() {
+            Etcd.expire(prefix + "nodes/" + id);
+        }
+
         void connect() {
             proxy.refuse(false);
         }
