@@ -52,7 +52,7 @@ public final class PickySink implements Sink<PickySink.Config> {
             case "settings" ->
                     throw new InvalidConfigException(
                             context.clusterName() + new TreeMap<>(context.config()));
-            case "slow" -> Waiting.sleep(4_000);
+            case "slow" -> Waiting.sleep(5_000);
             default -> {
                 // Accepted.
             }
