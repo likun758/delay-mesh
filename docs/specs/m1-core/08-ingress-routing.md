@@ -344,7 +344,7 @@ public final class DelayMeshServer implements AutoCloseable {
 
 使用[技术方案 §14.3](../../init/03-technical-design.md#143-配置) 中以下前缀的配置项：`DELAYMESH_CLUSTER_NAME`、`NODE_ID`、`ADVERTISED_HOST`、三个端口、`ETCD_*`、`REDIS_*`、`TIMEWHEEL*`、`STATUS_RETENTION`、`SINK_<TYPE>_*` 和 `LOG_LEVEL`。
 
-- 在 `application.yml` 中使用相同的名称，如 `DELAYMESH_HTTP_PORT: 8080`。空字符串视为没有配置。
+- 在 `application.yml` 中使用相同的名称，如 `DELAYMESH_HTTP_PORT: 8080`。空字符串视为没有配置。密码要加引号，否则 YAML 会把 `0123`、`yes` 等转换成数字或布尔值。
 - 配置的值按原样使用，不解析 `${...}`，也不去掉密码和 Sink 配置前后的空白，后者也可能是密钥。Spring 默认会解析占位符，密码中恰好有 `${` 时，它会改变密码，或在报错时输出密码。
 - `DELAYMESH_STATUS_RETENTION` 是整数加单位 `s`、`m`、`h` 或 `d`，必须大于 0，不超过 365 天。
 - `DELAYMESH_SINK_<TYPE>_<名称>` 提供给类型为 `<type>` 的 Sink，键是名称的小写形式，下划线转换为连字符。例如 `DELAYMESH_SINK_TEST_MAX_SIZE` 对应 `test` 的 `max-size`。

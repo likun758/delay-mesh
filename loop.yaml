@@ -126,7 +126,7 @@ iterations:
   - id: "08"
     name: ingress-routing
     milestone: m1-core
-    status: ready
+    status: done
     execution: loop
     spec: docs/specs/m1-core/08-ingress-routing.md
     depends_on: ["03", "04", "06", "07"]
@@ -141,7 +141,7 @@ iterations:
   - id: "09"
     name: delivery
     milestone: m1-core
-    status: draft
+    status: ready
     execution: design-first
     spec: docs/specs/m1-core/09-delivery.md
     depends_on: ["08"]
