@@ -115,16 +115,36 @@ class FailureTest {
 
     private void assertAllUnavailable() {
         assertCreatingUnavailable();
+        waitForConnection();
         assertThrows(
                 StorageUnavailableException.class, () -> storage.claim(ref(1_000), lease("a"), 1));
     }
 
     private void assertCreatingUnavailable() {
         int id = nextId++;
+        waitForConnection();
         assertThrows(StorageUnavailableException.class, () -> create(id));
+        waitForConnection();
         assertThrows(
                 StorageUnavailableException.class,
                 () -> storage.saveTimeWheel(new TimeWheelMeta("9", "tw9-0"), 10));
+    }
+
+    /**
+     * A connection to a server that is no master is closed. Whether a command that meets this
+     * moment has been sent is unknown, which is not what these tests are about.
+     */
+    private void waitForConnection() {
+        Waiting.until(
+                RECOVERY,
+                () -> {
+                    try {
+                        return storage.findState(ref(1_000)).isPresent();
+                    } catch (StorageException e) {
+                        return false;
+                    }
+                },
+                "connected again");
     }
 
     /** A script may have written something before its error. */
