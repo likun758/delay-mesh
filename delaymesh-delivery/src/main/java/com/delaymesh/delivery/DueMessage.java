@@ -12,6 +12,7 @@ import com.delaymesh.spi.MessageRef;
 final class DueMessage {
     private final MessageRef ref;
     private volatile boolean started;
+    private volatile long epoch;
 
     DueMessage(MessageRef ref) {
         this.ref = ref;
@@ -28,5 +29,14 @@ final class DueMessage {
 
     void setStarted(boolean started) {
         this.started = started;
+    }
+
+    /** Returns the epoch in which it was to be claimed, or 0 before this. */
+    long epoch() {
+        return epoch;
+    }
+
+    void setEpoch(long epoch) {
+        this.epoch = epoch;
     }
 }

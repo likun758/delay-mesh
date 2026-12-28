@@ -30,7 +30,11 @@ final class ResultWriter {
         PROBABLY,
         /** The message has been recovered in the meantime. */
         REJECTED,
-        /** The lease has expired before the storage has answered. */
+        /**
+         * The lease has expired. It may have been recorded, but the storage has not confirmed it.
+         */
+        UNKNOWN,
+        /** The lease has expired, and it was certainly not recorded. */
         GIVEN_UP
     }
 
@@ -40,7 +44,6 @@ final class ResultWriter {
         do {
             try {
                 boolean recorded = storage.complete(outcome);
-                failures.end();
                 if (recorded) {
                     return Written.YES;
                 }
@@ -53,7 +56,7 @@ final class ResultWriter {
             }
             pause();
         } while (clock.millis() < leaseUntil);
-        return Written.GIVEN_UP;
+        return unknown ? Written.UNKNOWN : Written.GIVEN_UP;
     }
 
     private static void pause() {

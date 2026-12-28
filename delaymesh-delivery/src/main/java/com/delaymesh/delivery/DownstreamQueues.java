@@ -15,6 +15,8 @@ import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Lets messages wait until their downstream and the node have a permit for them.
@@ -24,6 +26,8 @@ import java.util.function.Consumer;
  * turns, with one message each. Thread-safe.
  */
 final class DownstreamQueues {
+    private static final Logger LOG = LoggerFactory.getLogger(DownstreamQueues.class);
+
     private final DeliveryConfig limits;
     private final DueMessages dueMessages;
     private final SinkTypeGauges gauges;
@@ -93,6 +97,7 @@ final class DownstreamQueues {
     /** Adds a message, unless its registration has been removed or the queues are closed. */
     void add(DueMessage message, String sinkType, String destination) {
         Counts counts = gauges.of(sinkType);
+        Throwable failure;
         lock.lock();
         try {
             // Whoever removes the registration cleans the queues afterwards, so it finds this one.
@@ -103,31 +108,38 @@ final class DownstreamQueues {
             downstream.waiting.add(new Slot(message, downstream, counts));
             counts.waiting.incrementAndGet();
             joinTurns(downstream);
-            startNext();
+            failure = startNext();
         } finally {
             lock.unlock();
         }
+        report(failure);
     }
 
     /** Returns the permits of a message, and starts others with them. */
     void release(Slot slot) {
+        Throwable failure;
         lock.lock();
         try {
-            slot.message.setStarted(false);
-            slot.counts.inflight.decrementAndGet();
-            slot.downstream.inflight--;
-            inflight--;
-            inflightByTimeWheel.computeIfPresent(
-                    slot.message.ref().twId(), (id, count) -> count == 1 ? null : count - 1);
-            joinTurns(slot.downstream);
-            removeIfUnused(slot.downstream);
-            startNext();
+            returnPermits(slot);
+            failure = startNext();
             if (inflight == 0) {
                 idle.signalAll();
             }
         } finally {
             lock.unlock();
         }
+        report(failure);
+    }
+
+    private void returnPermits(Slot slot) {
+        slot.message.setStarted(false);
+        slot.counts.inflight.decrementAndGet();
+        slot.downstream.inflight--;
+        inflight--;
+        inflightByTimeWheel.computeIfPresent(
+                slot.message.ref().twId(), (id, count) -> count == 1 ? null : count - 1);
+        joinTurns(slot.downstream);
+        removeIfUnused(slot.downstream);
     }
 
     /** Puts a downstream at the end if it can start a message and does not have a turn yet. */
@@ -144,7 +156,14 @@ final class DownstreamQueues {
         }
     }
 
-    private void startNext() {
+    /**
+     * Starts messages as long as there are permits.
+     *
+     * @return why messages could not be started, null if there was no problem. The caller logs it
+     *     after it has released the lock
+     */
+    private Throwable startNext() {
+        Throwable failure = null;
         while (inflight < limits.maxInflight() && !turns.isEmpty()) {
             Downstream downstream = turns.removeFirst();
             Slot slot = downstream.waiting.removeFirst();
@@ -155,7 +174,23 @@ final class DownstreamQueues {
             inflight++;
             inflightByTimeWheel.merge(slot.message.ref().twId(), 1, Integer::sum);
             joinTurns(downstream);
-            starter.accept(slot);
+            try {
+                starter.accept(slot);
+            } catch (RuntimeException | Error e) {
+                // Forgotten, so that the reconciliation can trigger the message again.
+                dueMessages.remove(slot.message);
+                returnPermits(slot);
+                failure = e;
+            }
+        }
+        return failure;
+    }
+
+    private static void report(Throwable failure) {
+        if (failure != null) {
+            LOG.error(
+                    "Deliveries could not be started. Their messages are triggered again later",
+                    Failures.withoutMessage(failure));
         }
     }
 

@@ -110,7 +110,6 @@ final class MessageReader implements AutoCloseable {
             readLater(message);
             return;
         }
-        failures.end();
         if (found.isEmpty() || found.get().status() != MessageStatus.PENDING) {
             dueMessages.remove(message);
             return;

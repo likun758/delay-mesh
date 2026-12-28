@@ -6,6 +6,7 @@ package com.delaymesh.delivery;
 import com.delaymesh.common.Leadership;
 import com.delaymesh.common.SinkRegistry;
 import com.delaymesh.common.SwitchReason;
+import com.delaymesh.common.TimeWheel;
 import com.delaymesh.common.TimeWheelRegistry;
 import com.delaymesh.delivery.DownstreamQueues.Slot;
 import com.delaymesh.observability.DelayMeshMetrics;
@@ -35,6 +36,7 @@ final class DefaultDeliveryEngine implements DeliveryEngine {
     private static final long RECOVERY_SECONDS = 5;
     private static final Duration CLOSE_TIMEOUT = Duration.ofSeconds(30);
 
+    private final TimeWheelRegistry timeWheels;
     private final DueMessages dueMessages = new DueMessages();
     private final SinkTypeGauges gauges;
     private final DownstreamQueues downstreams;
@@ -64,6 +66,7 @@ final class DefaultDeliveryEngine implements DeliveryEngine {
             DeliveryConfig config) {
         checkLimit("maxInflight", config.maxInflight());
         checkLimit("maxInflightPerDestination", config.maxInflightPerDestination());
+        this.timeWheels = timeWheels;
         Schedule schedule = new Schedule(timeWheels);
         gauges = new SinkTypeGauges(metrics);
         downstreams =
@@ -85,7 +88,13 @@ final class DefaultDeliveryEngine implements DeliveryEngine {
                         new SinkCaller(sinks));
         interrupted =
                 new InterruptedDeliveries(
-                        storage, timeWheels, dueMessages, schedule, metrics, clock);
+                        storage,
+                        timeWheels,
+                        dueMessages,
+                        schedule,
+                        metrics,
+                        clock,
+                        Thread.ofVirtual().name("dm-delivery-recover-", 1).factory());
     }
 
     private static void checkLimit(String name, int value) {
@@ -105,7 +114,9 @@ final class DefaultDeliveryEngine implements DeliveryEngine {
         if (closed.get()) {
             return false;
         }
-        DueMessage message = dueMessages.add(MessageRef.parse(entry.messageId()));
+        MessageRef ref = MessageRef.parse(entry.messageId());
+        long epoch = timeWheels.find(ref.twId()).map(TimeWheel::epoch).orElse(0L);
+        DueMessage message = dueMessages.add(ref, epoch);
         if (message == null) {
             return false;
         }

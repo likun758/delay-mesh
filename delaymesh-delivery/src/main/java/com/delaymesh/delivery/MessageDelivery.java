@@ -68,8 +68,8 @@ final class MessageDelivery {
     /**
      * Delivers a message, if it still can be claimed.
      *
-     * @return whether the message has to be read again later, because the storage has failed. It
-     *     must remain in {@link DueMessages} then
+     * @return whether the message has to be read again later, because the storage has failed or
+     *     this node leads in a newer epoch. It must remain in {@link DueMessages} then
      */
     boolean run(DueMessage message) {
         MessageRef ref = message.ref();
@@ -78,6 +78,7 @@ final class MessageDelivery {
             return false;
         }
         long epoch = timeWheel.get().epoch();
+        message.setEpoch(epoch);
         DeliveryLease lease = new DeliveryLease(newAttemptId(), clock.millis() + LEASE_MILLIS);
         Optional<ClaimedMessage> claimed;
         try {
@@ -85,12 +86,13 @@ final class MessageDelivery {
         } catch (StaleEpochException e) {
             LOG.info("Time wheel {} has another Leader, epoch {} is over", ref.twId(), epoch);
             timeWheels.fence(ref.twId(), epoch);
-            return false;
+            // If this node leads again already, the new time wheel may have triggered the message
+            // in vain while it was still registered.
+            return timeWheels.find(ref.twId()).filter(t -> t.epoch() != epoch).isPresent();
         } catch (RuntimeException | Error e) {
             failures.report(e);
             return true;
         }
-        failures.end();
         claimed.ifPresent(content -> deliver(message, content, lease));
         return false;
     }
@@ -115,12 +117,23 @@ final class MessageDelivery {
 
         // First removed, then scheduled: the time wheel may trigger the message at once.
         boolean current = dueMessages.remove(message);
-        // If the result was probably recorded, but the message has been recovered, it is scheduled
-        // for an earlier time already.
-        if (outcome.target() == MessageStatus.PENDING
-                && (written == Written.YES || written == Written.PROBABLY && current)) {
+        if (outcome.target() == MessageStatus.PENDING && isPending(written, current)) {
             schedule.add(message.ref(), outcome.nextAttemptAt());
         }
+    }
+
+    /**
+     * Returns whether the retry may be what the storage contains.
+     *
+     * @param current whether the message was still registered for this delivery. Otherwise it may
+     *     have been recovered, and is scheduled for an earlier time already
+     */
+    private static boolean isPending(Written written, boolean current) {
+        return switch (written) {
+            case YES -> true;
+            case PROBABLY, UNKNOWN -> current;
+            case REJECTED, GIVEN_UP -> false;
+        };
     }
 
     private DeliveryOutcome outcome(
@@ -164,7 +177,7 @@ final class MessageDelivery {
                                 state.attempt());
                         yield "superseded";
                     }
-                    case GIVEN_UP -> {
+                    case UNKNOWN, GIVEN_UP -> {
                         LOG.warn(
                                 "Message {}: the result of attempt {} could not be recorded, so it"
                                         + " may be delivered again",

@@ -3,6 +3,7 @@
 
 package com.delaymesh.delivery;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -15,6 +16,7 @@ import com.delaymesh.testsupport.InMemoryStoragePlugin.Fault;
 import com.delaymesh.testsupport.InMemoryStoragePlugin.Operation;
 import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -27,7 +29,8 @@ class InterruptedDeliveriesTest {
                     new DueMessages(),
                     new Schedule(f.timeWheels),
                     f.metrics,
-                    f.clock);
+                    f.clock,
+                    Thread.ofVirtual().factory());
 
     @AfterEach
     void close() {
@@ -101,6 +104,31 @@ class InterruptedDeliveriesTest {
         interrupted.checkAll();
         Await.until(() -> f.timeWheels.find("1").isEmpty());
         assertEquals(MessageStatus.DELIVERING, f.state("1-1").status());
+    }
+
+    @Test
+    void theChecksContinueAfterAnError() {
+        createInterrupted(1);
+        f.clock.advance(Duration.ofMinutes(1));
+        AtomicInteger errors = new AtomicInteger();
+        InterruptedDeliveries checks =
+                new InterruptedDeliveries(
+                        f.storage,
+                        f.timeWheels,
+                        new DueMessages(),
+                        new Schedule(f.timeWheels),
+                        f.metrics,
+                        f.clock,
+                        task -> {
+                            if (errors.getAndIncrement() == 0) {
+                                throw new OutOfMemoryError("test");
+                            }
+                            return Thread.ofVirtual().unstarted(task);
+                        });
+        assertDoesNotThrow(checks::checkAll);
+        checks.checkAll();
+        assertEquals(2, errors.get(), "the time wheel is not regarded as being checked");
+        Await.until(() -> f.timeWheels.scheduled("1").size() == 1);
     }
 
     @Test

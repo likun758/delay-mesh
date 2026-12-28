@@ -37,8 +37,7 @@ final class InterruptedDeliveries implements AutoCloseable {
     private final Schedule schedule;
     private final DelayMeshMetrics metrics;
     private final Clock clock;
-    private final ThreadFactory threads =
-            Thread.ofVirtual().name("dm-delivery-recover-", 1).factory();
+    private final ThreadFactory threads;
 
     /** The time wheels whose check has not ended yet. */
     private final Set<String> checking = ConcurrentHashMap.newKeySet();
@@ -63,13 +62,15 @@ final class InterruptedDeliveries implements AutoCloseable {
             DueMessages dueMessages,
             Schedule schedule,
             DelayMeshMetrics metrics,
-            Clock clock) {
+            Clock clock,
+            ThreadFactory threads) {
         this.storage = storage;
         this.timeWheels = timeWheels;
         this.dueMessages = dueMessages;
         this.schedule = schedule;
         this.metrics = metrics;
         this.clock = clock;
+        this.threads = threads;
     }
 
     /**
@@ -80,12 +81,24 @@ final class InterruptedDeliveries implements AutoCloseable {
         try {
             for (TimeWheel timeWheel : timeWheels.all()) {
                 if (checking.add(timeWheel.id())) {
-                    threads.newThread(() -> check(timeWheel)).start();
+                    startCheck(timeWheel);
                 }
             }
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
             // Otherwise the timer would never call this again.
             LOG.error("Looking for interrupted deliveries has failed", Failures.withoutMessage(e));
+        }
+    }
+
+    private void startCheck(TimeWheel timeWheel) {
+        try {
+            threads.newThread(() -> check(timeWheel)).start();
+        } catch (RuntimeException | Error e) {
+            checking.remove(timeWheel.id());
+            LOG.error(
+                    "Time wheel {}: the search for interrupted deliveries could not be started",
+                    timeWheel.id(),
+                    Failures.withoutMessage(e));
         }
     }
 

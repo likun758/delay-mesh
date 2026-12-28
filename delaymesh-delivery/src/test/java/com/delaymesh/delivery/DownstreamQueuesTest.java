@@ -13,6 +13,7 @@ import com.delaymesh.spi.MessageRef;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 
 /** Without threads: a message that is started remains so until the test releases it. */
@@ -30,7 +31,7 @@ class DownstreamQueuesTest {
     }
 
     private void add(DownstreamQueues queues, String messageId, String destination) {
-        queues.add(dueMessages.add(MessageRef.parse(messageId)), "test", destination);
+        queues.add(dueMessages.add(MessageRef.parse(messageId), 1), "test", destination);
     }
 
     private List<String> startedIds() {
@@ -123,11 +124,47 @@ class DownstreamQueuesTest {
     @Test
     void ignoresAMessageWhoseRegistrationIsGone() {
         DownstreamQueues queues = queues(10, 1);
-        DueMessage message = dueMessages.add(MessageRef.of("1", 1));
+        DueMessage message = dueMessages.add(MessageRef.of("1", 1), 1);
         dueMessages.forget(message.ref());
         queues.add(message, "test", "a");
         assertEquals(0, queues.size());
         assertEquals(List.of(), started);
+    }
+
+    @Test
+    void returnsThePermitsIfADeliveryCannotBeStarted() {
+        AtomicBoolean failing = new AtomicBoolean();
+        DownstreamQueues queues =
+                new DownstreamQueues(
+                        new DeliveryConfig(1, 1),
+                        dueMessages,
+                        new SinkTypeGauges(metrics),
+                        slot -> {
+                            if (failing.getAndSet(false)) {
+                                throw new OutOfMemoryError("test");
+                            }
+                            started.add(slot);
+                        });
+        add(queues, "1-1", "a");
+        add(queues, "1-2", "a");
+        add(queues, "1-3", "b");
+        failing.set(true);
+        releaseFirst(queues);
+        // It was the turn of "b".
+        assertEquals(List.of("1-2"), startedIds());
+        assertEquals(1, queues.inflight());
+        assertEquals(1, metrics.value(Gauge.DELIVERY_INFLIGHT));
+        assertEquals(1, queues.size());
+        // It can be triggered again.
+        add(queues, "1-3", "b");
+        releaseFirst(queues);
+        assertEquals(List.of("1-3"), startedIds());
+        releaseFirst(queues);
+        failing.set(true);
+        add(queues, "1-4", "a");
+        assertEquals(0, queues.inflight());
+        assertEquals(0, queues.inflight("1"));
+        assertEquals(0, queues.size());
     }
 
     @Test

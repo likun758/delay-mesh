@@ -113,6 +113,11 @@ class SinkCallerTest {
             return DeliveryResult.success();
         });
         assertFalse(Thread.interrupted());
+        call((type, config) -> {
+            Thread.currentThread().interrupt();
+            throw new InvalidConfigException("url is missing");
+        });
+        assertFalse(Thread.interrupted());
     }
 
     @Test

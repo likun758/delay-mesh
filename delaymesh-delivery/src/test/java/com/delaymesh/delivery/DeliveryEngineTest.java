@@ -27,6 +27,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class DeliveryEngineTest {
     private final CountDownLatch end = new CountDownLatch(1);
@@ -121,7 +122,8 @@ class DeliveryEngineTest {
         f.trigger("1-1", "a");
         assertFalse(f.engine.onDue(due("1-1")), "is still known");
         end.countDown();
-        awaitStatus("1-1", MessageStatus.DELIVERED);
+        // Not by asking the storage, because this could use up the failure.
+        Await.until(() -> f.metrics.results.equals(List.of("delivered")));
         assertEquals(1, f.requests.size());
         assertEquals(1, f.state("1-1").attempt());
     }
@@ -196,6 +198,56 @@ class DeliveryEngineTest {
         }
     }
 
+    /** Another node has led the time wheel and recovered the message, but has not delivered it. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void aDeliveryOfAnEarlierLeadershipDoesNotBlockItsMessage(boolean lost) {
+        try (Fixture node = new Fixture(10, 2)) {
+            node.sink =
+                    request -> {
+                        if (request.attempt() == 1) {
+                            Await.latch(end);
+                        }
+                        return DeliveryResult.success();
+                    };
+            node.trigger("1-1", "a");
+            Await.until(() -> node.requests.size() == 1);
+            node.storage.takeOver("1", 2);
+            assertTrue(
+                    node.storage.recover(
+                            MessageRef.parse("1-1"), node.state("1-1").attemptId(), 2));
+            if (lost) {
+                node.engine.onLost("1", 1);
+            }
+            node.lead("1", 3, SwitchReason.FAILOVER);
+
+            assertTrue(node.engine.onDue(new ScheduleEntry("1-1", Fixture.NOW)));
+            Await.until(() -> node.metrics.results.equals(List.of("delivered")));
+            Await.until(() -> node.engine.inflight() == 1);
+            end.countDown();
+            Await.until(() -> node.metrics.results.equals(List.of("delivered", "superseded")));
+            Await.until(() -> node.engine.inflight() == 0);
+            assertEquals(MessageStatus.DELIVERED, node.state("1-1").status());
+            assertEquals(2, node.state("1-1").attempt());
+        }
+    }
+
+    /** The retry was recorded, but its lease expired before the storage could confirm this. */
+    @Test
+    void schedulesARetryWhoseResultRemainsUnknown() {
+        f.sink =
+                request -> {
+                    f.clock.advance(Duration.ofMinutes(1));
+                    return DeliveryResult.retryable("HTTP_503", null);
+                };
+        f.storage.failNext(Operation.COMPLETE, Fault.TIMEOUT_APPLIED, 1);
+        f.trigger("1-1", "a");
+        long next = Fixture.NOW + 60_000 + Fixture.RETRY_MILLIS;
+        Await.until(() -> Map.of("1-1", next).equals(f.timeWheels.scheduled("1")));
+        assertEquals(next, f.state("1-1").nextAttemptAt());
+        assertEquals(List.of("superseded"), f.metrics.results);
+    }
+
     @Test
     void losingATimeWheelRemovesItsWaitingMessages() {
         f.lead("2", 5, SwitchReason.PLANNED);
@@ -233,10 +285,11 @@ class DeliveryEngineTest {
         Await.until(() -> f.engine.inflight() == 1);
         f.trigger("1-2", "a");
         awaitWaiting(1);
-        ScheduleEntry late = f.create("1-3", "a", Duration.ZERO);
 
         Thread closing = Thread.ofPlatform().start(f.engine::close);
-        Await.until(() -> !f.engine.onDue(late));
+        // Another message each time, because a second notification is refused in any case.
+        AtomicInteger late = new AtomicInteger(1_000);
+        Await.until(() -> !f.engine.onDue(due("1-" + late.incrementAndGet())));
         awaitWaiting(0);
         assertFalse(f.engine.awaitIdle(Duration.ofMillis(1)));
         assertTrue(closing.isAlive());

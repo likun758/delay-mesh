@@ -29,6 +29,7 @@ final class SinkCaller {
         MessageState state = message.state();
         try {
             PreparedSink sink = sinks.prepare(state.sinkType(), message.sinkConfig());
+            clearInterrupt();
             return call(sink, message);
         } catch (UnsupportedSinkException e) {
             LOG.warn(
@@ -43,7 +44,17 @@ final class SinkCaller {
         } catch (Throwable e) {
             // Also checked exceptions, which a sink in another language can throw.
             return sinkError(state, e);
+        } finally {
+            clearInterrupt();
         }
+    }
+
+    /**
+     * A sink may leave its thread interrupted. The message has to be delivered and its result to be
+     * recorded nevertheless.
+     */
+    private static void clearInterrupt() {
+        Thread.interrupted();
     }
 
     private static DeliveryResult call(PreparedSink sink, ClaimedMessage message) {
@@ -60,9 +71,6 @@ final class SinkCaller {
             result = sink.deliver(request);
         } catch (Throwable e) {
             return sinkError(state, e);
-        } finally {
-            // A sink may leave its thread interrupted. The result has to be recorded nevertheless.
-            Thread.interrupted();
         }
         if (result == null || result.type() == null) {
             LOG.warn(

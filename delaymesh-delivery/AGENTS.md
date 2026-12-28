@@ -3,8 +3,8 @@
 In addition to the [rules of the repository](../AGENTS.md). The design is in the [technical design, sections 10.4 and 10.5](../docs/init/03-technical-design.md#104-投递), the details in the [spec of iteration 09](../docs/specs/m1-core/09-delivery.md).
 
 - **First the permit of the downstream, then the one of the node, then the claim.** `DownstreamQueues` hands out both permits at once, and only to downstreams below their limit. A message that waits is still `pending`.
-- **Permits are always returned**, whatever a step throws. Only `DefaultDeliveryEngine.deliver` returns them, in a `finally` block.
-- `DueMessage` is compared by identity. After a recovery there may be a newer registration of the same message, which the end of the former delivery must not remove.
+- **Permits are always returned**, whatever a step throws. `DefaultDeliveryEngine.deliver` returns them in a `finally` block, and `DownstreamQueues` itself if a delivery cannot be started.
+- `DueMessage` is compared by identity. After a recovery there may be a newer registration of the same message, which the end of the former delivery must not remove. A delivery of an earlier epoch never blocks its message: `DueMessages.add` replaces it.
 - **First remove the registration, then call `TimeWheel.add`.** The time wheel may trigger the message at once, and it would be rejected as a duplicate.
 - Look up the time wheel in the `TimeWheelRegistry` each time. Never keep one during a delivery.
 - `onDue` runs in the thread of a timer: no storage, no waiting, no calls that can be interrupted.

@@ -15,10 +15,26 @@ import java.util.function.Predicate;
 final class DueMessages {
     private final ConcurrentMap<String, DueMessage> messages = new ConcurrentHashMap<>();
 
-    /** Registers a message. Returns null if there is a registration already. */
-    DueMessage add(MessageRef ref) {
+    /**
+     * Registers a message. Returns null if there is a registration already.
+     *
+     * <p>One whose delivery belongs to an earlier epoch is replaced. This node has lost the time
+     * wheel meanwhile, and another one may have recovered the message.
+     *
+     * @param epoch the current epoch of the time wheel, 0 if this node is not its Leader
+     */
+    DueMessage add(MessageRef ref, long epoch) {
         DueMessage message = new DueMessage(ref);
-        return messages.putIfAbsent(ref.messageId(), message) == null ? message : null;
+        DueMessage current =
+                messages.compute(
+                        ref.messageId(),
+                        (id, former) ->
+                                former == null || isOutdated(former, epoch) ? message : former);
+        return current == message ? message : null;
+    }
+
+    private static boolean isOutdated(DueMessage message, long epoch) {
+        return message.epoch() > 0 && message.epoch() < epoch;
     }
 
     /** Returns whether this registration is the current one of its message. */
