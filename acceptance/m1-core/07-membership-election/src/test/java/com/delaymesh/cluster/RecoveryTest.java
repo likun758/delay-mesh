@@ -310,7 +310,9 @@ class RecoveryTest {
             assertEquals(valid, Etcd.read(cluster.prefix).get("timewheels/1"), "not compared");
             b.crash();
             Set<String> others = Set.of("2", "3", "4");
-            Waiting.until(Cluster.LIMIT, () -> runningOn("a").equals(others), "a has taken over");
+            // The old record of time wheel 1 names a former process with the same name.
+            Waiting.until(
+                    Cluster.LIMIT, () -> runningOn("a").containsAll(others), "a has taken over");
         } finally {
             cluster.faulty.down = false;
         }
