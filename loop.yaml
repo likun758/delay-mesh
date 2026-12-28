@@ -115,7 +115,7 @@ iterations:
   - id: "07"
     name: membership-election
     milestone: m1-core
-    status: ready
+    status: done
     execution: design-first
     spec: docs/specs/m1-core/07-membership-election.md
     depends_on: ["04", "05"]
@@ -126,7 +126,7 @@ iterations:
   - id: "08"
     name: ingress-routing
     milestone: m1-core
-    status: draft
+    status: ready
     execution: loop
     spec: docs/specs/m1-core/08-ingress-routing.md
     depends_on: ["03", "04", "06", "07"]
