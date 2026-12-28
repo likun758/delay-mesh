@@ -243,17 +243,21 @@ class RecoveryTest {
     @ValueSource(strings = {"findInterrupted", "recover"})
     void aTakeoverThatCannotRecoverFails(String step) {
         interrupted("1-1", 1);
+        interrupted("1-2", 1);
+        AtomicInteger calls = new AtomicInteger();
         f.before =
                 (method, arguments) -> {
                     if (method.equals(step)) {
+                        calls.incrementAndGet();
                         throw new StorageUnavailableException("test", null);
                     }
                 };
         assertThrows(RuntimeException.class, () -> f.acquire("1", 2, SwitchReason.FAILOVER));
+        assertEquals(1, calls.get(), "the others would fail as well");
         assertEquals(Map.of(), f.wheels.get("1").entries);
         f.before = (method, arguments) -> {};
         f.acquire("1", 2, SwitchReason.FAILOVER);
-        assertEquals(1, f.wheels.get("1").entries.size());
+        assertEquals(2, f.wheels.get("1").entries.size());
     }
 
     @Test
