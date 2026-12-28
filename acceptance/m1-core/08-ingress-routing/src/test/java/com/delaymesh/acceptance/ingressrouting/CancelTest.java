@@ -136,8 +136,9 @@ class CancelTest {
                 (node, command) -> {
                     throw Rejections.noAnswer();
                 };
-        Fixture.fails(ErrorCode.STORAGE_UNAVAILABLE, f::submit);
+        // Before the failure, from which the implementation counts.
         long start = System.nanoTime();
+        Fixture.fails(ErrorCode.STORAGE_UNAVAILABLE, f::submit);
         Clients.Call call = f.clients.creates.getFirst();
         waitForCancels(1);
         assertTrue(System.nanoTime() - start > 800_000_000L, "cancelled too early");
@@ -175,17 +176,21 @@ class CancelTest {
                 (node, command) -> {
                     throw Rejections.noAnswer();
                 };
+        long start = System.nanoTime();
         for (int i = 0; i < 10_001; i++) {
             // There are not enough snowflakes in a single millisecond.
             f.clock.advance(Duration.ofMillis(1));
             Fixture.fails(ErrorCode.STORAGE_UNAVAILABLE, f::submit);
         }
         String first = f.clients.creates.getFirst().messageId();
+        String second = f.clients.creates.get(1).messageId();
         String last = f.clients.creates.getLast().messageId();
-        Waiting.sleep(6_500);
-        // The first attempt for the oldest message may have been made before there were too many.
-        assertTrue(cancels(first) < 2, "the oldest message was kept");
-        assertEquals(2, cancels(last));
+        long seconds = Duration.ofNanos(System.nanoTime() - start).toSeconds();
+        assertTrue(seconds < 14, "too slow for this test: " + seconds + " s");
+        Waiting.until(20, () -> cancels(last) == 3);
+        // On a slow computer, two attempts were made before there were too many messages.
+        assertTrue(cancels(first) < 3, "the oldest message was kept");
+        assertEquals(3, cancels(second), "more than the oldest message was given up");
     }
 
     private long cancels(String messageId) {

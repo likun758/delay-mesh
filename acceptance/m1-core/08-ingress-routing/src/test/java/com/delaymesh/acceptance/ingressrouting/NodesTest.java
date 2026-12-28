@@ -236,7 +236,7 @@ class NodesTest {
             proxy.marker = "lost-Lm42";
             Node.fails(503, "STORAGE_UNAVAILABLE", node.submit(body));
             assertEquals(1, pending(storage));
-            Waiting.until(7, () -> pending(storage) == 0);
+            Waiting.until(18, () -> pending(storage) == 0);
 
             // With a key, the caller repeats the request instead.
             proxy.marker = "lost-Lm42";

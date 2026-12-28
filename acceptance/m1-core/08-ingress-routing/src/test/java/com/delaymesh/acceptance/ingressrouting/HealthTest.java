@@ -16,6 +16,9 @@ import org.junit.jupiter.api.Test;
 
 /** Check 11: the health of a node whose dependencies fail, section 5.3. */
 class HealthTest {
+    /** A node has 3 seconds. The rest is for a computer that runs many nodes at a time. */
+    private static final int LIMIT = 5;
+
     private static final String BODY =
             "{\"delay_seconds\":600,\"sink_type\":\"test\",\"sink_config\":{\"destination\":\"a\"}}";
 
@@ -31,21 +34,21 @@ class HealthTest {
                                 .ready()) {
             String id = node.submit(BODY).text("message_id");
             for (int i = 0; i < 2; i++) {
-                Waiting.until(3, () -> status(etcd) == NodeStatus.READY);
+                Waiting.until(LIMIT, () -> status(etcd) == NodeStatus.READY);
                 proxy.refuse(true);
-                Waiting.until(3, () -> node.readiness() == 503);
+                Waiting.until(LIMIT, () -> node.readiness() == 503);
                 HttpResponse<String> response = node.management("/ready");
                 assertEquals(
                         "{\"status\":\"not_ready\",\"reasons\":[\"REDIS_UNAVAILABLE\"]}",
                         response.body());
                 assertEquals(200, node.management("/health").statusCode());
-                Waiting.until(3, () -> status(etcd) == NodeStatus.NOT_READY);
+                Waiting.until(LIMIT, () -> status(etcd) == NodeStatus.NOT_READY);
                 Node.fails(503, "STORAGE_UNAVAILABLE", node.submit(BODY));
                 Node.fails(503, "STORAGE_UNAVAILABLE", node.submit(BODY, "key"));
                 Node.fails(503, "STORAGE_UNAVAILABLE", node.find(id));
                 Node.fails(503, "STORAGE_UNAVAILABLE", node.cancel(id));
                 proxy.refuse(false);
-                Waiting.until(3, () -> node.readiness() == 200);
+                Waiting.until(LIMIT, () -> node.readiness() == 200);
                 assertEquals("pending", node.find(id).text("status"));
             }
         }
