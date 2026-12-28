@@ -82,7 +82,7 @@ iterations:
   - id: "04"
     name: storage-redis
     milestone: m1-core
-    status: ready
+    status: done
     execution: loop
     spec: docs/specs/m1-core/04-storage-redis.md
     depends_on: ["02"]
@@ -93,7 +93,7 @@ iterations:
   - id: "05"
     name: etcd-metadata
     milestone: m1-core
-    status: ready
+    status: done
     execution: loop
     spec: docs/specs/m1-core/05-etcd-metadata.md
     depends_on: ["02"]
@@ -104,7 +104,7 @@ iterations:
   - id: "06"
     name: timewheel
     milestone: m1-core
-    status: ready
+    status: done
     execution: loop
     spec: docs/specs/m1-core/06-timewheel.md
     depends_on: ["02"]
@@ -115,7 +115,7 @@ iterations:
   - id: "07"
     name: membership-election
     milestone: m1-core
-    status: draft
+    status: ready
     execution: design-first
     spec: docs/specs/m1-core/07-membership-election.md
     depends_on: ["04", "05"]
