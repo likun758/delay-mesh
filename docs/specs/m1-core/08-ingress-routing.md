@@ -87,7 +87,7 @@
 | 其他 `InvalidConfigException` | `INVALID_SINK_CONFIG` |
 | 插件抛出的其他异常 | `INTERNAL_ERROR`。日志只记录异常的类型，它的信息中可能有 `sink_config` |
 
-前三种把异常的信息返回给调用方，契约保证其中没有字段的值。
+前三种把异常的信息返回给调用方，契约保证其中没有字段的值；唯一的例外是 `UnsupportedSinkException` 的信息中有 `sink_type`，它的格式已经校验过。
 
 ### 4.2 提交：没有幂等键
 
@@ -122,7 +122,7 @@
 | `DUPLICATE` | 返回 200，以及已有消息的状态 |
 | `ID_CONFLICT`、`CLOSED` | 生成新的 ID，用 `replace` 替换后重新创建；替换失败时重新读取记录。连同第 3 步的替换，一个请求最多创建 3 次 |
 | `CAPACITY_EXCEEDED` | 标记该时间轮已满 10 秒，返回 503 `CAPACITY_EXCEEDED`，不更换 |
-| 没有 Leader、连接失败、`DELETING` | 返回 503 `LEADER_UNAVAILABLE`，不更换 |
+| 没有 Leader、连接失败、`RETIRING`、`DELETING` | 返回 503 `LEADER_UNAVAILABLE`，不更换 |
 | `STORAGE_UNAVAILABLE` 和结果不明 | 返回 503 `STORAGE_UNAVAILABLE`，不更换，不取消 |
 
 `reserve` 登记成功后，创建失败的键保留在 Redis 中，调用方重试时从第 2 步继续。
@@ -159,7 +159,7 @@
 
 ### 4.5 后台取消
 
-没有幂等键且结果不明时，在 1 秒、5 秒、15 秒后各尝试一次取消，得到"已取消"或"状态冲突"后停止。"不存在"不能作为停止的依据，因为创建请求可能还没有执行。待取消的消息最多保留 10,000 条，超出时丢弃最早的并告警。时间从得到不明的结果时算起。关闭时放弃尚未执行的取消，并记录数量。
+没有幂等键且结果不明时，在 1 秒、5 秒、15 秒后各尝试一次取消，得到"已取消"或"状态冲突"后停止；时间轮已经是 `CLOSED` 时也停止，不告警，因为消息不可能再被创建。"不存在"不能作为停止的依据，因为创建请求可能还没有执行。待取消的消息最多保留 10,000 条，超出时丢弃最早的并告警。时间从得到不明的结果时算起。关闭时放弃尚未执行的取消，并记录数量。
 
 ### 4.6 查询与取消
 
@@ -191,7 +191,9 @@
 
 启动失败时不能用 `System.exit` 掩盖没有释放的线程，进程应该自行结束。
 
-收到 `SIGTERM` 后依次停止：`/ready` 返回 503 → 停止业务端口，最多等待 10 秒让正在处理的请求完成 → 停止 Controller → 关闭 `membership`，它先对全部时间轮调用 `onLost`，再撤销注册 → 停止 gRPC → 关闭存储和其他资源。09 在关闭 `membership` 之前先等待投递完成，10 在此基础上加入交接。管理端口最后停止。
+收到 `SIGTERM` 后依次停止：`/ready` 返回 503 → 停止业务端口（见下文），最多等待 10 秒让正在处理的请求完成 → 停止 Controller → 关闭 `membership`，它先对全部时间轮调用 `onLost`，再撤销注册 → 停止 gRPC → 关闭存储和其他资源。09 在关闭 `membership` 之前先等待投递完成，10 在此基础上加入交接。管理端口最后停止。
+
+**停止业务端口时不接受新的连接，但已建立的连接上仍可能收到新的请求。** 对它们返回 503 `NODE_NOT_READY`，附带 `Connection: close`。直接断开的话，调用方不知道请求是否执行过，没有幂等键时重试可能产生重复的消息。
 
 **临时的到期处理**只在 DEBUG 级别记录 `message_id`，返回 `true`。消息保持 `pending`，对账时会再次通知，因此不能使用更高的级别。
 
@@ -215,6 +217,8 @@
 - **查询和取消**的响应是需求文档中"查询时返回"的全部字段。没有值的 `business_tag`、`delivered_at` 和 `last_error` 返回 `null`，不省略。
 - **`X-Request-Id`** 接受 1 ~ 64 个字母、数字、`.`、`_` 或 `-`，否则重新生成。每个响应都带有它，包括错误响应和两个端口上的 404。
 - **503** 附带 `Retry-After: 1`。
+- 响应始终是 JSON，忽略 `Accept`，因此没有 406。
+- 同时最多处理 2,000 个业务请求，超出时不读取请求体，返回 503 `NODE_NOT_READY`。否则 Redis 很慢时，积压的请求会占满内存。
 - 路径不存在、方法不允许、内容类型不支持时返回 404、405、415，`code` 为 `INVALID_ARGUMENT`，不使用框架自带的格式。请求行或请求头不合法时（如路径中有 `%zz` 或 `%2F`，请求头过大），由 Web 容器直接拒绝，不受上述格式约束，但响应中不能有产品名称、版本和堆栈。
 - 请求的 `traceparent` 由 13 处理，这里忽略，`traceParent` 为空。
 
@@ -271,7 +275,7 @@ public final class DelayMeshServer implements AutoCloseable {
 | `GET /health` | 200 `{"status":"up"}` |
 | `GET /ready` | 200 `{"status":"ready"}`，或 503 `{"status":"not_ready","reasons":["REDIS_UNAVAILABLE"]}` |
 
-原因代码：`NOT_JOINED`（没有成功注册过，或哈希环为空）、`REDIS_UNAVAILABLE`、`SHUTTING_DOWN`。Redis 的状态每秒用一次 `loadMeta` 检查，连续 2 次失败视为不可用，成功 1 次即恢复；同一结果用 `updateStatus` 更新节点状态，它**不考虑哈希环**：新集群要有就绪的节点才会创建时间轮，否则两者互相等待。
+原因代码：`NOT_JOINED`（没有成功注册过、哈希环为空，或业务端口还没有启动）、`REDIS_UNAVAILABLE`、`SHUTTING_DOWN`。Redis 的状态用 `loadMeta` 检查，每秒开始一次，不重叠；上一次超过 1 秒时，结束后立即开始下一次。连续 2 次失败视为不可用，成功 1 次即恢复；同一结果用 `updateStatus` 更新节点状态，它**不考虑哈希环**：新集群要有就绪的节点才会创建时间轮，否则两者互相等待。
 
 业务端口只提供 `/api/v1`，管理端口只提供 `/health` 和 `/ready`，其他路径都返回 404。
 
@@ -283,7 +287,7 @@ public final class DelayMeshServer implements AutoCloseable {
 
 | 字段 | 规则 |
 |---|---|
-| 请求体 | 不超过 128 KB，超出返回 413。没有 `Content-Length` 时，读到上限就不再保留后面的内容，内存占用不随请求体增大 |
+| 请求体 | 不超过 128 KB，超出返回 413。没有 `Content-Length` 时，读到上限就不再保留后面的内容，内存占用不随请求体增大。后者适用于两个端口上的所有方法和内容类型，它们仍按 §5.1 返回 404、405 或 415；Spring Boot 默认会解析表单和 multipart，必须关闭 |
 | `payload` | 标准 Base64，可以为空；解码后不超过 64 KB，超出返回 413 |
 | `sink_type` | 1 ~ 32 个小写字母、数字或连字符 |
 | `sink_config` | JSON 对象，规范化（§6.4）后不超过 16 KB，超出返回 `INVALID_SINK_CONFIG` |
@@ -341,6 +345,7 @@ public final class DelayMeshServer implements AutoCloseable {
 使用[技术方案 §14.3](../../init/03-technical-design.md#143-配置) 中以下前缀的配置项：`DELAYMESH_CLUSTER_NAME`、`NODE_ID`、`ADVERTISED_HOST`、三个端口、`ETCD_*`、`REDIS_*`、`TIMEWHEEL*`、`STATUS_RETENTION`、`SINK_<TYPE>_*` 和 `LOG_LEVEL`。
 
 - 在 `application.yml` 中使用相同的名称，如 `DELAYMESH_HTTP_PORT: 8080`。空字符串视为没有配置。
+- 配置的值按原样使用，不解析 `${...}`，也不去掉密码和 Sink 配置前后的空白，后者也可能是密钥。Spring 默认会解析占位符，密码中恰好有 `${` 时，它会改变密码，或在报错时输出密码。
 - `DELAYMESH_STATUS_RETENTION` 是整数加单位 `s`、`m`、`h` 或 `d`，必须大于 0，不超过 365 天。
 - `DELAYMESH_SINK_<TYPE>_<名称>` 提供给类型为 `<type>` 的 Sink，键是名称的小写形式，下划线转换为连字符。例如 `DELAYMESH_SINK_TEST_MAX_SIZE` 对应 `test` 的 `max-size`。
 - `DELAYMESH_ETCD_ENDPOINTS` 中每个地址的格式是 `http://主机:端口`，`DELAYMESH_REDIS_NODES` 是 `主机:端口`。
@@ -373,7 +378,7 @@ public final class DelayMeshServer implements AutoCloseable {
 
 | 编号 | 验收项 | 判定方式 |
 |---|---|---|
-| 1 | 三个接口的成功和每种错误码符合 OpenAPI 文件 | 启动进程，逐项请求；响应按 OpenAPI 校验 |
+| 1 | 三个接口的成功和每种错误码符合 OpenAPI 文件 | 启动进程，逐项请求；响应按 OpenAPI 校验。发送超过堆内存的 JSON 和表单后，节点仍然可用 |
 | 2 | §4.2 ~ §4.4 表格中的每一行都有用例 | 用可以指定结果的 `LeaderOperations` 测试 |
 | 3 | 100 个并发请求使用同一个幂等键，分别发给两个节点，只创建一条消息 | 真实的 Redis 和 ETCD |
 | 4 | 在 `reserve` 和 `create` 之间中断后重试，返回原来的 `message_id` 和到期时间；登记的到期时间早于 6 天前时，返回新的 ID，到期时间为当前时间，幂等键随后对应新的 ID | 预先写入幂等记录，与中断后留下的数据相同 |
@@ -385,8 +390,10 @@ public final class DelayMeshServer implements AutoCloseable {
 | 10 | 时钟回拨 500 毫秒时等待，5 秒时返回 503，追平后恢复 | 可控时钟 |
 | 11 | Redis 停止后 3 秒内 `/ready` 返回 503，ETCD 中的节点状态随之改变，恢复后 3 秒内返回 200；ETCD 停止时 `/ready` 保持 200 | 集成测试 |
 | 12 | 业务端口访问不到 `/ready`，管理端口访问不到 `/api/v1` | 集成测试 |
-| 13 | 启动失败时，已创建的资源全部释放；停止后没有残留的非守护线程 | 分别让每一步失败 |
-| 14 | 日志和错误响应中没有 payload、`sink_config`、密码和内部地址 | 两个节点分别把所有日志的级别设为 DEBUG 和 TRACE（`LOGGING_LEVEL_ROOT`），并单独打开 §9 中的下级日志，用特定的字符串提交、查询和取消后搜索日志和全部响应，包括它的 Base64 和十六进制形式。Redis 和 ETCD 使用用户名和密码 |
+| 13 | 启动失败时，已创建的资源全部释放；停止后没有残留的非守护线程 | 分别让每一步失败；配置中有 `${` 时保持原样；停止期间，在已建立的连接上发送请求得到 503 |
+| 14 | 日志和错误响应中没有 payload、`sink_config`、密码和内部地址 | 两个节点分别把所有日志的级别设为 DEBUG 和 TRACE（`LOGGING_LEVEL_ROOT`），并单独打开 §9 中的下级日志，用特定的字符串提交、查询和取消后搜索日志和全部响应，包括它的 Base64 和十六进制形式。Redis 和 ETCD 使用用户名和密码，密码中有 `${`，Redis 的密码以空格结尾 |
+
+以下规则由模块自己的单元测试验证：同时最多 2,000 个业务请求；Redis 没有响应时检查的间隔；后台取消遇到 `CLOSED`；multipart 已关闭。
 
 ---
 

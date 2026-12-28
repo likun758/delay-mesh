@@ -21,8 +21,11 @@ class LogTest {
     private static final String PAYLOAD = "payload-Kq77";
 
     private static final String CONFIG = "config-Zt5588";
-    private static final String REDIS_PASSWORD = "redis-Vb9012";
-    private static final String ETCD_PASSWORD = "etcd-Hj3456";
+
+    /** A placeholder and a blank at the end, both of which belong to the password. */
+    private static final String REDIS_PASSWORD = "redis-${Vb} ";
+
+    private static final String ETCD_PASSWORD = "etcd-${Hj}34";
 
     @Test
     void theLogContainsNoSecrets() {
@@ -75,6 +78,7 @@ class LogTest {
             for (Node node : List.of(first, second)) {
                 assertTrue(node.log().contains("DEBUG"), "the log level is not DEBUG");
                 assertClean(node.log(), secrets);
+                assertClean(node.log(), List.of(REDIS_PASSWORD.strip()));
             }
             assertTrue(second.log().contains("TRACE"), "the log level is not TRACE");
             for (Node.Reply reply : replies) {

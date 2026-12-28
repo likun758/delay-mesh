@@ -282,7 +282,7 @@ class NodesTest {
             do {
                 id = first.submit(BODY).text("message_id");
             } while (!leaders.get(twId(id)).equals("node-2"));
-            second.close();
+            second.kill();
             assertEquals("pending", first.find(id).text("status"));
             Node.Reply reply = first.cancel(id);
             assertEquals(503, reply.status());

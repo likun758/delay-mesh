@@ -23,6 +23,7 @@ import java.util.TreeSet;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -244,14 +245,25 @@ class ApiTest {
     }
 
     /** More than the heap of the node, without a Content-Length. */
-    @Test
-    void doesNotKeepALargeBody() throws IOException {
-        try (Socket socket = new Socket("127.0.0.1", NODE.httpPort)) {
+    @Timeout(60)
+    @ParameterizedTest
+    @CsvSource({
+        "false, POST /api/v1/messages, application/json",
+        "false, POST /api/v1/messages, application/x-www-form-urlencoded",
+        "false, DELETE /api/v1/messages/1-1, application/x-www-form-urlencoded",
+        "true, DELETE /health, application/x-www-form-urlencoded"
+    })
+    void doesNotKeepALargeBody(boolean management, String target, String type) throws IOException {
+        int port = management ? NODE.managementPort : NODE.httpPort;
+        try (Socket socket = new Socket("127.0.0.1", port)) {
             socket.setSoTimeout(10_000);
             OutputStream out = socket.getOutputStream();
             String head =
-                    "POST /api/v1/messages HTTP/1.1\r\nHost: localhost\r\n"
-                            + "Content-Type: application/json\r\n"
+                    target
+                            + " HTTP/1.1\r\nHost: localhost\r\n"
+                            + "Content-Type: "
+                            + type
+                            + "\r\n"
                             + "Transfer-Encoding: chunked\r\n\r\n";
             out.write(head.getBytes(StandardCharsets.US_ASCII));
             byte[] size = "100000\r\n".getBytes(StandardCharsets.US_ASCII);

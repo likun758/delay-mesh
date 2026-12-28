@@ -158,11 +158,16 @@ final class Node implements AutoCloseable {
         process.destroy();
     }
 
+    /** Ends the process at once, as {@code kill -9} does. */
+    void kill() {
+        process.destroyForcibly();
+        exit(10);
+    }
+
     @Override
     public void close() {
         if (process != null) {
-            process.destroyForcibly();
-            exit(10);
+            kill();
         }
     }
 

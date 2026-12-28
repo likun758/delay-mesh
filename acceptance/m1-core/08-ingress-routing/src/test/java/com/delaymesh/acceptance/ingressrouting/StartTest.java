@@ -12,8 +12,11 @@ import com.delaymesh.cluster.etcd.EtcdStore;
 import com.delaymesh.server.DelayMeshServer;
 import java.io.IOException;
 import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
@@ -40,6 +43,7 @@ class StartTest {
     @ParameterizedTest
     @CsvSource({
         "DELAYMESH_HTTP_PORT, Lm42",
+        "DELAYMESH_HTTP_PORT, ${Lm42}",
         "DELAYMESH_GRPC_PORT, 65536",
         "DELAYMESH_CLUSTER_NAME, Lm42_",
         "DELAYMESH_NODE_ID, Lm42/a",
@@ -148,20 +152,27 @@ class StartTest {
                     DELAYMESH_ETCD_ENDPOINTS: "%s"
                     DELAYMESH_MANAGEMENT_PORT: %d
                     DELAYMESH_HTTP_PORT: %d
-                    DELAYMESH_SINK_PICKY_SINK_FROM_FILE: yes
+                    DELAYMESH_SINK_PICKY_SINK_FROM_FILE: "a${user.name}b${et}"
                     """
                             .formatted(
                                     node.settings.remove("DELAYMESH_ETCD_ENDPOINTS"),
                                     node.managementPort,
                                     port));
             node.settings.remove("DELAYMESH_MANAGEMENT_PORT");
+            node.with("DELAYMESH_SINK_PICKY_SINK_FROM_ENVIRONMENT", "c${user.name}d${et}");
             // The environment takes precedence over the file, so this port is used.
             node.start().ready();
             String body =
                     "{\"delay_seconds\":60,\"sink_type\":\"picky-sink\","
                             + "\"sink_config\":{\"mode\":\"settings\"}}";
             Node.Reply reply = node.submit(body);
-            assertTrue(reply.text("message").contains("from-file="), reply.text("message"));
+            // Placeholders are kept, because a password may look like one.
+            for (String expected :
+                    List.of(
+                            "from-file=a${user.name}b${et}",
+                            "from-environment=c${user.name}d${et}")) {
+                assertTrue(reply.text("message").contains(expected), reply.text("message"));
+            }
         }
     }
 
@@ -174,6 +185,11 @@ class StartTest {
         }
     }
 
+    private static void ask(Socket socket) throws IOException {
+        String request = "GET /api/v1/messages/1-1 HTTP/1.1\r\nHost: localhost\r\n" + "\r\n";
+        socket.getOutputStream().write(request.getBytes(StandardCharsets.US_ASCII));
+    }
+
     @Test
     void finishesRunningRequestsBeforeItStops() throws Exception {
         String cluster = Node.cluster();
@@ -181,14 +197,31 @@ class StartTest {
                 "{\"delay_seconds\":600,\"sink_type\":\"picky-sink\","
                         + "\"sink_config\":{\"mode\":\"slow\"}}";
         try (Node node = new Node(cluster, "node-1").start().ready();
-                EtcdStore etcd = Services.etcd(cluster)) {
+                EtcdStore etcd = Services.etcd(cluster);
+                Socket kept = new Socket("127.0.0.1", node.httpPort)) {
+            kept.setSoTimeout(5_000);
+            ask(kept);
+            StringBuilder found = new StringBuilder();
+            while (found.indexOf("}") < 0) {
+                int next = kept.getInputStream().read();
+                assertTrue(next >= 0, found::toString);
+                found.append((char) next);
+            }
+            assertTrue(found.toString().startsWith("HTTP/1.1 404"), found::toString);
             CompletableFuture<Node.Reply> running =
                     CompletableFuture.supplyAsync(() -> node.submit(slow));
             Waiting.sleep(1_000);
             node.terminate();
-            Waiting.until(1, () -> node.management("/ready").body().contains("SHUTTING_DOWN"));
+            Waiting.until(2, () -> node.management("/ready").body().contains("SHUTTING_DOWN"));
             assertEquals(200, node.management("/health").statusCode());
             Waiting.until(5, () -> refuses(node));
+            // A client with an open connection has to learn that nothing was done.
+            ask(kept);
+            String refused =
+                    new String(kept.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            assertTrue(refused.contains("HTTP/1.1 503"), refused);
+            assertTrue(refused.contains("NODE_NOT_READY"), refused);
+            assertTrue(refused.toLowerCase(Locale.ROOT).contains("connection: close"), refused);
             assertEquals(201, running.get().status());
             node.exit(20);
             assertTrue(
