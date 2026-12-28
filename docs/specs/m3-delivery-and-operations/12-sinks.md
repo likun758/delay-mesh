@@ -76,7 +76,7 @@
 
 以下几点由 OkHttp 的行为决定，只设置它的超时和重试开关并不够：
 
-- **域名解析在单独的线程中进行**，等待不超过剩余的时限，超时返回 `HTTP_TIMEOUT`。OkHttp 的整体超时不能中断正在进行的解析。同一个域名同时只解析一次，其他请求等待同一个结果，否则一个很慢的域名会占满名额，影响其他下游。同时解析的域名最多 200 个，达到上限时返回 `HTTP_DNS_FAILED`。
+- **域名解析在单独的线程中进行**，等待不超过剩余的时限，超时返回 `HTTP_TIMEOUT`。OkHttp 的整体超时不能中断正在进行的解析。同一个域名同时只解析一次，其他请求等待同一个结果，否则一个很慢的域名会占满名额，影响其他下游。同时解析的域名最多 200 个，达到上限时返回 `HTTP_DNS_FAILED`。调用方如果提交大量解析很慢的不同域名，仍能占满名额，这需要用名单防止。
 - **收到 `503` 和 `Retry-After: 0` 时，OkHttp 会立即再发送一次**，关闭自动重试也不能阻止，因此要在它处理响应之前去掉这个 Header。
 - **有的响应会让 OkHttp 抛出异常而不是返回**：没有使用代理时的 `407`，以及 `Content-Length` 不为 0 的 `204`、`205`。后者在网络拦截器之前抛出。因此状态码从 `EventListener.responseHeadersEnd` 取得，只要取得了就由它决定结果，否则已经送达的消息会再次投递。
 - **只使用 HTTP/1.1**。使用 HTTP/2 时，收到 `421` 可能自动再发送一次。
@@ -173,7 +173,7 @@ public record KafkaSinkConfig(
 
 第三方的环境变量同时符合多个已加载的 `<TYPE>` 时，属于最长的一个。`DELAYMESH_SINK_SIGNING_KEY` 只提供给 `http`。
 
-没有配置 `allowed-hosts` 或 `allowed-bootstrap` 时，启动时各输出一条警告，包含对应的环境变量名，其他日志中不出现它们。
+没有配置 `allowed-hosts` 或 `allowed-bootstrap` 时，启动时各输出一条警告，包含对应的环境变量名。正常启动时，其他日志中不出现它们。
 
 两个配置类型的 `toString()` 不包含 URL、Kafka 的 `key` 和 Header。
 
@@ -212,7 +212,7 @@ v1=a7793944a9d2f21aa4d79d14ca8540ef31daaa6eeae48e0bdf7982333a0e26b9
 
 只包含固定的说明文字和状态码，不包含 URL、Header、响应体、异常原文和 Kafka 的连接配置。
 
-无论日志级别如何设置，`org.apache.kafka` 的日志都关闭：它在 INFO 输出 Producer 的全部参数，在 WARN 和 ERROR 输出 Broker 的地址和 topic，这些都是 `sink_config` 的内容。失败的原因由错误码说明。
+无论日志级别如何设置，`org.apache.kafka` 的日志都关闭：它在 INFO 输出 Producer 的全部参数，在 WARN 和 ERROR 输出 Broker 的地址和 topic，这些都是 `sink_config` 的内容。失败的原因由错误码说明；返回 `KAFKA_ERROR` 时，Sink 自己记录异常及其原因的类名，不记录异常的内容。
 
 ---
 
