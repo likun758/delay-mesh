@@ -290,6 +290,7 @@ class IdempotentTest {
                 rejected(Reason.STORAGE_TIMEOUT, ErrorCode.STORAGE_UNAVAILABLE),
                 rejected(Reason.STORAGE_UNAVAILABLE, ErrorCode.STORAGE_UNAVAILABLE),
                 rejected(Reason.NOT_LEADER, ErrorCode.LEADER_UNAVAILABLE),
+                rejected(Reason.RETIRING, ErrorCode.LEADER_UNAVAILABLE),
                 rejected(Reason.DELETING, ErrorCode.LEADER_UNAVAILABLE),
                 rejected(Reason.CAPACITY_EXCEEDED, ErrorCode.CAPACITY_EXCEEDED));
     }
