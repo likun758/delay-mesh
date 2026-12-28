@@ -30,7 +30,7 @@
 
 ## 2. 端到端场景
 
-`acceptance/m2-high-availability/e2e/run.sh` 启动三个独立的 JVM 进程，用 Toxiproxy 制造网络故障：
+`acceptance/m2-high-availability/e2e/run.sh` 启动三个独立的 JVM 进程，用代理制造网络故障：
 
 | 编号 | 场景 | 通过标准 |
 |---|---|---|
