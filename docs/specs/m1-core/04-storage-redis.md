@@ -73,7 +73,7 @@
 3. 读取 `maxmemory-policy`，不是 `noeviction` 时输出告警，内容包含 `maxmemory-policy`。托管的 Redis 可能禁止 `CONFIG` 命令，此时只提示无法检查；
 4. 加载全部脚本。执行时返回 `NOSCRIPT` 则改为发送脚本全文，例如 Redis 重启或主从切换之后。
 
-**Redis 暂时连接不上时不算启动失败**，`init` 在 5 秒内返回，后台持续重连，期间的操作抛出 `StorageUnavailableException`。版本检查推迟到首次连接成功之后：检查通过前不执行任何操作，版本过低时记录错误日志，所有操作继续抛出 `StorageUnavailableException`。
+**Redis 暂时连接不上时不算启动失败**，`init` 在 5 秒内返回，后台持续重连，期间的操作抛出 `StorageUnavailableException`。版本检查推迟到首次连接成功之后：检查通过前不执行任何操作，版本过低时记录错误日志，所有操作继续抛出 `StorageUnavailableException`。首次连接建立后检查失败时（例如连接又断开），立即再试一次，`init` 在上述 5 秒内等待它的结果：集群刚连接时偶尔会断开，否则 Redis 明明可用，启动后的第一批操作却会失败。
 
 密码错误也不算启动失败：它可能在运行中修正，按 §4.4 处理。
 
