@@ -31,6 +31,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 
 /** Check 7: many threads and two processes work on the same messages for a minute. */
@@ -38,7 +39,11 @@ class ConcurrencyTest {
     private static final int THREADS = 50;
     private static final int MESSAGES = 5_000;
 
+    /** After so many steps, the threads leave the oldest message and add a new one. */
+    private static final int STEPS_PER_MESSAGE = 50;
+
     private final Set<String> ended = ConcurrentHashMap.newKeySet();
+    private final AtomicLong steps = new AtomicLong();
     private final AtomicInteger created = new AtomicInteger();
     private final AtomicInteger attempts = new AtomicInteger();
     private final AtomicInteger recorded = new AtomicInteger();
@@ -69,7 +74,10 @@ class ConcurrencyTest {
             }
             Map<String, Integer> counts = Consistency.check(servers.commands(0), cluster);
             assertEquals(created.get(), counts.values().stream().mapToInt(i -> i).sum());
-            assertEquals(5, counts.size(), () -> "not every status occurs: " + counts);
+            assertEquals(
+                    5,
+                    counts.size(),
+                    () -> "not every status occurs after " + steps + " steps: " + counts);
             assertTrue(attempts.get() > 1_000, () -> "only " + attempts + " attempts");
             assertTrue(recorded.get() > 0 && recorded.get() < attempts.get());
         }
@@ -114,7 +122,9 @@ class ConcurrencyTest {
 
     private void step(StoragePlugin storage) {
         ThreadLocalRandom random = ThreadLocalRandom.current();
-        MessageRef ref = ref(random.nextInt(1, MESSAGES + 1));
+        // With the same messages all the time, a fast computer would bring all of them to an end.
+        int oldest = (int) (steps.incrementAndGet() / STEPS_PER_MESSAGE);
+        MessageRef ref = ref(oldest + random.nextInt(1, MESSAGES + 1));
         // Also other hours, so that the time buckets change.
         long due = System.currentTimeMillis() + random.nextInt(4) * Messages.HOUR;
         switch (random.nextInt(8)) {
