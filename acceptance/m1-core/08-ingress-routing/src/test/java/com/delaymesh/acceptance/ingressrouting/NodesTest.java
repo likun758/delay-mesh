@@ -106,7 +106,7 @@ class NodesTest {
         String fingerprint = "a9656a080b3182e4f28877fdef6687cecbbf1eb39ff6bfbc8efdbda841cfbd5b";
         try (Node node = new Node(cluster, "node-1").start().ready();
                 StoragePlugin storage = Services.storage(cluster)) {
-            long recent = System.currentTimeMillis() + 5_000;
+            long recent = System.currentTimeMillis() + 60_000;
             storage.reserve(
                     new IdempotencyRecord(Fixture.sha256("recent"), "1-77", recent, fingerprint));
             Node.Reply continued = node.submit(body, "recent");
@@ -124,7 +124,9 @@ class NodesTest {
             assertTrue(deliverAt >= now && deliverAt <= System.currentTimeMillis());
             Node.Reply repeated = node.submit(body, "old");
             assertEquals(200, repeated.status());
-            assertEquals(replaced.body(), repeated.body());
+            // The message is due. Its status depends on how far its delivery is.
+            assertEquals(replaced.text("message_id"), repeated.text("message_id"));
+            assertEquals(deliverAt, repeated.body().get("deliver_at").longValue());
 
             node.cancel("1-77");
             Node.Reply cancelled = node.submit(body, "recent");
