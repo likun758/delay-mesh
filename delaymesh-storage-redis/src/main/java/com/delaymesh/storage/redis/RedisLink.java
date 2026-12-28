@@ -103,6 +103,12 @@ final class RedisLink {
             }
             lastFailure = e;
             failedAttempts++;
+            if (opened != null && failedAttempts == 1 && !executor.isShutdown()) {
+                // Redis can be reached, and this may be over at once. The start still waits.
+                log.warn("The check of the new connection to Redis has failed, trying again", e);
+                connect();
+                return;
+            }
             if (failedAttempts == 1 && !executor.isShutdown()) {
                 log.warn("Cannot connect to Redis, trying again in the background", e);
             }
