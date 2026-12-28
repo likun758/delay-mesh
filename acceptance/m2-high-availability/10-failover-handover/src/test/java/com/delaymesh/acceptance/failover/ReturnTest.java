@@ -185,6 +185,46 @@ class ReturnTest {
         assertEquals(before, leaders());
     }
 
+    /** At first, everybody seems to be there. */
+    @Test
+    void waitsForARegistrationThatEndsAfterTheInterruption() {
+        assertTrue(a.active());
+        a.cut();
+        Waiting.until(
+                Cluster.SOON, () -> !a.membership().connected(), () -> "a is still connected");
+        a.connect();
+        Waiting.until(Cluster.LIMIT, () -> a.membership().connected(), () -> "a is disconnected");
+        Waiting.sleep(1_000);
+        b.disconnect();
+        Waiting.sleep(3_000);
+        assertEquals(before, leaders());
+        b.connect();
+        Waiting.until(
+                Cluster.LIMIT,
+                () -> cluster.registered().size() == 3,
+                () -> "registered " + cluster.registered());
+        Waiting.sleep(6_000);
+        assertEquals(before, leaders());
+    }
+
+    /** Each interruption is a reason to wait, but not again and again for the same node. */
+    @Test
+    void repeatedInterruptionsDoNotPreventAFailover() {
+        b.crash();
+        long start = System.nanoTime();
+        while ("b".equals(cluster.wheel(3).leader())) {
+            assertTrue(System.nanoTime() - start < 20_000_000_000L, "is still not replaced");
+            a.cut();
+            Waiting.until(
+                    Cluster.SOON, () -> !a.membership().connected(), () -> "a is still connected");
+            Waiting.sleep(200);
+            a.connect();
+            Waiting.until(
+                    Cluster.LIMIT, () -> a.membership().connected(), () -> "a is disconnected");
+            Waiting.sleep(1_500);
+        }
+    }
+
     /** Another process has the name of the former one, which therefore does not exist any more. */
     @Test
     void doesNotWaitForANodeThatHasRestarted() {
