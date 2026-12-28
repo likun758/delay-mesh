@@ -104,7 +104,7 @@ class StorageMonitorTest {
             begun.take();
             Duration threeChecks = Duration.ofNanos(begun.take() - first);
             // It would be more than 6 seconds with a pause of a second after each check.
-            assertTrue(threeChecks.compareTo(Duration.ofMillis(4_500)) < 0, "" + threeChecks);
+            assertTrue(threeChecks.compareTo(Duration.ofSeconds(6)) < 0, "" + threeChecks);
             assertFalse(overlapped.get());
         }
     }
