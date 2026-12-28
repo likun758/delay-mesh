@@ -132,7 +132,10 @@
 1. `leaderOf` 为空时，结果为没有 Leader；
 2. Leader 的 `nodeId` 与本节点相同时直接调用本地实现，否则通过 `LeaderClients` 转发；
 3. 收到 `NOT_LEADER` 时，用附带的信息更新 `ClusterView`；对方告知的 `epoch` 更大时，向新的 Leader 重试一次，否则视为没有 Leader；
-4. 收到 `RETIRING` 时，用附带的哈希环更新 `ClusterView`。
+4. 收到 `RETIRING` 时，用附带的哈希环更新 `ClusterView`；
+5. **本地执行被拒绝为 `NOT_LEADER`，而 `leaderOf` 仍指向本节点时，询问另一个节点**：把请求转发给哈希环中按顺序第一个 Leader 不是本节点的时间轮的 Leader。它正好是新的 Leader 时直接执行；它回答 `NOT_LEADER` 时按第 3 步处理。没有其他已知节点时视为没有 Leader。
+
+第 5 步用于与 ETCD 断开的旧 Leader：时间轮已被接管，但它的副本不再更新，没有其他途径得知新的 Leader。`NOT_LEADER` 表示没有写入，因此可以再次转发。一个请求最多执行 3 次：本地、另一个节点、新的 Leader。
 
 **结果不明**是指异常的 `maybeExecuted()` 为真。本地执行时，`StorageUnavailableException` 转换为拒绝 `STORAGE_UNAVAILABLE`；`StorageTimeoutException` 和没有预料到的异常转换为 `STORAGE_TIMEOUT`，后者同时记录错误日志：不能证明没有写入，就按结果不明处理。
 

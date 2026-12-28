@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.delaymesh.common.ErrorCode;
+import com.delaymesh.common.HashRing;
 import com.delaymesh.common.Leadership;
 import com.delaymesh.common.TimeWheelLifecycle;
 import com.delaymesh.rpc.LeaderOperations;
@@ -261,6 +262,86 @@ class LeaderTest {
             Fixture.fails(ErrorCode.LEADER_UNAVAILABLE, () -> other.submit("key"));
             assertEquals(1, other.clients.creates.size());
         }
+    }
+
+    /** Time wheel 1 has a new Leader, but this node still believes to lead it. */
+    private Fixture replaced() {
+        Fixture other = new Fixture().local(2);
+        other.view.setLeader(Fixture.leadership("2", "node-2", Fixture.EPOCH));
+        other.view.setRing(new HashRing(2, List.of("1", "2")));
+        other.storage.takeOver("1", Fixture.EPOCH + 1);
+        return other;
+    }
+
+    private static CreateCommand forTheFirst(CreateCommand command) {
+        assertEquals("1", command.ref().twId());
+        return command;
+    }
+
+    /** Without ETCD, nobody tells a former Leader who has replaced it. */
+    @Test
+    void aFormerLeaderAsksAnotherNode() {
+        try (Fixture other = replaced()) {
+            Leadership next = Fixture.leadership("1", "node-3", Fixture.EPOCH + 1);
+            other.clients.onCreate =
+                    (node, command) -> {
+                        if (node.equals("node-2")) {
+                            throw Rejections.notLeader(next);
+                        }
+                        return other.storage.create(forTheFirst(command), Fixture.EPOCH + 1);
+                    };
+            other.clients.onCancel = (node, ref) -> other.storage.cancel(ref, Fixture.EPOCH + 1);
+            String id = other.submit(keyOfTheFirst(other)).messageId();
+            assertEquals(
+                    List.of("node-2", "node-3"),
+                    other.clients.creates.stream().map(Clients.Call::node).toList());
+            assertEquals(next, other.view.leaderOf("1").orElseThrow());
+            // It is known now.
+            other.router.messageService().cancel(id);
+            assertEquals(
+                    List.of("node-3"),
+                    other.clients.cancels.stream().map(Clients.Call::node).toList());
+        }
+    }
+
+    @Test
+    void theOtherNodeMayBeTheNewLeader() {
+        try (Fixture other = replaced()) {
+            other.clients.onCreate =
+                    (node, command) ->
+                            other.storage.create(forTheFirst(command), Fixture.EPOCH + 1);
+            other.submit(keyOfTheFirst(other));
+            assertEquals(1, other.clients.creates.size());
+        }
+    }
+
+    @Test
+    void asksOnlyOneOtherNode() {
+        try (Fixture other = replaced()) {
+            other.clients.onCreate =
+                    (node, command) -> {
+                        throw Rejections.notLeader(null);
+                    };
+            Fixture.fails(ErrorCode.LEADER_UNAVAILABLE, () -> other.submit(keyOfTheFirst(other)));
+            assertEquals(1, other.clients.creates.size());
+            // The other time wheel now belongs to this node as well, so that nobody is left to ask.
+            other.view.setLeader(Fixture.leadership("2", "node-1", Fixture.EPOCH));
+            Fixture.fails(ErrorCode.LEADER_UNAVAILABLE, () -> other.submit(keyOfTheFirst(other)));
+            assertEquals(1, other.clients.creates.size());
+        }
+    }
+
+    /** Returns a key for which the message is already registered in time wheel 1. */
+    private static String keyOfTheFirst(Fixture other) {
+        String key = "key-1";
+        String hash = Fixture.sha256(key);
+        if (other.storage.findIdempotency(hash).isEmpty()) {
+            try (Fixture same = new Fixture().remote(1)) {
+                same.submit(key);
+                other.storage.reserve(same.storage.findIdempotency(hash).orElseThrow());
+            }
+        }
+        return key;
     }
 
     @Test
