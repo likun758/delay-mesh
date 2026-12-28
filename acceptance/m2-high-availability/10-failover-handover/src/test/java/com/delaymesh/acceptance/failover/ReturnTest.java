@@ -1,0 +1,143 @@
+// Copyright The DelayMesh Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.delaymesh.acceptance.failover;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.delaymesh.acceptance.failover.Cluster.Node;
+import com.delaymesh.cluster.etcd.TimeWheelStatus;
+import com.delaymesh.common.SwitchReason;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/** Section 4.2: the nodes come back one after the other when ETCD was away. */
+class ReturnTest {
+    private final Cluster cluster = new Cluster();
+    private final Node a = cluster.start("a");
+    private final Node b = cluster.start("b");
+    private final Node c = cluster.start("c");
+
+    /** The Leader and the epoch of each time wheel. */
+    private Map<String, String> before;
+
+    /** Time wheels 1 and 2 belong to a, 3 to b and 4 to c. */
+    @BeforeEach
+    void spread() {
+        cluster.lead(3, b);
+        cluster.lead(4, c);
+        Waiting.until(
+                Cluster.SOON,
+                () -> a.events.containsAll(List.of("-3@1", "-4@1")),
+                () -> "a was told " + a.events);
+        a.events.clear();
+        before = leaders();
+    }
+
+    @AfterEach
+    void close() {
+        cluster.close();
+    }
+
+    private Map<String, String> leaders() {
+        Map<String, String> leaders = new TreeMap<>();
+        cluster.wheels()
+                .forEach((id, wheel) -> leaders.put(id, wheel.leader() + "@" + wheel.epoch()));
+        return leaders;
+    }
+
+    private void disconnectAll() {
+        for (Node node : List.of(a, b, c)) {
+            node.cut();
+        }
+        for (Node node : List.of(a, b, c)) {
+            node.disconnect();
+        }
+        assertEquals(Map.of(), cluster.registered());
+    }
+
+    private void untilController(Node node) {
+        Waiting.until(Cluster.LIMIT, node::active, () -> node.id + " is not the Controller");
+    }
+
+    @Test
+    void nothingChangesWhenAllComeBack() {
+        disconnectAll();
+        a.connect();
+        untilController(a);
+        Waiting.sleep(3_000);
+        b.connect();
+        c.connect();
+        Waiting.until(
+                Cluster.LIMIT,
+                () -> cluster.registered().size() == 3,
+                () -> "registered " + cluster.registered());
+        Waiting.sleep(12_000);
+        assertEquals(before, leaders());
+        for (Node node : List.of(a, b, c)) {
+            assertTrue(
+                    node.events.stream().noneMatch(event -> event.startsWith("-")),
+                    node.events::toString);
+        }
+    }
+
+    /** Check 8. */
+    @Test
+    void replacesOnlyTheNodeThatIsMissing() {
+        disconnectAll();
+        a.connect();
+        untilController(a);
+        Waiting.sleep(3_000);
+        assertEquals(before, leaders());
+        b.connect();
+        // Even now it waits: usually, all nodes come back at almost the same time.
+        Waiting.sleep(3_000);
+        assertEquals(before, leaders());
+        Waiting.until(
+                Duration.ofSeconds(9),
+                () ->
+                        !"c".equals(cluster.wheel(4).leader())
+                                && cluster.wheel(4).status() == TimeWheelStatus.RUNNING,
+                () -> "time wheel " + cluster.wheel(4));
+        assertEquals(3, cluster.wheel(4).epoch());
+        assertEquals(SwitchReason.FAILOVER, cluster.wheel(4).switchReason());
+        for (int i = 1; i <= 3; i++) {
+            assertEquals(before.get("" + i), leaders().get("" + i));
+        }
+    }
+
+    @Test
+    void doesNotWaitForever() {
+        disconnectAll();
+        a.connect();
+        untilController(a);
+        Waiting.sleep(6_000);
+        assertEquals(before, leaders());
+        cluster.until(
+                Duration.ofSeconds(9),
+                wheel -> "a".equals(wheel.leader()) && wheel.status() == TimeWheelStatus.RUNNING);
+        assertEquals(before.get("1"), leaders().get("1"));
+    }
+
+    /** The one that was away for longer than the others finds its time wheels gone. */
+    @Test
+    void aNodeThatComesBackLaterStopsItsTimeWheels() {
+        b.disconnect();
+        Waiting.until(
+                Cluster.SOON,
+                () -> !"b".equals(cluster.wheel(3).leader()),
+                () -> "time wheel " + cluster.wheel(3));
+        Waiting.sleep(1_000);
+        String lost = "-3@2";
+        assertTrue(!b.events.contains(lost), "cannot know it yet");
+        b.connect();
+        Waiting.until(Cluster.LIMIT, () -> b.events.contains(lost), () -> "told " + b.events);
+        assertEquals(3, cluster.wheel(3).epoch());
+    }
+}
