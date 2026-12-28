@@ -5,6 +5,7 @@ package com.delaymesh.server;
 
 import com.delaymesh.cluster.ClusterConfig;
 import com.delaymesh.cluster.etcd.EtcdConfig;
+import com.delaymesh.delivery.DeliveryConfig;
 import com.delaymesh.timewheel.TimeWheelConfig;
 import java.util.Map;
 
@@ -17,6 +18,7 @@ import java.util.Map;
  * @param etcd how to reach ETCD
  * @param redis the settings of the Redis plugin
  * @param timeWheels the limits of the time wheels
+ * @param delivery the limits of the delivery
  * @param logLevel the level of the loggers of DelayMesh, null if it is not set
  * @param hasUnsupportedTokens whether somebody expects the API to be protected
  */
@@ -27,6 +29,7 @@ record ServerSettings(
         EtcdConfig etcd,
         Map<String, String> redis,
         TimeWheelConfig timeWheels,
+        DeliveryConfig delivery,
         String logLevel,
         boolean hasUnsupportedTokens) {
 
