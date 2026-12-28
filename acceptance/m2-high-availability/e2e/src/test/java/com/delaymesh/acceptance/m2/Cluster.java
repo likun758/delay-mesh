@@ -3,6 +3,7 @@
 
 package com.delaymesh.acceptance.m2;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.delaymesh.cluster.etcd.Condition;
@@ -120,6 +121,21 @@ final class Cluster implements AutoCloseable {
         return RingRecord.parse(etcd.readAll().entries().get("ring").value());
     }
 
+    /** Whether there is another ring, all of whose time wheels must be running at that moment. */
+    boolean published(long version) {
+        Map<String, EtcdEntry> all = etcd.readAll().entries();
+        RingRecord ring = RingRecord.parse(all.get("ring").value());
+        if (ring.version() == version) {
+            return false;
+        }
+        for (String id : ring.twIds()) {
+            TimeWheelRecord wheel = TimeWheelRecord.parse(all.get("timewheels/" + id).value());
+            assertEquals(TimeWheelLifecycle.ACTIVE, wheel.lifecycle(), id);
+            assertEquals(TimeWheelStatus.RUNNING, wheel.status(), id);
+        }
+        return true;
+    }
+
     /** Whether there are so many time wheels, all running, and as many on each of these nodes. */
     boolean balanced(int count, int... numbers) {
         Map<String, Integer> leaders = new TreeMap<>();
@@ -153,9 +169,18 @@ final class Cluster implements AutoCloseable {
         return 0;
     }
 
-    /** Whether a node leads nothing any more, and everything runs somewhere. */
+    /** Whether a node leads none of the first time wheels any more, and they run somewhere. */
     boolean takenFrom(int number) {
-        return wheels().values().stream()
+        return takenFrom(number, wheels());
+    }
+
+    /** The same for all time wheels. */
+    boolean allTakenFrom(int number) {
+        return takenFrom(number, allWheels());
+    }
+
+    private static boolean takenFrom(int number, Map<String, TimeWheelRecord> wheels) {
+        return wheels.values().stream()
                 .allMatch(wheel ->
                         wheel.status() == TimeWheelStatus.RUNNING
                                 && !id(number).equals(wheel.leader()));

@@ -16,8 +16,10 @@ import java.util.List;
 import java.util.Random;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 
 /** Checks 1 to 3: the planner alone, section 4.1 to 4.4. */
+@Isolated("It uses every core, and the other tests depend on the time.")
 class PlannerTest {
     private static final long MINUTE = 60_000;
 

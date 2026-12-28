@@ -22,6 +22,7 @@ import com.delaymesh.common.TimeWheelRegistry;
 import com.delaymesh.router.RouterModule;
 import com.delaymesh.rpc.LeaderClients;
 import com.delaymesh.rpc.LeaderOperations;
+import com.delaymesh.rpc.LeaderRejectedException;
 import com.delaymesh.spi.DeliveryRequest;
 import com.delaymesh.spi.DeliveryResult;
 import com.delaymesh.spi.MessageRef;
@@ -115,6 +116,24 @@ class DeletedTimeWheelTest {
         view.setRing(new HashRing(2, List.of("2")));
     }
 
+    /** The view of this node is old, and the other one does not lead the time wheel any more. */
+    @Test
+    void aFormerLeaderIsNoLeader() {
+        fails();
+        replaceTheFirst();
+        storage.takeOver("1", StoragePlugin.CLOSED_EPOCH);
+        storage.deleteTimeWheel("1");
+        view.setLeader(
+                new Leadership(
+                        "1",
+                        new NodeEndpoint("b", "10.0.0.2", 9000),
+                        EPOCH,
+                        TimeWheelLifecycle.RETIRING));
+        SubmitResult result = submit();
+        assertTrue(result.created());
+        assertEquals("2", MessageRef.parse(result.messageId()).twId());
+    }
+
     @Test
     void aKeyIsMovedAwayFromADeletedTimeWheel() {
         // The key is recorded, but there is nobody who could create the message.
@@ -154,6 +173,11 @@ class DeletedTimeWheelTest {
             return new LeaderOperations() {
                 @Override
                 public CreateResult create(CreateCommand command) {
+                    if (storage.loadMeta().timeWheels().stream()
+                            .noneMatch(wheel -> wheel.twId().equals(command.ref().twId()))) {
+                        throw new LeaderRejectedException(
+                                LeaderRejectedException.Reason.NOT_LEADER, null, null);
+                    }
                     return storage.create(command, EPOCH);
                 }
 

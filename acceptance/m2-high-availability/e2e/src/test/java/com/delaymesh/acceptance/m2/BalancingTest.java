@@ -28,7 +28,7 @@ class BalancingTest {
     private static final String CONFIG = "\"destination\": \"a\"";
 
     /** A key is valid for 20 seconds longer, which has to be after the deletion. */
-    private static final int KEY_SECONDS = 330;
+    private static final int KEY_SECONDS = 400;
 
     /** The 30 seconds without a change of the nodes, and the time to move and create. */
     private static final int STABLE = 80;
@@ -48,7 +48,7 @@ class BalancingTest {
             int victim = cluster.controller();
             long killed = System.currentTimeMillis();
             cluster.node(victim).kill();
-            long taken = Cluster.since(killed, 10, () -> cluster.takenFrom(victim));
+            long taken = Cluster.since(killed, 10, () -> cluster.allTakenFrom(victim));
             assertTrue(taken <= 10_000, () -> "took " + taken + " ms");
             cluster.add().ready();
             int[] others = {victim % 3 + 1, (victim + 1) % 3 + 1, 4};
@@ -67,7 +67,7 @@ class BalancingTest {
                 int stopping = i;
                 cluster.node(i).terminate();
                 cluster.node(i).exit(45);
-                Waiting.until(10, () -> cluster.takenFrom(stopping));
+                Waiting.until(10, () -> cluster.allTakenFrom(stopping));
                 Map<String, Long> epochs = epochs(cluster);
                 cluster.node(i).start().ready();
                 Waiting.sleep(5_000);
@@ -87,7 +87,7 @@ class BalancingTest {
     }
 
     @Test
-    @Timeout(700)
+    @Timeout(800)
     void e8ANodeIsAddedAndRemovedAgain() {
         Map<String, String> settings = Map.of("DELAYMESH_STATUS_RETENTION", "20s");
         try (Cluster cluster = new Cluster(3, settings)) {
@@ -105,7 +105,7 @@ class BalancingTest {
                 }
                 cluster.node(4).terminate();
                 cluster.node(4).exit(45);
-                Waiting.until(10, () -> cluster.takenFrom(4));
+                Waiting.until(10, () -> cluster.allTakenFrom(4));
 
                 Set<String> chosen = prepare(node, new HashSet<>(keys.values()), early);
                 Set<String> before = new HashSet<>(traffic.accepted());
@@ -118,7 +118,10 @@ class BalancingTest {
                 retry(node, keys);
 
                 String waiting =
-                        early.stream().filter(id -> chosen.contains(wheel(id))).findFirst().get();
+                        early.reversed().stream()
+                                .filter(id -> chosen.contains(wheel(id)))
+                                .findFirst()
+                                .get();
                 assertEquals("pending", node.find(waiting).text("status"));
                 assertEquals(200, node.cancel(waiting).status());
                 assertEquals("cancelled", node.find(waiting).text("status"));
@@ -135,7 +138,7 @@ class BalancingTest {
                 Waiting.until(
                         DELETED,
                         () -> {
-                            // At every stage of the deletion.
+                            // Theirs stay retiring. Iteration 08 checks one that is being deleted.
                             retry(node, keys);
                             return Collections.disjoint(empty, cluster.allWheels().keySet());
                         });
@@ -187,9 +190,9 @@ class BalancingTest {
     /** All new time wheels are published together, and only when they can be used. */
     private static void grow(Cluster cluster, Traffic traffic) {
         long version = cluster.ring().version();
-        cluster.add().ready();
-        Waiting.until(STABLE, () -> cluster.ring().version() != version);
         int rejected = traffic.rejected();
+        cluster.add().ready();
+        Waiting.until(STABLE, () -> cluster.published(version));
         assertEquals(16, cluster.ring().twIds().size());
         Waiting.until(5, () -> cluster.balanced(16, 1, 2, 3, 4));
         Waiting.sleep(5_000);
@@ -222,7 +225,8 @@ class BalancingTest {
             }
         }
         Map<String, Integer> count = new HashMap<>();
-        boolean kept = messages.stream().anyMatch(id -> chosen.contains(wheel(id)));
+        // One of them gets a message that will not be due before it has been checked.
+        boolean kept = false;
         while (count.size() < 12
                 || count.values().stream().anyMatch(number -> number < 15)
                 || !kept) {

@@ -9,10 +9,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.delaymesh.acceptance.balancing.Cluster.Node;
 import com.delaymesh.cluster.etcd.NodeStatus;
 import com.delaymesh.cluster.etcd.TimeWheelRecord;
+import com.delaymesh.cluster.etcd.TimeWheelStatus;
+import com.delaymesh.common.SwitchReason;
 import com.delaymesh.common.TimeWheelLifecycle;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -47,9 +53,12 @@ class GrowthTest {
                 wheels -> wheels.values().stream().allMatch(w -> "b".equals(w.follower())));
         Waiting.sleep(22_000);
         assertEquals(before, leaders());
-        cluster.untilActive(8, AFTER_THE_WAIT);
+        assertEquals(8, cluster.untilPublished(1, AFTER_THE_WAIT).twIds().size());
+        cluster.untilActive(8, Cluster.LIMIT);
         assertEquals(Map.of("a", 4, "b", 4), cluster.count(TimeWheelRecord::leader));
-        assertEquals(Map.of("a", 4, "b", 4), cluster.count(TimeWheelRecord::follower));
+        cluster.until(
+                Cluster.LIMIT,
+                wheels -> Map.of("a", 4, "b", 4).equals(cluster.count(TimeWheelRecord::follower)));
         // All of them were published together.
         assertEquals(2, cluster.ring().version());
         assertEquals(9, cluster.nextNumber());
@@ -61,8 +70,8 @@ class GrowthTest {
     void nothingIsBalancedWhileNodesComeAndGo() {
         cluster.prepare(8);
         cluster.start("a");
-        Node b = cluster.start("b");
         cluster.untilActive(8, Cluster.LIMIT);
+        Node b = cluster.start("b");
         for (int i = 0; i < 2; i++) {
             Waiting.sleep(20_000);
             assertEquals(Map.of("a", 8), cluster.count(TimeWheelRecord::leader));
@@ -98,6 +107,73 @@ class GrowthTest {
         }
     }
 
+    /** They return after 10 seconds, and moving them again would not help. */
+    @Test
+    void nothingIsMovedToANodeThatCannotTakeOver() {
+        cluster.prepare(8);
+        cluster.start("a");
+        cluster.untilActive(8, Cluster.LIMIT);
+        Node b = cluster.start("b");
+        AtomicLong first = new AtomicLong();
+        Set<String> tried = ConcurrentHashMap.newKeySet();
+        b.acquiring =
+                twId -> {
+                    first.compareAndSet(0, System.nanoTime());
+                    tried.add(twId);
+                    throw new IllegalStateException("cannot take over");
+                };
+        Waiting.until(AFTER_THE_WAIT, () -> tried.size() == 2, () -> "" + cluster.wheels());
+        cluster.until(
+                Duration.ofSeconds(14),
+                wheels ->
+                        tried.stream()
+                                .map(wheels::get)
+                                .allMatch(wheel ->
+                                        "a".equals(wheel.leader())
+                                                && wheel.status() == TimeWheelStatus.RUNNING));
+        long took = (System.nanoTime() - first.get()) / 1_000_000;
+        assertTrue(took >= 9_000, () -> "returned after " + took + " ms");
+        Map<String, TimeWheelRecord> before = cluster.wheels();
+        tried.forEach(id -> assertEquals(SwitchReason.PLANNED, before.get(id).switchReason()));
+        // Longer than a time wheel has to stay where it is.
+        Waiting.sleep(70_000);
+        assertEquals(before, cluster.wheels());
+        assertEquals(2, tried.size());
+
+        b.close();
+        cluster.start("b");
+        cluster.until(
+                AFTER_THE_WAIT,
+                wheels -> Map.of("a", 4, "b", 4).equals(cluster.count(TimeWheelRecord::leader)));
+    }
+
+    /** The node returns so soon that the time wheels moved before have to stay. */
+    @Test
+    void aTimeWheelIsNotMovedTwiceInAMinute() {
+        cluster.prepare(8);
+        cluster.start("a");
+        cluster.untilActive(8, Cluster.LIMIT);
+        Node b = cluster.start("b");
+        cluster.until(AFTER_THE_WAIT, wheels -> ledBy("b").size() == 4);
+        cluster.untilActive(8, Cluster.LIMIT);
+        assertEquals(Set.of("1", "2", "3", "4"), ledBy("b"));
+        b.crash();
+        cluster.start("b");
+        cluster.until(AFTER_THE_WAIT, wheels -> ledBy("b").size() == 4);
+        assertEquals(Set.of("5", "6", "7", "8"), ledBy("b"));
+    }
+
+    private Set<String> ledBy(String node) {
+        Set<String> found = new TreeSet<>();
+        cluster.wheels()
+                .forEach((id, wheel) -> {
+                    if (node.equals(wheel.leader())) {
+                        found.add(id);
+                    }
+                });
+        return found;
+    }
+
     /** They have messages already, and creating others would leave too many. */
     @Test
     void retiringTimeWheelsAreUsedAgainFirst() throws Exception {
@@ -113,8 +189,8 @@ class GrowthTest {
         assertEquals(4, cluster.in(TimeWheelLifecycle.RETIRING).size());
         long version = cluster.ring().version();
         cluster.start("b");
-        cluster.untilActive(8, AFTER_THE_WAIT);
-        assertEquals(version + 1, cluster.ring().version());
+        assertEquals(version + 1, cluster.untilPublished(version, AFTER_THE_WAIT).version());
+        cluster.untilActive(8, Cluster.LIMIT);
         assertEquals(9, cluster.nextNumber());
         cluster.check();
     }

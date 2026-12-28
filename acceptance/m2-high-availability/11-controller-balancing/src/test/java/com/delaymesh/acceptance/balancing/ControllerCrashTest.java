@@ -18,6 +18,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -66,7 +67,7 @@ class ControllerCrashTest {
         cluster.start("c");
         assertEquals(a, cluster.controller());
         switch (step) {
-            case "recorded" -> crashWhen(a, () -> !creating().isEmpty());
+            case "recorded" -> crashWhen(a, () -> cluster.wheels().size() > 8);
             case "running" ->
                     crashWhen(
                             a,
@@ -84,10 +85,6 @@ class ControllerCrashTest {
         assertEquals(13, cluster.nextNumber());
         assertEquals(2, cluster.ring().version());
         cluster.check();
-    }
-
-    private Set<String> creating() {
-        return cluster.in(TimeWheelLifecycle.CREATING);
     }
 
     @ParameterizedTest
@@ -160,6 +157,28 @@ class ControllerCrashTest {
         return crashed;
     }
 
+    /** Time wheel 5 was deleted after the backup, so that nobody can take it over. */
+    @Test
+    void anOldBackupDoesNotBringADeletedTimeWheelBack() {
+        cluster.prepare(5);
+        Node a = cluster.start("a");
+        cluster.untilActive(5, Cluster.LIMIT);
+        a.close();
+        cluster.storage.takeOver("5", StoragePlugin.CLOSED_EPOCH);
+        cluster.storage.deleteTimeWheel("5");
+        Node b = cluster.start("b");
+        cluster.until(Cluster.LIMIT, wheels -> !wheels.containsKey("5"));
+        cluster.untilActive(4, Cluster.LIMIT);
+        Waiting.until(
+                Cluster.LIMIT,
+                () -> cluster.storage.loadMeta().timeWheels().size() == 4,
+                () -> "" + cluster.storage.loadMeta());
+        assertEquals(Set.of("1", "2", "3", "4"), Set.copyOf(cluster.ring().twIds()));
+        assertEquals(6, cluster.nextNumber());
+        assertEquals(0, b.refusals());
+        cluster.check();
+    }
+
     /**
      * Time wheel 9 is closed for good, but its Leader fails before it is deleted. The next
      * Controller sees that at once, or only the next Leader does.
@@ -198,9 +217,12 @@ class ControllerCrashTest {
                     assertTrue(wheel == null || wheel.epoch() <= limit, () -> "" + wheel);
                     return wheel == null;
                 });
+        // The others may still name the former Leader when time wheel 9 is gone.
+        cluster.until(
+                Cluster.LIMIT,
+                wheels -> Map.of("b", 8).equals(cluster.count(TimeWheelRecord::leader)));
         cluster.untilActive(8, Cluster.LIMIT);
         assertEquals(known ? 0 : 1, b.refusals());
-        assertEquals(Map.of("b", 8), cluster.count(TimeWheelRecord::leader));
         cluster.check();
     }
 }

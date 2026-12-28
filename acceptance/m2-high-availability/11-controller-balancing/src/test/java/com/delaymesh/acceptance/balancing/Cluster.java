@@ -37,6 +37,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -122,6 +123,29 @@ final class Cluster implements AutoCloseable {
 
     long nextNumber() {
         return Long.parseLong(Etcd.read(prefix).get("config/next_tw_id"));
+    }
+
+    /** Waits for another ring, all of whose time wheels must be running at that moment. */
+    RingRecord untilPublished(long version, Duration limit) {
+        AtomicReference<RingRecord> published = new AtomicReference<>();
+        Waiting.until(
+                limit,
+                () -> {
+                    Map<String, String> all = Etcd.read(prefix);
+                    RingRecord ring = RingRecord.parse(all.get("ring"));
+                    if (ring.version() == version) {
+                        return false;
+                    }
+                    for (String id : ring.twIds()) {
+                        TimeWheelRecord wheel = TimeWheelRecord.parse(all.get("timewheels/" + id));
+                        assertEquals(TimeWheelLifecycle.ACTIVE, wheel.lifecycle(), id);
+                        assertEquals(TimeWheelStatus.RUNNING, wheel.status(), id);
+                    }
+                    published.set(ring);
+                    return true;
+                },
+                () -> "the time wheels are " + wheels());
+        return published.get();
     }
 
     void until(Duration limit, Predicate<Map<String, TimeWheelRecord>> condition) {
