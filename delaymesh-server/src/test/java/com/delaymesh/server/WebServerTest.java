@@ -3,6 +3,7 @@
 
 package com.delaymesh.server;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.delaymesh.common.MessageService;
@@ -17,6 +18,7 @@ import java.net.InetAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
@@ -81,6 +83,20 @@ class WebServerTest {
         context.close();
         // The level would remain for the other tests.
         LoggingSystem.get(getClass().getClassLoader()).setLogLevel("org.springframework.web", null);
+    }
+
+    /** The effect cannot be tested, because it depends on the limit of the system. */
+    @Test
+    void manyNewConnectionsMayWait() {
+        TomcatWebServer webServer =
+                (TomcatWebServer) ((ServletWebServerApplicationContext) context).getWebServer();
+        Object waiting =
+                Arrays.stream(webServer.getTomcat().getService().findConnectors())
+                        .filter(connector -> connector.getPort() == businessPort)
+                        .findFirst()
+                        .orElseThrow()
+                        .getProperty("acceptCount");
+        assertEquals("1024", String.valueOf(waiting));
     }
 
     /** Finds nothing. The message {@code slow} takes as long as the test wants. */

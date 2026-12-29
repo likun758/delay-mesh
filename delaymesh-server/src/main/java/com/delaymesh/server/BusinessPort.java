@@ -18,6 +18,13 @@ final class BusinessPort implements AutoCloseable {
     /** Also limits the virtual threads, because a connection has at most one request at a time. */
     private static final int MAX_CONNECTIONS = 8_192;
 
+    /**
+     * How many new connections may wait until the web server accepts them. If it pauses for a
+     * moment, many clients connect at the same time, and those beyond this number are rejected or
+     * delayed by the system. The system may have a lower limit of its own.
+     */
+    private static final int MAX_WAITING_CONNECTIONS = 1_024;
+
     /** How long a client may pause while it sends a request. */
     private static final int READ_TIMEOUT_MILLIS = 10_000;
 
@@ -46,6 +53,7 @@ final class BusinessPort implements AutoCloseable {
         // Otherwise the port would not be released before the web server is destroyed.
         setProperty(created, "bindOnInit", "false");
         setProperty(created, "maxConnections", Integer.toString(MAX_CONNECTIONS));
+        setProperty(created, "acceptCount", Integer.toString(MAX_WAITING_CONNECTIONS));
         setProperty(created, "connectionTimeout", Integer.toString(READ_TIMEOUT_MILLIS));
         setProperty(created, "keepAliveTimeout", Integer.toString(KEEP_ALIVE_MILLIS));
         created.getProtocolHandler().setExecutor(new VirtualThreadExecutor("dm-http-"));
