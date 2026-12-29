@@ -6,8 +6,14 @@ package com.delaymesh.server;
 import static com.delaymesh.server.TestNode.field;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import java.io.IOException;
+import java.net.ServerSocket;
 import java.net.http.HttpResponse;
 import java.util.List;
 import java.util.Set;
@@ -16,6 +22,7 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 
 /** Two nodes: the first one leads all time wheels, so the second one has to forward everything. */
 class TwoNodesIT {
@@ -71,6 +78,30 @@ class TwoNodesIT {
         HttpResponse<String> repeated = other.submit(TestNode.BODY, "same");
         assertEquals(200, repeated.statusCode());
         assertEquals("cancelled", field(repeated, "status"));
+    }
+
+    /** A node may lead time wheels as soon as it is registered, before its start is complete. */
+    @Test
+    void handsOverAfterAFailedStart() throws IOException {
+        TestNode failing = new TestNode(services, "two-nodes", "node-3");
+        Logger logger = (Logger) LoggerFactory.getLogger(Node.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try (ServerSocket used =
+                new ServerSocket(Integer.parseInt(failing.settings.get("DELAYMESH_HTTP_PORT")))) {
+            assertTrue(used.isBound());
+            assertThrows(RuntimeException.class, failing::start);
+        } finally {
+            logger.detachAppender(appender);
+        }
+        List<String> handovers =
+                List.copyOf(appender.list).stream()
+                        .map(ILoggingEvent::getFormattedMessage)
+                        .filter(message -> message.contains("handed over"))
+                        .toList();
+        assertEquals(1, handovers.size(), handovers::toString);
+        assertTrue(handovers.getFirst().startsWith("The time wheels are handed over"));
     }
 
     @Test

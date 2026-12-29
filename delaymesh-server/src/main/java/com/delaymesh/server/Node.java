@@ -19,6 +19,7 @@ import com.delaymesh.timewheel.TimeWheelManager;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicReference;
@@ -31,6 +32,9 @@ import org.springframework.context.support.GenericApplicationContext;
 /** The modules of a node, put together. */
 final class Node {
     private static final Logger LOG = LoggerFactory.getLogger(Node.class);
+
+    /** Leaves enough time for the running deliveries within the 60 seconds of Kubernetes. */
+    private static final Duration HANDOVER_TIMEOUT = Duration.ofSeconds(15);
 
     private final ServerSettings settings;
     private final Readiness readiness;
@@ -169,16 +173,54 @@ final class Node {
         // the messages again whose delivery is still running here. Closing it twice has no effect.
         resources.add("the running deliveries", delivery);
         membership.start();
+        // From now on, this node may lead time wheels, even if the start does not get any further.
+        Handover handover =
+                resources.add("the handover of the time wheels", new Handover(membership));
         resources.add("the Controller", cluster.controller()).start();
         TomcatWebServer webServer =
                 (TomcatWebServer) ((ServletWebServerApplicationContext) context).getWebServer();
         resources
                 .add("the business port", new BusinessPort(webServer.getTomcat(), gate))
                 .start(settings.httpPort());
+        // Once more, so that it is closed first: this node keeps working until its time wheels run
+        // on others. The first closing counts.
+        resources.add("the handover of the time wheels", handover);
         if (settings.hasUnsupportedTokens()) {
             LOG.warn(
                     "{} has no effect yet: the API accepts all requests",
                     ServerSettings.API_TOKENS);
+        }
+    }
+
+    /** Hands over the time wheels when it is closed for the first time. */
+    private static final class Handover implements AutoCloseable {
+        private final ClusterMembership membership;
+
+        /** Guarded by this. */
+        private boolean done;
+
+        Handover(ClusterMembership membership) {
+            this.membership = membership;
+        }
+
+        /** Another caller also waits until it has ended, but does not begin to wait again. */
+        @Override
+        public synchronized void close() {
+            if (done) {
+                return;
+            }
+            done = true;
+            long start = System.nanoTime();
+            try {
+                boolean complete = membership.drain(HANDOVER_TIMEOUT);
+                LOG.info(
+                        "The time wheels {} handed over, after {} ms",
+                        complete ? "are" : "are not all",
+                        Duration.ofNanos(System.nanoTime() - start).toMillis());
+            } catch (InterruptedException e) {
+                LOG.warn("Interrupted while the time wheels were handed over");
+                Thread.currentThread().interrupt();
+            }
         }
     }
 }

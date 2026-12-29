@@ -6,6 +6,10 @@ package com.delaymesh.server;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.delaymesh.common.MessageService;
 import com.delaymesh.common.SubmitRequest;
 import com.delaymesh.common.SubmitResult;
@@ -26,6 +30,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.tomcat.TomcatWebServer;
@@ -238,6 +243,29 @@ class WebServerTest {
             assertTrue(slow.receive().startsWith("HTTP/1.1 404 "));
             assertTrue(closing.join(Duration.ofSeconds(10)));
         }
+    }
+
+    /** Tomcat takes it for a failure that the port is closed while it waits for connections. */
+    @Test
+    void stopsWithoutAnErrorInTheLog() {
+        QuietLoggers.install();
+        Logger root = (Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        root.addAppender(appender);
+        try {
+            business.close();
+            // Waits for the threads of the web server.
+            context.close();
+        } finally {
+            root.detachAppender(appender);
+        }
+        List<String> errors =
+                List.copyOf(appender.list).stream()
+                        .filter(event -> event.getLevel() == Level.ERROR)
+                        .map(ILoggingEvent::getFormattedMessage)
+                        .toList();
+        assertEquals(List.of(), errors);
     }
 
     private static boolean accepts(int port) {

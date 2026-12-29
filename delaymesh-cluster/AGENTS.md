@@ -1,13 +1,21 @@
 # Rules for delaymesh-cluster
 
-In addition to the [rules of the repository](../AGENTS.md). The design is in the [technical design, section 6](../docs/init/03-technical-design.md#6-集群协调), the details in the specs of iterations [05](../docs/specs/m1-core/05-etcd-metadata.md) and [07](../docs/specs/m1-core/07-membership-election.md).
+In addition to the [rules of the repository](../AGENTS.md). The design is in the [technical design, section 6](../docs/init/03-technical-design.md#6-集群协调), the details in the specs of iterations [05](../docs/specs/m1-core/05-etcd-metadata.md), [07](../docs/specs/m1-core/07-membership-election.md) and [10](../docs/specs/m2-high-availability/10-failover-handover.md).
 
 **State instead of events**
 
 - Decide from the complete state in the mirror, never from single events: they may be combined, repeated or missing. This applies to the Controller, the registration and the roles of this node alike.
-- `ControllerPlanner` and `MetadataPlanner` have no side effects: a `ClusterState` and the `TermMetadata` go in, `Change`s come out. New duties of the Controller belong there, with a test of the output.
+- `ControllerPlanner`, `LeaderPlanner` and `MetadataPlanner` have no side effects: a `ClusterState`, the `TermMetadata` and the `Progress` go in, `Change`s come out. New duties of the Controller belong there, with a test of the output.
 - Read the state from `StateReader` at the beginning of each step. Never keep it for the next one, and never pass it to another thread.
 - A lost connection is not a change. It neither stops a time wheel nor ends the role of the Controller.
+
+**What the state does not show**
+
+- `ControllerMemory` holds what the Controller knows about the past: how long a new Leader has been taking over, who the former one was, which nodes are missing and since when. Losing it only delays a decision, and must never be unsafe.
+- These durations are measured with `ConnectedTime`, which stands still without a connection to ETCD. Never use the wall clock for a duration.
+- Read the state first and `EtcdMirror.connections` afterwards. In the other order, nodes could be replaced that are missing only because of an interruption.
+- After a write, the mirror may show the earlier state for a moment. `Switchovers` tells which time wheels to leave alone until then, and keeps an attempt with an unknown result until the mirror explains it.
+- `DRAINING` is final. The registration may only end when the new Leaders are running and the deliveries have ended, otherwise the Controller takes it for a failure.
 
 **Writes to ETCD**
 
@@ -30,5 +38,5 @@ In addition to the [rules of the repository](../AGENTS.md). The design is in the
 
 **Tests**
 
-- `TestCluster` runs several nodes with an ETCD in memory, whose leases only expire when the test says so. Use `HookedStore` to let a transaction fail or to stop in the middle of it.
+- `TestCluster` runs several nodes with an ETCD in memory, whose leases only expire when the test says so. `skippedNanos` lets the time pass that the nodes measure. Use `HookedStore` to let a transaction fail or to stop in the middle of it.
 - Only `ClusterIT` and the tests of `etcd` need Docker.

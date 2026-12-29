@@ -9,11 +9,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.LockSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -80,5 +82,33 @@ class SerialTaskTest {
         Await.until("the end of it", () -> pool.getActiveCount() == 0);
         assertTrue(pool.getQueue().isEmpty());
         assertEquals(3, runs.get());
+    }
+
+    /** The delayed task that requests a run may still be about to end when that run fails. */
+    @Test
+    void repeatsAlsoIfTheDelayedTaskHasNotEnded() {
+        ScheduledThreadPoolExecutor slow =
+                new ScheduledThreadPoolExecutor(2) {
+                    @Override
+                    public ScheduledFuture<?> schedule(
+                            Runnable command, long delay, TimeUnit unit) {
+                        return super.schedule(
+                                () -> {
+                                    int before = runs.get();
+                                    command.run();
+                                    Await.until("the next run", () -> runs.get() > before);
+                                    // Long enough for the end of that run.
+                                    LockSupport.parkNanos(Duration.ofMillis(200).toNanos());
+                                },
+                                delay,
+                                unit);
+                    }
+                };
+        try {
+            new SerialTask(slow, () -> runs.incrementAndGet() == 4).request();
+            Await.until("the fourth run", () -> runs.get() == 4);
+        } finally {
+            slow.shutdownNow();
+        }
     }
 }

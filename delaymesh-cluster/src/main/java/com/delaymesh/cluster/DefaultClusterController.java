@@ -8,7 +8,9 @@ import com.delaymesh.cluster.etcd.EtcdException;
 import com.delaymesh.cluster.etcd.EtcdKeys;
 import com.delaymesh.cluster.etcd.EtcdMirror;
 import com.delaymesh.cluster.etcd.EtcdStore;
+import com.delaymesh.cluster.etcd.EtcdUnavailableException;
 import com.delaymesh.cluster.etcd.EtcdValues;
+import com.delaymesh.cluster.etcd.TimeWheelRecord;
 import com.delaymesh.cluster.etcd.Write;
 import com.delaymesh.observability.DelayMeshMetrics;
 import com.delaymesh.spi.storage.StoragePlugin;
@@ -16,11 +18,15 @@ import com.delaymesh.spi.storage.TimeWheelMeta;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
+import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.LongSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -45,6 +51,7 @@ final class DefaultClusterController implements ClusterController {
     private final EtcdStore store;
     private final StoragePlugin storage;
     private final ControllerPlanner planner;
+    private final ControllerMemory memory;
     private final DelayMeshMetrics metrics;
     private final TimeWheelGauges gauges;
     private final ScheduledThreadPoolExecutor thread = ClusterThreads.pool("controller", 1);
@@ -72,6 +79,9 @@ final class DefaultClusterController implements ClusterController {
     private boolean comparisonDue;
     private boolean comparisonScheduled;
 
+    /** Runs the task at the next time at which something is due, or null. */
+    private Future<?> deadline;
+
     /** The time wheels whose loss has been logged. */
     private Set<String> reportedLosses = Set.of();
 
@@ -86,7 +96,8 @@ final class DefaultClusterController implements ClusterController {
             EtcdStore store,
             StoragePlugin storage,
             ControllerPlanner planner,
-            DelayMeshMetrics metrics) {
+            DelayMeshMetrics metrics,
+            LongSupplier nanoTime) {
         this.identity = identity;
         this.registration = registration;
         this.mirror = mirror;
@@ -94,6 +105,7 @@ final class DefaultClusterController implements ClusterController {
         this.store = store;
         this.storage = storage;
         this.planner = planner;
+        this.memory = new ControllerMemory(identity, nanoTime);
         this.metrics = metrics;
         this.gauges = new TimeWheelGauges(metrics, reader);
     }
@@ -123,8 +135,12 @@ final class DefaultClusterController implements ClusterController {
         }
         runner = Thread.currentThread();
         ClusterState state = reader.current();
+        // Read after the state: whoever sees that nodes are missing because of an interruption also
+        // has to know about the interruption.
+        boolean connected = mirror.connected();
+        memory.observe(state, connected, mirror.connections());
         updateTerm(state);
-        if (!mirror.connected()) {
+        if (!connected) {
             // Nothing can be written, and the mirror reports when it is connected again.
             return true;
         }
@@ -132,6 +148,7 @@ final class DefaultClusterController implements ClusterController {
             return campaign(state);
         }
         metadata = metadata.seeing(state);
+        memory.completed(state).forEach(this::reportCompleted);
         if (comparisonDue) {
             compare(state);
         }
@@ -139,7 +156,39 @@ final class DefaultClusterController implements ClusterController {
         if (!closed.get() && repair(state)) {
             work(state);
         }
+        scheduleDeadline();
         return true;
+    }
+
+    private void reportCompleted(Switchovers.Completed completed) {
+        TimeWheelRecord timeWheel = completed.timeWheel();
+        String reason = timeWheel.switchReason().name().toLowerCase(Locale.ROOT);
+        completed
+                .took()
+                .ifPresent(nanos -> metrics.leaderSwitched(reason, Duration.ofNanos(nanos)));
+        LOG.info(
+                "Time wheel {}: switched from {} to {}, epoch {}, reason: {}, took {}, term {}",
+                completed.twId(),
+                completed.former() == null ? "an unknown node" : completed.former().nodeId(),
+                timeWheel.leader(),
+                timeWheel.epoch(),
+                reason,
+                completed.took().isPresent()
+                        ? Duration.ofNanos(completed.took().getAsLong()).toMillis() + " ms"
+                        : "an unknown time",
+                term);
+    }
+
+    /** The regular check alone could be up to 5 seconds late. */
+    private void scheduleDeadline() {
+        if (deadline != null) {
+            deadline.cancel(false);
+            deadline = null;
+        }
+        OptionalLong left = memory.untilNextDeadline();
+        if (left.isPresent()) {
+            deadline = thread.schedule(check::request, left.getAsLong(), TimeUnit.NANOSECONDS);
+        }
     }
 
     /**
@@ -164,6 +213,7 @@ final class DefaultClusterController implements ClusterController {
             LOG.info("Node {} is the Controller, term {}", identity.nodeId(), next);
             mayBeElected = false;
             metadata = TermMetadata.EMPTY;
+            memory.beginTerm();
             compared = false;
             comparisonDue = true;
             reportedLosses = Set.of();
@@ -301,7 +351,7 @@ final class DefaultClusterController implements ClusterController {
         Optional<Change> change = MetadataPlanner.repair(state, metadata);
         // The next check continues with what the mirror shows then. Meanwhile, the planner leaves
         // out what still has to be repaired.
-        return change.isEmpty() || commit(change.get());
+        return change.isEmpty() || commit(change.get(), state);
     }
 
     private void work(ClusterState state) {
@@ -311,8 +361,8 @@ final class DefaultClusterController implements ClusterController {
             // Those that are missing get no Leader. The others must not have to wait.
             LOG.warn("The storage has not saved all time wheels, term {}", term, e);
         }
-        for (Change change : planner.plan(state, metadata)) {
-            if (closed.get() || !commit(change)) {
+        for (Change change : planner.plan(state, metadata, memory.progress(state))) {
+            if (closed.get() || !commit(change, state)) {
                 return;
             }
         }
@@ -329,17 +379,26 @@ final class DefaultClusterController implements ClusterController {
         }
     }
 
-    /** Returns whether to go on with other changes. */
-    private boolean commit(Change change) {
+    /**
+     * Writes a change that is based on a state.
+     *
+     * @return whether to go on with other changes
+     */
+    private boolean commit(Change change, ClusterState state) {
         List<Condition> conditions = new ArrayList<>();
         conditions.add(new Condition.SameCreation(EtcdKeys.CONTROLLER, term));
         conditions.addAll(change.conditions());
         try {
             if (store.commit(conditions, change.writes())) {
+                memory.written(change);
                 change.descriptions().forEach(line -> LOG.info("Term {}: {}", term, line));
                 return true;
             }
+        } catch (EtcdUnavailableException e) {
+            LOG.warn("Term {}: not written: {}", term, e.getMessage());
+            return false;
         } catch (EtcdException e) {
+            memory.possiblyWritten(change, state);
             LOG.warn("Term {}: not known to be written: {}", term, e.getMessage());
             return false;
         }

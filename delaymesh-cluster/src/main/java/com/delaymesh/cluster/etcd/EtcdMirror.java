@@ -31,6 +31,14 @@ public interface EtcdMirror extends AutoCloseable {
     boolean connected();
 
     /**
+     * Returns how often the content has begun to follow ETCD, including the first time. This also
+     * tells about an interruption that was too short for the listeners to notice. Who reads the
+     * content first and this number afterwards never sees a change that followed an interruption
+     * without noticing the interruption.
+     */
+    long connections();
+
+    /**
      * Adds a listener. It is called immediately with all existing keys, and then after every
      * change, always in a thread of its own.
      *

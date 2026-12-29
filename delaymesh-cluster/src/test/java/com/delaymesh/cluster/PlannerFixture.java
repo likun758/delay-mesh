@@ -18,9 +18,13 @@ import com.delaymesh.common.SwitchReason;
 import com.delaymesh.common.TimeWheelLifecycle;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** The state that a planner gets. Executing its changes also checks their conditions. */
 final class PlannerFixture {
+    /** Nothing has happened before that would matter. */
+    static final Progress NO_PROGRESS = new Progress(Map.of(), Set.of(), Set.of(), Set.of(), 0);
+
     private final InMemoryEtcd etcd = new InMemoryEtcd();
     private final EtcdStore store = etcd.open();
 
@@ -43,6 +47,10 @@ final class PlannerFixture {
         etcd.put(
                 EtcdKeys.node(nodeId),
                 new NodeRecord(nodeId + "-1", "host", 1, 0, status).toJson());
+    }
+
+    void remove(String nodeId) {
+        etcd.delete(EtcdKeys.node(nodeId));
     }
 
     void timeWheel(String twId, TimeWheelRecord timeWheel) {

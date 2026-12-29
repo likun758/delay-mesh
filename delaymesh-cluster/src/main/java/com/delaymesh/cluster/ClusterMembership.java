@@ -4,6 +4,7 @@
 package com.delaymesh.cluster;
 
 import com.delaymesh.cluster.etcd.NodeStatus;
+import java.time.Duration;
 
 /**
  * Registers this node, and tells the listeners which time wheels it leads.
@@ -23,9 +24,20 @@ public interface ClusterMembership extends AutoCloseable {
 
     /**
      * Reports the status of this node to the cluster. It is written in the background, as soon as
-     * ETCD is available.
+     * ETCD is available. Has no effect once this node is draining.
      */
     void updateStatus(NodeStatus status);
+
+    /**
+     * Reports {@link NodeStatus#DRAINING}, which no later status replaces, and waits until other
+     * nodes run all time wheels of this node. This node keeps working meanwhile. May be called
+     * repeatedly.
+     *
+     * @return whether everything has been handed over. False immediately if no other node is ready
+     *     or this node has not been registered yet, and also if ETCD could not be reached for 3
+     *     seconds or the time is over
+     */
+    boolean drain(Duration timeout) throws InterruptedException;
 
     /** Returns whether ETCD can be reached at the moment. */
     boolean connected();

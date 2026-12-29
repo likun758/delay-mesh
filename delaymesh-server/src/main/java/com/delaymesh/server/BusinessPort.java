@@ -57,6 +57,7 @@ final class BusinessPort implements AutoCloseable {
         setProperty(created, "connectionTimeout", Integer.toString(READ_TIMEOUT_MILLIS));
         setProperty(created, "keepAliveTimeout", Integer.toString(KEEP_ALIVE_MILLIS));
         created.getProtocolHandler().setExecutor(new VirtualThreadExecutor("dm-http-"));
+        QuietLoggers.portOpens(port);
         // Starts it. If that fails, it is closed together with the web server.
         tomcat.getService().addConnector(created);
         connector = created;
@@ -79,6 +80,7 @@ final class BusinessPort implements AutoCloseable {
             return;
         }
         gate.close();
+        QuietLoggers.portCloses(connector.getPort());
         // Without pausing the connector, which would close the open connections without a response.
         connector.getProtocolHandler().closeServerSocketGraceful();
         connector = null;

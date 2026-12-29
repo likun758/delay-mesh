@@ -13,6 +13,7 @@ import com.delaymesh.observability.DelayMeshMetrics;
 import com.delaymesh.spi.storage.StoragePlugin;
 import java.time.Clock;
 import java.util.List;
+import java.util.function.LongSupplier;
 
 /** Puts the objects of this module together, and closes them in the right order. */
 final class DefaultClusterModule implements ClusterModule {
@@ -38,6 +39,21 @@ final class DefaultClusterModule implements ClusterModule {
             List<LeadershipListener> listeners,
             DelayMeshMetrics metrics,
             Clock clock) {
+        this(config, store, renewals, storage, listeners, metrics, clock, System::nanoTime);
+    }
+
+    /**
+     * @param nanoTime measures how long something takes, like {@link System#nanoTime}
+     */
+    DefaultClusterModule(
+            ClusterConfig config,
+            EtcdStore store,
+            EtcdStore renewals,
+            StoragePlugin storage,
+            List<LeadershipListener> listeners,
+            DelayMeshMetrics metrics,
+            Clock clock,
+            LongSupplier nanoTime) {
         this.store = store;
         this.renewals = renewals;
         LocalIdentity identity = LocalIdentity.create(config.nodeId());
@@ -49,7 +65,8 @@ final class DefaultClusterModule implements ClusterModule {
                 new Registration(identity, endpoint, mirror, reader, store, renewals, clock);
         LocalRoles roles = new LocalRoles(identity, endpoint, reader, store, listeners);
         view = new MirroredClusterView(reader, registration::localNode);
-        membership = new DefaultClusterMembership(mirror, registration, roles);
+        Handover handover = new Handover(identity, mirror, reader, nanoTime);
+        membership = new DefaultClusterMembership(mirror, registration, roles, handover);
         controller =
                 new DefaultClusterController(
                         identity,
@@ -59,7 +76,8 @@ final class DefaultClusterModule implements ClusterModule {
                         store,
                         storage,
                         new ControllerPlanner(config.timeWheelsPerNode()),
-                        metrics);
+                        metrics,
+                        nanoTime);
         connected =
                 metrics.gauge(
                         DelayMeshMetrics.Gauge.ETCD_CONNECTED,
