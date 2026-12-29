@@ -71,6 +71,13 @@ class PerformanceCheck {
     /** A little more than required, so that the start and the end do not decide. */
     private static final int RATE = 1_010;
 
+    /**
+     * A client with a pool uses a limited number of connections again and again. Without a limit,
+     * each short pause of the node would open hundreds of them at once, more than the queue of some
+     * operating systems can hold. That many clients connect at the same time is not checked here.
+     */
+    private static final int CONNECTIONS = 64;
+
     private static final String PAYLOAD = "QUJD".repeat(341) + "QQ==";
     private static final List<String> ROWS = Collections.synchronizedList(new ArrayList<>());
 
@@ -156,7 +163,9 @@ class PerformanceCheck {
 
     private static void submitAll(Node node, int count, java.util.function.IntToLongFunction due) {
         inParallel(
-                count, 64, i -> assertEquals(201, node.submit(body(due.applyAsLong(i))).status()));
+                count,
+                CONNECTIONS,
+                i -> assertEquals(201, node.submit(body(due.applyAsLong(i))).status()));
     }
 
     /** P1. The time counts from when a request should have been sent, not from when it was. */
@@ -165,10 +174,12 @@ class PerformanceCheck {
     void p1Submits() {
         try (Node node = node().start().ready();
                 ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            // Soon enough to be registered in the index, and not due before the end.
+            // Opens the connections. Soon enough to be registered in the index, and not due before
+            // the end.
             submitAll(node, 2_000, i -> System.currentTimeMillis() + 1_800_000);
             int count = RATE * scaled(300);
             long[] latency = new long[count];
+            Semaphore connections = new Semaphore(CONNECTIONS, true);
             Map<String, Integer> failures = new ConcurrentHashMap<>();
             AtomicInteger good = new AtomicInteger();
             AtomicLong last = new AtomicLong();
@@ -183,12 +194,13 @@ class PerformanceCheck {
                 executor.execute(() -> {
                     String failure;
                     try {
-                        Node.Reply reply = node.submit(body(due));
+                        Node.Reply reply = submit(node, connections, due);
                         failure = reply.status() == 201 ? null : reply.text("code");
                     } catch (RuntimeException e) {
                         failure = e.toString();
                     }
                     long end = System.nanoTime();
+                    // Includes the time in which the request has waited for a connection.
                     latency[number] = end - planned;
                     last.accumulateAndGet(end - start, Math::max);
                     if (failure == null) {
@@ -207,15 +219,29 @@ class PerformanceCheck {
                     "P1 submission",
                     String.format(
                             Locale.ROOT,
-                            "%.0f/s, P50 %.1f ms, P99 %.1f ms, %d of %d failed",
+                            "%.0f/s, P50 %.1f ms, P99 %.1f ms, P99.9 %.1f ms, at most %.1f ms,"
+                                    + " %d of %d failed",
                             rate,
                             percentile(latency, 0.5) / 1e6,
                             p99,
+                            percentile(latency, 0.999) / 1e6,
+                            // Shows a short pause of the node, which P99 does not.
+                            percentile(latency, 1) / 1e6,
                             count - good.get(),
                             count),
                     "1,000/s for 5 minutes, P99 100 ms, none fails",
                     passed);
             assertTrue(passed, () -> "P1, failures: " + failures);
+        }
+    }
+
+    /** Submits a message as soon as one of the connections is free. */
+    private static Node.Reply submit(Node node, Semaphore connections, long due) {
+        connections.acquireUninterruptibly();
+        try {
+            return node.submit(body(due));
+        } finally {
+            connections.release();
         }
     }
 
@@ -314,13 +340,20 @@ class PerformanceCheck {
                 ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
             AtomicInteger accepted = new AtomicInteger();
             AtomicInteger rejected = new AtomicInteger();
+            Semaphore connections = new Semaphore(CONNECTIONS, true);
             Map<String, Integer> others = new ConcurrentHashMap<>();
             long due = System.currentTimeMillis() + 6_000_000;
             long start = System.nanoTime();
             for (int i = 0; i < 20_000 && rejected.get() < 1_000; i++) {
                 LockSupport.parkNanos(start + i * 1_000_000L - System.nanoTime());
                 executor.execute(() -> {
-                    Node.Reply reply = node.submit(body(due));
+                    Node.Reply reply;
+                    try {
+                        reply = submit(node, connections, due);
+                    } catch (RuntimeException e) {
+                        others.merge(e.toString(), 1, Integer::sum);
+                        return;
+                    }
                     if (reply.status() == 201) {
                         accepted.incrementAndGet();
                     } else if (reply.text("code").equals("CAPACITY_EXCEEDED")) {
@@ -332,6 +365,7 @@ class PerformanceCheck {
             }
             executor.shutdown();
             Waiting.until(30, executor::isTerminated);
+            double rate = (accepted.get() + rejected.get()) * 1e9 / (System.nanoTime() - start);
             int excess = accepted.get() - 10_000;
             // One percent of the default limit. In a trial there is less to exceed.
             int allowed = 5_000;
@@ -339,7 +373,13 @@ class PerformanceCheck {
             boolean passed = rejected.get() > 0 && excess >= -100 && excess <= allowed;
             record(
                     "Capacity at 1,000/s",
-                    excess + " more than the limit of " + limit,
+                    String.format(
+                            Locale.ROOT,
+                            "%d more than the limit of %d, at %.0f/s, %d other failures",
+                            excess,
+                            limit,
+                            rate,
+                            others.values().stream().mapToInt(Integer::intValue).sum()),
                     "at most 1%, which is " + allowed,
                     passed);
             assertTrue(passed, () -> "capacity, other failures: " + others);
