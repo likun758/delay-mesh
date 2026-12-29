@@ -225,7 +225,7 @@ class RetirementTest {
         wheels(1, TimeWheelLifecycle.RETIRING);
         storage.failures.set(1);
         step();
-        retirement.clear();
+        retirement.beginTerm(2);
         assertEquals(Set.of(EtcdKeys.timeWheel("1")), step());
     }
 }

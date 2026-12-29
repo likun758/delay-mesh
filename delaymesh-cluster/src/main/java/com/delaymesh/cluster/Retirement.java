@@ -69,6 +69,9 @@ final class Retirement {
     private final LongSupplier nanoTime;
     private final Map<String, Entry> entries = new HashMap<>();
 
+    /** Only for the log. */
+    private long term;
+
     /** How long the storage has been used since the last pause or the last {@link #begin}. */
     private long used;
 
@@ -85,7 +88,8 @@ final class Retirement {
     }
 
     /** Forgets everything, because another term begins. */
-    void clear() {
+    void beginTerm(long next) {
+        term = next;
         entries.clear();
         pausedUntil = OptionalLong.empty();
     }
@@ -179,7 +183,11 @@ final class Retirement {
                                         : Optional.empty();
                         case LEFT_OVER -> {
                             storage.deleteTimeWheel(twId);
-                            LOG.info("Time wheel {}: deleted from the storage", twId);
+                            LOG.info(
+                                    "Term {}: time wheel {}: deleted from the storage, reason: it is"
+                                            + " closed forever and no longer in ETCD",
+                                    term,
+                                    twId);
                             yield Optional.of(
                                     new Finding(
                                             Optional.empty(),

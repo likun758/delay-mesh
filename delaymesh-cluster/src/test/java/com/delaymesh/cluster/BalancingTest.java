@@ -29,6 +29,9 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
@@ -246,6 +249,112 @@ class BalancingTest {
         } catch (InterruptedException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /** While a first request is executed, a Leader fails and a second request arrives. */
+    @Test
+    void replacesLeadersBeforeItReducesTheNumber() {
+        TestNode a = startWithSurplus();
+        CountDownLatch reading = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        List<String> steps = new CopyOnWriteArrayList<>();
+        a.store.before = steps::addAll;
+        cluster.storage.before =
+                operation -> {
+                    if (operation.equals("stat") && reading.getCount() > 0) {
+                        reading.countDown();
+                        awaitEnd(release);
+                        // Writes nothing, because the Controller would wait for the result first.
+                        throw new IllegalStateException("a failure of the test");
+                    }
+                    steps.add(operation);
+                };
+        CompletableFuture<List<String>> failed = shrinkLater(a);
+        Await.until("the Controller is reading", () -> reading.getCount() == 0);
+        cluster.put("1", cluster.timeWheels().get("1").withoutLeader(1));
+        Await.until(
+                "the Leader is missing",
+                () -> a.module.admin().snapshot().timeWheels().getFirst().leader().isEmpty());
+        CompletableFuture<List<String>> chosen = shrinkLater(a);
+        release.countDown();
+        assertThrows(CompletionException.class, failed::join);
+        assertEquals(1, chosen.join().size());
+        int replaced = steps.indexOf(EtcdKeys.timeWheel("1"));
+        assertTrue(replaced >= 0 && replaced < steps.indexOf("stat"), steps::toString);
+    }
+
+    /** Returns when the administrator is waiting. */
+    private static CompletableFuture<List<String>> shrinkLater(TestNode node) {
+        CompletableFuture<List<String>> result = new CompletableFuture<>();
+        Thread caller =
+                Thread.ofPlatform()
+                        .daemon()
+                        .start(() -> {
+                            try {
+                                result.complete(node.module.admin().shrink(1));
+                            } catch (Exception e) {
+                                result.completeExceptionally(e);
+                            }
+                        });
+        Await.until("waiting", () -> caller.getState() == Thread.State.TIMED_WAITING);
+        return result;
+    }
+
+    @Test
+    void closingEndsAReductionThatIsWaiting() {
+        TestNode a = startWithSurplus();
+        CountDownLatch reading = new CountDownLatch(1);
+        CountDownLatch end = new CountDownLatch(1);
+        cluster.storage.before =
+                operation -> {
+                    if (operation.equals("stat")) {
+                        reading.countDown();
+                        awaitEnd(end);
+                    }
+                };
+        CompletableFuture<List<String>> chosen = shrinkLater(a);
+        Await.until("the Controller is reading", () -> reading.getCount() == 0);
+        long begin = System.nanoTime();
+        Thread closing = Thread.ofPlatform().daemon().start(a::close);
+        CompletionException e = assertThrows(CompletionException.class, chosen::join);
+        assertTrue(e.getCause() instanceof IllegalStateException, e::toString);
+        assertTrue(System.nanoTime() - begin < Duration.ofSeconds(3).toNanos());
+        end.countDown();
+        Await.until("closed", () -> !closing.isAlive());
+        // Nobody would answer a call that comes too late.
+        begin = System.nanoTime();
+        assertThrows(IllegalStateException.class, () -> a.module.admin().shrink(1));
+        assertTrue(System.nanoTime() - begin < Duration.ofSeconds(3).toNanos());
+        assertEquals(2, ring().version());
+    }
+
+    /** With the old state, the Controller would do the same again at each opportunity. */
+    @Test
+    void aHandoverWithAnUnknownResultIsNotRepeatedAtOnce() {
+        TestNode a = startFirst();
+        cluster.start("b");
+        await("Followers", all -> all.values().stream().allMatch(t -> "b".equals(t.follower())));
+        AtomicInteger attempts = new AtomicInteger();
+        a.store.before =
+                keys -> {
+                    if (keys.contains(EtcdKeys.timeWheel("1"))
+                            || keys.contains(EtcdKeys.timeWheel("2"))) {
+                        attempts.incrementAndGet();
+                        throw new EtcdTimeoutException("a failure of the test", null);
+                    }
+                };
+        cluster.skip(Duration.ofSeconds(31));
+        Await.until("an attempt", () -> attempts.get() > 0);
+        // Each replaced Leader shows that the Controller has looked at everything again. In the
+        // end, all of them are on the first node once more.
+        for (long epoch = 2; epoch <= 5; epoch++) {
+            long expected = epoch;
+            cluster.put("4", cluster.timeWheels().get("4").withoutLeader(epoch - 1));
+            await("epoch " + epoch, all -> all.get("4").epoch() == expected && cluster.isRunning());
+        }
+        assertEquals(1, attempts.get());
+        cluster.skip(Duration.ofSeconds(10));
+        Await.until("another attempt", () -> attempts.get() > 1);
     }
 
     /** What is due after the failure must not lead to one attempt after the other. */

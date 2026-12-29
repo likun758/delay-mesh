@@ -35,7 +35,6 @@ import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Future;
-import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -204,8 +203,8 @@ final class DefaultClusterController implements ClusterController {
         saveMissing(state);
         retirement.begin(state, metadata);
         return repair(state)
-                && shrink(state)
                 && replaceLeaders(state)
+                && shrink(state)
                 && distribute(state)
                 && retire(state);
     }
@@ -276,7 +275,7 @@ final class DefaultClusterController implements ClusterController {
             mayBeElected = false;
             metadata = TermMetadata.EMPTY;
             memory.beginTerm();
-            retirement.clear();
+            retirement.beginTerm(next);
             compared = false;
             comparisonDue = true;
             reportedLosses = Set.of();
@@ -492,17 +491,28 @@ final class DefaultClusterController implements ClusterController {
     List<String> shrink(int expectedNodeCount)
             throws NotControllerException, NodeCountMismatchException {
         ShrinkRequest request = new ShrinkRequest(expectedNodeCount);
-        if (closed.get() || !started.get() || !shrinkRequests.offer(request)) {
+        if (!started.get() || !shrinkRequests.offer(request)) {
             throw new IllegalStateException(
-                    "the Controller is closed, not started, or has too many requests");
+                    "the Controller is not started, or has too many requests");
+        }
+        // Only now: either this sees that the Controller is closed, or close() sees the request.
+        if (closed.get()) {
+            failShrinkRequests();
         }
         try {
             check.request();
             return request.await(SHRINK_TIMEOUT);
-        } catch (RejectedExecutionException e) {
-            throw new IllegalStateException("the Controller is closed", e);
         } finally {
             shrinkRequests.remove(request);
+        }
+    }
+
+    /** Nobody executes them any more. */
+    private void failShrinkRequests() {
+        ShrinkRequest request = shrinkRequests.poll();
+        while (request != null) {
+            request.fail(new IllegalStateException("the Controller is closed"));
+            request = shrinkRequests.poll();
         }
     }
 
@@ -640,6 +650,7 @@ final class DefaultClusterController implements ClusterController {
         if (!closed.compareAndSet(false, true)) {
             return;
         }
+        failShrinkRequests();
         thread.execute(this::resign);
         thread.shutdown();
         try {

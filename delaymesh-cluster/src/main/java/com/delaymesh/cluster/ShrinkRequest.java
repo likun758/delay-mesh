@@ -56,7 +56,8 @@ final class ShrinkRequest {
                 case NodeCountMismatchException mismatch -> throw mismatch;
                 default ->
                         throw new IllegalStateException(
-                                "the number of time wheels has not been reduced", e.getCause());
+                                "the number of time wheels is not known to be reduced",
+                                e.getCause());
             }
         } catch (TimeoutException e) {
             throw new IllegalStateException("the Controller has not answered in time", e);
