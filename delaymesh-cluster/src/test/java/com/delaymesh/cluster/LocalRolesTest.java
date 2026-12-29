@@ -186,6 +186,25 @@ class LocalRolesTest {
                 timeWheel.withLeader("a", "a-1", epoch, SwitchReason.PLANNED).running().toJson());
     }
 
+    /**
+     * Waits until the role has finished what it is doing: it confirms this record in its next
+     * check. Before that, the test must change neither the time nor what the role reads.
+     */
+    private void awaitEndOfCheck(String twId, long epoch) {
+        TimeWheelRecord timeWheel = timeWheel(null, null, 0, TimeWheelLifecycle.DELETING);
+        long revision =
+                etcd.put(
+                        EtcdKeys.timeWheel(twId),
+                        timeWheel.withLeader("a", "a-1", epoch, SwitchReason.PLANNED).toJson());
+        Await.until(
+                "the end of the check",
+                () -> {
+                    Versioned<TimeWheelRecord> known = reader.current().timeWheels().get(twId);
+                    return known.modRevision() > revision
+                            && known.value().status() == TimeWheelStatus.RUNNING;
+                });
+    }
+
     /** Lets time pass, and another change arrive. */
     private void pass(Duration duration, String twId, long epoch) {
         skippedNanos.addAndGet(duration.toNanos());
@@ -210,6 +229,7 @@ class LocalRolesTest {
         Await.until(
                 count + " times " + operation,
                 () -> operations.stream().filter(operation::equals).count() == count);
+        awaitEndOfCheck("1", 1);
     }
 
     @Test
@@ -219,6 +239,7 @@ class LocalRolesTest {
         startWithStorage("1", "2");
         delete("1", 1);
         awaitCall("x+1@1");
+        awaitEndOfCheck("1", 1);
         pass(Duration.ofSeconds(9), "1", 1);
         // Time wheel 2 shows that the change of the first one has been noticed.
         assign("2", 1);
@@ -243,6 +264,7 @@ class LocalRolesTest {
         storage.setStat("1", new TimeWheelStat(1, 0, 0));
         delete("1", 1);
         awaitCall("x+1@1");
+        awaitEndOfCheck("1", 1);
         pass(Duration.ofSeconds(10), "1", 1);
         awaitOperations(operations, "recount", 1);
         storage.setStat("1", new TimeWheelStat(0, 1, 0));
