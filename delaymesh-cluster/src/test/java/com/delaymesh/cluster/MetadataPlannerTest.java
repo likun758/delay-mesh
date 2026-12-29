@@ -90,7 +90,7 @@ class MetadataPlannerTest {
 
     /** ETCD was restored from an old backup. */
     @Test
-    void raisesAnOldEpochWithoutALeader() {
+    void raisesOldEpochsAndRemovesWhatIsClosed() {
         etcd.timeWheel("1", timeWheel("a", "a-1", 3, TimeWheelLifecycle.ACTIVE));
         etcd.timeWheel("2", timeWheel("a", "a-1", 3, TimeWheelLifecycle.ACTIVE));
         etcd.ring(1, "1", "2");
@@ -104,9 +104,32 @@ class MetadataPlannerTest {
         assertEquals(
                 timeWheel("a", "a-1", 3, TimeWheelLifecycle.ACTIVE).withoutLeader(4),
                 etcd.timeWheel("1"));
-        assertEquals(3, etcd.timeWheel("2").epoch());
-        assertEquals(1, etcd.state().ring().value().version());
+        assertEquals(Set.of("1"), etcd.state().timeWheels().keySet());
+        assertEquals(new RingRecord(2, List.of("1")), etcd.state().ring().value());
         assertEquals(9, etcd.state().nextNumber().value());
+    }
+
+    /** Those that have left the ring do not have to wait until it is readable again. */
+    @Test
+    void anActiveTimeWheelIsOnlyRemovedTogetherWithItsPlaceInTheRing() {
+        etcd.timeWheel("1", timeWheel("a", "a-1", 3, TimeWheelLifecycle.ACTIVE));
+        etcd.timeWheel("2", timeWheel("a", "a-1", 3, TimeWheelLifecycle.RETIRING));
+        etcd.nextNumber(3);
+        StoredTimeWheels stored =
+                new StoredTimeWheels(
+                        Map.of("1", "tag", "2", "tag"),
+                        Map.of("1", StoragePlugin.CLOSED_EPOCH, "2", StoragePlugin.CLOSED_EPOCH),
+                        3);
+        TermMetadata metadata =
+                TermMetadata.EMPTY
+                        .withStored(stored)
+                        .skippingUnreadable(etcd.unreadable(EtcdKeys.RING));
+        assertEquals(1, repair(metadata));
+        assertEquals(Set.of("1"), etcd.state().timeWheels().keySet());
+        assertEquals(Set.of("2"), metadata.leftovers(etcd.state()));
+        StoredTimeWheels remaining = stored.without("2");
+        assertEquals(Set.of(), metadata.withStored(remaining).leftovers(etcd.state()));
+        assertTrue(remaining.isClosed("2"));
     }
 
     @Test
@@ -150,9 +173,9 @@ class MetadataPlannerTest {
         StoredTimeWheels stored = new StoredTimeWheels(Map.of("1", "tag"), Map.of(), 2);
         TimeWheelMeta missing = new TimeWheelMeta("2", "tag");
         assertEquals(List.of(missing), unsaved(stored));
-        assertEquals(List.of(), unsaved(stored.with(missing, 4)));
+        assertEquals(List.of(), unsaved(stored.with(missing, 4, 0)));
         // The next number can only be saved together with a time wheel.
-        assertEquals(List.of(new TimeWheelMeta("1", "tag")), unsaved(stored.with(missing, 3)));
+        assertEquals(List.of(new TimeWheelMeta("1", "tag")), unsaved(stored.with(missing, 3, 0)));
     }
 
     /** Time wheel 1 is in ETCD with an old epoch, 2 is missing. */

@@ -4,6 +4,7 @@
 package com.delaymesh.cluster;
 
 import com.delaymesh.cluster.etcd.EtcdKeys;
+import com.delaymesh.cluster.etcd.TimeWheelRecord;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -116,9 +117,43 @@ record TermMetadata(StoredTimeWheels stored, Map<String, Long> seenEpochs, Set<S
         return skipped.contains(EtcdKeys.NEXT_TW_ID);
     }
 
+    /**
+     * Returns whether a time wheel can get another Leader. The Leader reads the hash tag from the
+     * storage. An old epoch has to be raised first, because the next one may have been used
+     * already.
+     */
+    boolean allowsLeader(String twId, TimeWheelRecord timeWheel) {
+        return !skipsTimeWheel(twId)
+                && stored.contains(twId)
+                && !stored.isClosed(twId)
+                && timeWheel.epoch() >= epoch(twId);
+    }
+
     /** Returns the smallest epoch that a time wheel can have now. */
     long epoch(String twId) {
         return Math.max(stored.epoch(twId), seenEpochs.getOrDefault(twId, 0L));
+    }
+
+    /**
+     * Returns whether the state shows all time wheels. If not, their number and their distribution
+     * are not known.
+     */
+    boolean isCompleteIn(ClusterState state) {
+        return skipped.isEmpty()
+                && lost(state).isEmpty()
+                && stored.hashTags().keySet().stream()
+                        .allMatch(twId ->
+                                stored.isClosed(twId) || state.timeWheels().containsKey(twId));
+    }
+
+    /** Returns the closed time wheels that are only left in the storage. */
+    Set<String> leftovers(ClusterState state) {
+        Set<String> leftovers = new HashSet<>(stored.hashTags().keySet());
+        leftovers.removeIf(twId ->
+                !stored.isClosed(twId)
+                        || state.timeWheels().containsKey(twId)
+                        || skipsTimeWheel(twId));
+        return leftovers;
     }
 
     /** Returns the open time wheels that were in ETCD during this term, but are not any more. */

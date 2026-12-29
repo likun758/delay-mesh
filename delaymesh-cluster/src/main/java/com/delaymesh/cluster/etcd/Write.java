@@ -7,6 +7,8 @@ import java.util.Objects;
 
 /** One change of a transaction. */
 public sealed interface Write {
+    String key();
+
     /**
      * Creates or replaces a key.
      *

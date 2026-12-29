@@ -4,6 +4,7 @@
 package com.delaymesh.cluster;
 
 import com.delaymesh.cluster.etcd.EtcdConfig;
+import com.delaymesh.common.ClusterAdmin;
 import com.delaymesh.common.ClusterView;
 import com.delaymesh.common.LeadershipListener;
 import com.delaymesh.observability.DelayMeshMetrics;
@@ -38,6 +39,9 @@ public interface ClusterModule extends AutoCloseable {
 
     /** Returns the part of this node in the election of the Controller. */
     ClusterController controller();
+
+    /** Returns what administrators can see and change. */
+    ClusterAdmin admin();
 
     /**
      * Closes the Controller, the membership and the connections to ETCD. Takes up to 15 seconds.

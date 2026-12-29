@@ -10,23 +10,37 @@ import com.delaymesh.cluster.etcd.EtcdMirror;
 import com.delaymesh.cluster.etcd.EtcdStore;
 import com.delaymesh.cluster.etcd.EtcdUnavailableException;
 import com.delaymesh.cluster.etcd.EtcdValues;
+import com.delaymesh.cluster.etcd.NodeRecord;
 import com.delaymesh.cluster.etcd.TimeWheelRecord;
 import com.delaymesh.cluster.etcd.Write;
+import com.delaymesh.common.NodeCountMismatchException;
+import com.delaymesh.common.NodeEndpoint;
+import com.delaymesh.common.NotControllerException;
+import com.delaymesh.common.TimeWheelLifecycle;
 import com.delaymesh.observability.DelayMeshMetrics;
 import com.delaymesh.spi.storage.StoragePlugin;
 import com.delaymesh.spi.storage.TimeWheelMeta;
+import com.delaymesh.spi.storage.TimeWheelStat;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.LongSupplier;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -42,7 +56,17 @@ final class DefaultClusterController implements ClusterController {
 
     private static final Duration CHECK_INTERVAL = Duration.ofSeconds(5);
     private static final Duration CLOSE_TIMEOUT = Duration.ofSeconds(5);
+    private static final Duration SHRINK_TIMEOUT = Duration.ofSeconds(10);
+    private static final int MAX_SHRINK_REQUESTS = 16;
     private static final long NOT_ELECTED = 0;
+
+    private enum Outcome {
+        WRITTEN,
+        /** Something else has changed. The next state shows it. */
+        CONFLICT,
+        /** Nothing else should be written now. The change may have been written. */
+        FAILED
+    }
 
     private final LocalIdentity identity;
     private final Registration registration;
@@ -50,7 +74,10 @@ final class DefaultClusterController implements ClusterController {
     private final StateReader reader;
     private final EtcdStore store;
     private final StoragePlugin storage;
+    private final int timeWheelsPerNode;
     private final ControllerPlanner planner;
+    private final Distribution distribution;
+    private final Retirement retirement;
     private final ControllerMemory memory;
     private final DelayMeshMetrics metrics;
     private final TimeWheelGauges gauges;
@@ -58,6 +85,8 @@ final class DefaultClusterController implements ClusterController {
     private final SerialTask check = new SerialTask(thread, this::check);
     private final AtomicBoolean started = new AtomicBoolean();
     private final AtomicBoolean closed = new AtomicBoolean();
+    private final BlockingQueue<ShrinkRequest> shrinkRequests =
+            new ArrayBlockingQueue<>(MAX_SHRINK_REQUESTS);
 
     /** The creation revision of the key of this Controller. Only written by the task. */
     private volatile long term = NOT_ELECTED;
@@ -95,8 +124,9 @@ final class DefaultClusterController implements ClusterController {
             StateReader reader,
             EtcdStore store,
             StoragePlugin storage,
-            ControllerPlanner planner,
+            int timeWheelsPerNode,
             DelayMeshMetrics metrics,
+            Clock clock,
             LongSupplier nanoTime) {
         this.identity = identity;
         this.registration = registration;
@@ -104,7 +134,10 @@ final class DefaultClusterController implements ClusterController {
         this.reader = reader;
         this.store = store;
         this.storage = storage;
-        this.planner = planner;
+        this.timeWheelsPerNode = timeWheelsPerNode;
+        this.planner = new ControllerPlanner(timeWheelsPerNode);
+        this.distribution = new Distribution(timeWheelsPerNode, planner);
+        this.retirement = new Retirement(storage, clock, nanoTime);
         this.memory = new ControllerMemory(identity, nanoTime);
         this.metrics = metrics;
         this.gauges = new TimeWheelGauges(metrics, reader);
@@ -140,6 +173,9 @@ final class DefaultClusterController implements ClusterController {
         boolean connected = mirror.connected();
         memory.observe(state, connected, mirror.connections());
         updateTerm(state);
+        if (term == NOT_ELECTED) {
+            rejectShrinkRequests(state);
+        }
         if (!connected) {
             // Nothing can be written, and the mirror reports when it is connected again.
             return true;
@@ -153,11 +189,23 @@ final class DefaultClusterController implements ClusterController {
             compare(state);
         }
         reportLosses(state);
-        if (!closed.get() && repair(state)) {
+        if (compared && !closed.get()) {
             work(state);
         }
         scheduleDeadline();
         return true;
+    }
+
+    /**
+     * Does what is necessary now, the most important things first. Before the first comparison is
+     * complete, nothing may be done: a cluster that cannot be read could be mistaken for a new one.
+     */
+    private void work(ClusterState state) {
+        saveMissing(state);
+        retirement.begin(state, metadata);
+        if (repair(state) && shrink(state) && replaceLeaders(state) && distribute(state)) {
+            retire(state);
+        }
     }
 
     private void reportCompleted(Switchovers.Completed completed) {
@@ -185,7 +233,10 @@ final class DefaultClusterController implements ClusterController {
             deadline.cancel(false);
             deadline = null;
         }
-        OptionalLong left = memory.untilNextDeadline();
+        OptionalLong left =
+                Stream.of(memory.untilNextDeadline(), retirement.untilNextDeadline(memory.unseen()))
+                        .flatMapToLong(OptionalLong::stream)
+                        .min();
         if (left.isPresent()) {
             deadline = thread.schedule(check::request, left.getAsLong(), TimeUnit.NANOSECONDS);
         }
@@ -214,6 +265,7 @@ final class DefaultClusterController implements ClusterController {
             mayBeElected = false;
             metadata = TermMetadata.EMPTY;
             memory.beginTerm();
+            retirement.clear();
             compared = false;
             comparisonDue = true;
             reportedLosses = Set.of();
@@ -341,73 +393,230 @@ final class DefaultClusterController implements ClusterController {
     /**
      * Writes what ETCD lacks compared with the storage.
      *
-     * @return whether to go on. Before the first comparison is complete, nothing else may be done:
-     *     a cluster that cannot be read could be mistaken for a new one
+     * @return whether to go on
      */
     private boolean repair(ClusterState state) {
-        if (!compared) {
-            return false;
-        }
         Optional<Change> change = MetadataPlanner.repair(state, metadata);
         // The next check continues with what the mirror shows then. Meanwhile, the planner leaves
         // out what still has to be repaired.
-        return change.isEmpty() || commit(change.get(), state);
+        return change.isEmpty() || commit(change.get(), state) != Outcome.FAILED;
     }
 
-    private void work(ClusterState state) {
-        try {
-            saveMissing(state);
-        } catch (RuntimeException e) {
-            // Those that are missing get no Leader. The others must not have to wait.
-            LOG.warn("The storage has not saved all time wheels, term {}", term, e);
+    private boolean replaceLeaders(ClusterState state) {
+        List<Change> changes =
+                new ArrayList<>(planner.plan(state, metadata, memory.progress(state)));
+        // The storage has to be asked about those that are being deleted, which may take a while.
+        changes.sort(
+                Comparator.comparing(change -> !deletedWithNewLeader(change, state).isEmpty()));
+        return commitAll(changes, state);
+    }
+
+    private boolean distribute(ClusterState state) {
+        long nanoTime = memory.progress(state).nanoTime();
+        return commitAll(distribution.plan(state, metadata, memory.pace(state), nanoTime), state);
+    }
+
+    /** Returns whether to go on. */
+    private boolean commitAll(List<Change> changes, ClusterState state) {
+        for (Change change : changes) {
+            if (closed.get()) {
+                return false;
+            }
+            if (deletedWithNewLeader(change, state).stream().allMatch(this::isOpen)
+                    && commit(change, state) == Outcome.FAILED) {
+                return false;
+            }
         }
-        for (Change change : planner.plan(state, metadata, memory.progress(state))) {
-            if (closed.get() || !commit(change, state)) {
+        return true;
+    }
+
+    /** Returns the time wheels that get a new Leader although they are being deleted. */
+    private static List<String> deletedWithNewLeader(Change change, ClusterState state) {
+        return change.switchovers().keySet().stream()
+                .filter(twId ->
+                        state.timeWheels().get(twId).value().lifecycle()
+                                == TimeWheelLifecycle.DELETING)
+                .toList();
+    }
+
+    /** Nobody could take over a time wheel that its Leader has closed before it failed. */
+    private boolean isOpen(String twId) {
+        Retirement.Answer answer = retirement.ask(twId);
+        if (answer == Retirement.Answer.CLOSED) {
+            metadata = metadata.withStored(metadata.stored().withClosed(twId));
+            check.request();
+        }
+        return answer == Retirement.Answer.OPEN;
+    }
+
+    /** Goes on with the time wheels that are retiring or being deleted. */
+    private void retire(ClusterState state) {
+        Optional<Retirement.Finding> next = nextFinding(state);
+        while (next.isPresent()) {
+            Retirement.Finding finding = next.get();
+            metadata = finding.metadata();
+            if (finding.change().isEmpty()) {
+                // What is known now has to be written, or leads to the next stage.
+                check.request();
+            } else if (commit(finding.change().get(), state) == Outcome.FAILED) {
                 return;
+            }
+            next = nextFinding(state);
+        }
+    }
+
+    private Optional<Retirement.Finding> nextFinding(ClusterState state) {
+        return closed.get() ? Optional.empty() : retirement.next(state, metadata, memory.unseen());
+    }
+
+    /**
+     * Reduces the number of time wheels, see {@link com.delaymesh.common.ClusterAdmin#shrink}. Only
+     * waits here, and is executed by the task.
+     */
+    List<String> shrink(int expectedNodeCount)
+            throws NotControllerException, NodeCountMismatchException {
+        ShrinkRequest request = new ShrinkRequest(expectedNodeCount);
+        if (closed.get() || !started.get() || !shrinkRequests.offer(request)) {
+            throw new IllegalStateException(
+                    "the Controller is closed, not started, or has too many requests");
+        }
+        try {
+            check.request();
+            return request.await(SHRINK_TIMEOUT);
+        } catch (RejectedExecutionException e) {
+            throw new IllegalStateException("the Controller is closed", e);
+        } finally {
+            shrinkRequests.remove(request);
+        }
+    }
+
+    private void rejectShrinkRequests(ClusterState state) {
+        ShrinkRequest request = shrinkRequests.poll();
+        while (request != null) {
+            Versioned<String> controller = state.controller();
+            Versioned<NodeRecord> node =
+                    controller == null || controller.value().equals(identity.nodeId())
+                            ? null
+                            : state.nodes().get(controller.value());
+            request.fail(
+                    new NotControllerException(
+                            node == null
+                                    ? null
+                                    : new NodeEndpoint(
+                                            controller.value(),
+                                            node.value().host(),
+                                            node.value().grpcPort())));
+            request = shrinkRequests.poll();
+        }
+    }
+
+    /**
+     * Executes the next request. The others wait until the state shows the result.
+     *
+     * @return whether to go on
+     */
+    private boolean shrink(ClusterState state) {
+        ShrinkRequest request = shrinkRequests.peek();
+        if (request == null || !memory.unseen().isEmpty()) {
+            return true;
+        }
+        try {
+            Optional<List<String>> retired = shrink(request, state);
+            retired.ifPresent(request::complete);
+            return true;
+        } catch (NodeCountMismatchException e) {
+            request.fail(e);
+            return true;
+        } catch (RuntimeException e) {
+            LOG.warn("Term {}: the number of time wheels has not been reduced", term, e);
+            request.fail(e);
+            return false;
+        } finally {
+            if (request.isDone()) {
+                shrinkRequests.remove(request);
+                check.request();
             }
         }
     }
 
+    /** Returns empty if it has to be tried again with the next state. */
+    private Optional<List<String>> shrink(ShrinkRequest request, ClusterState state)
+            throws NodeCountMismatchException {
+        int ready = state.readyNodes().size();
+        if (ready != request.expectedNodeCount() || ready != state.nodes().size()) {
+            throw new NodeCountMismatchException(ready);
+        }
+        int count = Shrinking.count(state, metadata, (long) ready * timeWheelsPerNode);
+        if (count == 0) {
+            return Optional.of(List.of());
+        }
+        if (metadata.skipsRing()) {
+            throw new IllegalStateException("the hash ring cannot be read");
+        }
+        Map<String, TimeWheelStat> stats = new HashMap<>();
+        for (String twId : Shrinking.candidates(state, metadata)) {
+            if (closed.get() || request.isDone()) {
+                return Optional.empty();
+            }
+            stats.put(twId, storage.stat(twId));
+        }
+        List<String> chosen = Shrinking.choose(stats, count);
+        return switch (commit(Shrinking.retire(chosen, state, metadata), state)) {
+            case WRITTEN -> Optional.of(chosen);
+            case CONFLICT -> Optional.empty();
+            case FAILED ->
+                    throw new IllegalStateException("not known to be written, see the log before");
+        };
+    }
+
+    /** What is missing in the storage gets no Leader. The others must not have to wait. */
     private void saveMissing(ClusterState state) {
+        try {
+            saveAll(state);
+        } catch (RuntimeException e) {
+            LOG.warn("The storage has not saved all time wheels, term {}", term, e);
+        }
+    }
+
+    private void saveAll(ClusterState state) {
         long number = MetadataPlanner.numberToSave(state, metadata);
         for (TimeWheelMeta timeWheel : MetadataPlanner.unsaved(state, metadata)) {
             if (closed.get()) {
                 return;
             }
             storage.saveTimeWheel(timeWheel, number);
-            metadata = metadata.withStored(metadata.stored().with(timeWheel, number));
+            // After ETCD was restored, it may have been closed and deleted before. Without its
+            // metadata, the storage does not tell.
+            long epoch = storage.currentEpoch(timeWheel.twId());
+            metadata = metadata.withStored(metadata.stored().with(timeWheel, number, epoch));
         }
     }
 
-    /**
-     * Writes a change that is based on a state.
-     *
-     * @return whether to go on with other changes
-     */
-    private boolean commit(Change change, ClusterState state) {
+    /** Writes a change that is based on a state. */
+    private Outcome commit(Change change, ClusterState state) {
         List<Condition> conditions = new ArrayList<>();
         conditions.add(new Condition.SameCreation(EtcdKeys.CONTROLLER, term));
         conditions.addAll(change.conditions());
         try {
             if (store.commit(conditions, change.writes())) {
-                memory.written(change);
+                memory.written(change, state);
                 change.descriptions().forEach(line -> LOG.info("Term {}: {}", term, line));
-                return true;
+                return Outcome.WRITTEN;
             }
         } catch (EtcdUnavailableException e) {
             LOG.warn("Term {}: not written: {}", term, e.getMessage());
-            return false;
+            return Outcome.FAILED;
         } catch (EtcdException e) {
             memory.possiblyWritten(change, state);
             LOG.warn("Term {}: not known to be written: {}", term, e.getMessage());
-            return false;
+            return Outcome.FAILED;
         }
         LOG.info("Term {}: a conflict, or the term is over: {}", term, change.descriptions());
         if (reader.current().term() != term) {
-            return false;
+            return Outcome.FAILED;
         }
         checkAfterRejection();
-        return true;
+        return Outcome.CONFLICT;
     }
 
     @Override

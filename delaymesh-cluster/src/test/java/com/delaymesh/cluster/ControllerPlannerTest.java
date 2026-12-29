@@ -17,6 +17,7 @@ import com.delaymesh.common.TimeWheelLifecycle;
 import com.delaymesh.spi.storage.StoragePlugin;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -153,11 +154,10 @@ class ControllerPlannerTest {
         TimeWheelRecord running = timeWheel("a", "a-1", 1, TimeWheelLifecycle.CREATING);
         etcd.timeWheel("2", running);
         etcd.timeWheel("10", running.withLeader("a", "a-1", 1, SwitchReason.FAILOVER));
-        assertEquals(List.of(), plan(stored("1", "2", "10")));
+        TermMetadata metadata = TermMetadata.EMPTY.withStored(stored("1", "2", "10"));
+        assertEquals(Optional.empty(), planner.complete(etcd.state(), metadata));
         etcd.timeWheel("10", running);
-        List<Change> changes = plan(stored("1", "2", "10"));
-        assertEquals(1, changes.size());
-        etcd.execute(changes);
+        etcd.execute(planner.complete(etcd.state(), metadata).stream().toList());
         assertEquals(new RingRecord(4, List.of("1", "2", "10")), etcd.state().ring().value());
         assertEquals(TimeWheelLifecycle.ACTIVE, etcd.timeWheel("10").lifecycle());
         assertEquals(TimeWheelStatus.RUNNING, etcd.timeWheel("10").status());
@@ -168,9 +168,12 @@ class ControllerPlannerTest {
     void doesNotPublishATimeWheelWithoutALeader() {
         etcd.node("a", NodeStatus.READY);
         etcd.timeWheel("1", timeWheel("b", "b-1", 1, TimeWheelLifecycle.CREATING));
-        List<Change> changes = plan(stored("1"));
+        TermMetadata metadata = TermMetadata.EMPTY.withStored(stored("1"));
+        assertEquals(Optional.empty(), planner.complete(etcd.state(), metadata));
+        List<Change> changes = plan(metadata);
         assertEquals(1, changes.size());
         etcd.execute(changes);
+        assertEquals(Optional.empty(), planner.complete(etcd.state(), metadata));
         assertEquals(TimeWheelLifecycle.CREATING, etcd.timeWheel("1").lifecycle());
         assertNull(etcd.state().ring());
     }
@@ -206,8 +209,9 @@ class ControllerPlannerTest {
                         .skippingUnreadable(etcd.unreadable(EtcdKeys.timeWheel("1")))
                         .skippingUnreadable(etcd.unreadable(EtcdKeys.timeWheel("2")));
         List<Change> changes = planner.plan(mirrored, metadata, PlannerFixture.NO_PROGRESS);
-        assertEquals(2, changes.size());
+        assertEquals(1, changes.size());
         etcd.execute(changes);
+        etcd.execute(planner.complete(mirrored, metadata).stream().toList());
         // The Leader of the first one does not count.
         assertEquals("a", etcd.timeWheel("4").leader());
         // The second one is not waited for, and the first one stays.
@@ -225,7 +229,7 @@ class ControllerPlannerTest {
                         .skippingUnreadable(etcd.unreadable(EtcdKeys.RING));
         etcd.execute(plan(metadata));
         assertEquals("a", etcd.timeWheel("2").leader());
-        assertEquals(TimeWheelLifecycle.CREATING, etcd.timeWheel("1").lifecycle());
+        assertEquals(Optional.empty(), planner.complete(etcd.state(), metadata));
     }
 
     /** Otherwise the next epoch could be one that has been used already. */

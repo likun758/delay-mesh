@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.function.LongSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -39,23 +40,32 @@ final class LocalRoles {
     private final StateReader reader;
     private final EtcdStore store;
     private final RoleListeners listeners;
+    private final TimeWheelCloser closer;
+    private final LongSupplier nanoTime;
     private final ScheduledThreadPoolExecutor pool = ClusterThreads.pool("role", THREADS);
 
     // Guarded by this.
     private final Map<String, LocalRole> roles = new HashMap<>();
     private boolean closed;
 
+    /**
+     * @param nanoTime like {@link System#nanoTime}
+     */
     LocalRoles(
             LocalIdentity identity,
             NodeEndpoint endpoint,
             StateReader reader,
             EtcdStore store,
-            List<LeadershipListener> listeners) {
+            List<LeadershipListener> listeners,
+            TimeWheelCloser closer,
+            LongSupplier nanoTime) {
         this.identity = identity;
         this.endpoint = endpoint;
         this.reader = reader;
         this.store = store;
         this.listeners = new RoleListeners(listeners);
+        this.closer = closer;
+        this.nanoTime = nanoTime;
     }
 
     /** Follows all changes from now on. */
@@ -85,7 +95,8 @@ final class LocalRoles {
     }
 
     private LocalRole createRole(String twId) {
-        return new LocalRole(twId, identity, endpoint, reader, store, listeners, pool);
+        return new LocalRole(
+                twId, identity, endpoint, reader, store, listeners, closer, pool, nanoTime);
     }
 
     /** Gives up all time wheels, and waits until the listeners have been told. */

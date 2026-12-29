@@ -25,6 +25,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -37,6 +38,9 @@ class LocalRolesTest {
     private final EtcdMirror mirror = EtcdMirror.create(store);
     private final StateReader reader = new StateReader(mirror);
     private final List<String> calls = new CopyOnWriteArrayList<>();
+    private final TestStorage storage = new TestStorage();
+    private final ManualClock clock = new ManualClock();
+    private final AtomicLong skippedNanos = new AtomicLong();
     private LocalRoles roles;
 
     @AfterEach
@@ -67,7 +71,13 @@ class LocalRolesTest {
     private void start(LeadershipListener... listeners) {
         roles =
                 new LocalRoles(
-                        OWN, new NodeEndpoint("a", "host", 1), reader, store, List.of(listeners));
+                        OWN,
+                        new NodeEndpoint("a", "host", 1),
+                        reader,
+                        store,
+                        List.of(listeners),
+                        new TimeWheelCloser(storage.plugin(), clock),
+                        () -> System.nanoTime() + skippedNanos.get());
         mirror.start();
         roles.start(mirror);
     }
