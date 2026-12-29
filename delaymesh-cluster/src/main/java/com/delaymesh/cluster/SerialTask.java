@@ -4,7 +4,6 @@
 package com.delaymesh.cluster;
 
 import java.time.Duration;
-import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
@@ -28,7 +27,7 @@ final class SerialTask {
     // Guarded by this.
     private boolean submitted;
     private boolean requested;
-    private Future<?> retry;
+    private boolean retryScheduled;
 
     /**
      * @param action returns false if it has to run again after {@link #RETRY_DELAY}, even if nobody
@@ -46,6 +45,12 @@ final class SerialTask {
             submitted = true;
             pool.execute(this::run);
         }
+    }
+
+    /** Allows the next delayed task first: the run may fail before this method has returned. */
+    private synchronized void retry() {
+        retryScheduled = false;
+        request();
     }
 
     private void run() {
@@ -66,8 +71,9 @@ final class SerialTask {
     }
 
     private synchronized void finish(boolean done) {
-        if (!done && (retry == null || retry.isDone())) {
-            retry = pool.schedule(this::request, RETRY_DELAY.toMillis(), TimeUnit.MILLISECONDS);
+        if (!done && !retryScheduled) {
+            retryScheduled = true;
+            pool.schedule(this::retry, RETRY_DELAY.toMillis(), TimeUnit.MILLISECONDS);
         }
         submitted = requested;
         if (submitted) {
