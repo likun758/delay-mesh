@@ -4,6 +4,7 @@
 package com.delaymesh.acceptance.m2;
 
 import com.delaymesh.cluster.etcd.EtcdConfig;
+import com.delaymesh.cluster.etcd.EtcdException;
 import com.delaymesh.cluster.etcd.EtcdStore;
 import java.io.IOException;
 import java.net.ServerSocket;
@@ -33,9 +34,22 @@ final class Services {
     static {
         REDIS.start();
         ETCD.start();
+        // The first operation also loads the client, which can take longer than its limit.
+        try (EtcdStore etcd = etcd("first")) {
+            Waiting.until(60, () -> canRead(etcd));
+        }
     }
 
     private Services() {}
+
+    private static boolean canRead(EtcdStore etcd) {
+        try {
+            etcd.readAll();
+            return true;
+        } catch (EtcdException e) {
+            return false;
+        }
+    }
 
     static int redisPort() {
         return REDIS.getMappedPort(6379);
