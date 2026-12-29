@@ -103,7 +103,7 @@
 | P4 | 近期索引的加载 | 单个时间轮 25 万条，从开始接管到加载完成 ≤ 2 秒 | 用 `TimeWheelManager` 直接接管，读取 `takeoverLoaded` 记录的时间 |
 | P5 | 节点内存 | 200 万条近期索引占用的堆内存 ≤ 1 GB | 用 `TimeWheelManager` 登记前后各执行一次 GC，比较已用的堆内存 |
 
-运行 `acceptance/m1-core/e2e/performance.sh`，它依次测量各项，输出 `target/acceptance/m1-core/performance.md`，任何一项未达到门槛时返回 1。结果取决于机器，因此不包含在 `verify.sh` 中，由维护者在 M1 结束时运行，并把报告和机器规格写入将 M1 改为 `done` 的 PR。
+运行 `acceptance/m1-core/e2e/performance.sh`，它依次测量各项，输出 `target/acceptance/m1-core/performance.md`，任何一项未达到门槛时返回 1。必须使用与处理器架构一致的 JDK：Apple 芯片上的 x86 版 JDK 由系统转译运行，每轮垃圾回收后所有请求都会停顿最多约 0.4 秒，测出的不是 DelayMesh 的性能，脚本会拒绝并返回 2。结果取决于机器，因此不包含在 `verify.sh` 中，由维护者在 M1 结束时运行，并把报告和机器规格写入将 M1 改为 `done` 的 PR。
 
 未达到门槛时，先调整设计和后面的规格，再进入 M2。
 
