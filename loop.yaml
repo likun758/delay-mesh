@@ -15,11 +15,11 @@ milestones:
     spec: docs/specs/m0-baseline/00-engineering-baseline.md
     acceptance: acceptance/m0-baseline/00-engineering-baseline/run.sh
   - id: m1-core
-    status: ready
+    status: done
     spec: docs/specs/m1-core/README.md
     acceptance: acceptance/m1-core/e2e/run.sh
   - id: m2-high-availability
-    status: draft
+    status: ready
     spec: docs/specs/m2-high-availability/README.md
     acceptance: acceptance/m2-high-availability/e2e/run.sh
   - id: m3-delivery-and-operations
@@ -141,7 +141,7 @@ iterations:
   - id: "09"
     name: delivery
     milestone: m1-core
-    status: ready
+    status: done
     execution: design-first
     spec: docs/specs/m1-core/09-delivery.md
     depends_on: ["08"]
@@ -153,7 +153,7 @@ iterations:
   - id: "10"
     name: failover-handover
     milestone: m2-high-availability
-    status: draft
+    status: ready
     execution: design-first
     spec: docs/specs/m2-high-availability/10-failover-handover.md
     depends_on: ["09"]
