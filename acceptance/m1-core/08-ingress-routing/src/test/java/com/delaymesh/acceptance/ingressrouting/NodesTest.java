@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.delaymesh.cluster.etcd.Condition;
 import com.delaymesh.cluster.etcd.EtcdEntry;
+import com.delaymesh.cluster.etcd.EtcdException;
 import com.delaymesh.cluster.etcd.EtcdKeys;
 import com.delaymesh.cluster.etcd.EtcdSnapshot;
 import com.delaymesh.cluster.etcd.EtcdStore;
@@ -29,6 +30,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -185,19 +187,30 @@ class NodesTest {
     }
 
     private static void awaitRunning(EtcdStore etcd) {
-        Waiting.until(
-                10,
-                () ->
-                        etcd.readAll().entries().values().stream()
-                                .filter(entry -> entry.key().startsWith("timewheels/"))
-                                .map(entry -> TimeWheelRecord.parse(entry.value()).status())
-                                .allMatch(TimeWheelStatus.RUNNING::equals));
+        Waiting.until(10, () -> isRunning(etcd));
     }
 
-    /** Gives a time wheel to another node, as the Controller will do. */
+    private static boolean isRunning(EtcdStore etcd) {
+        try {
+            return etcd.readAll().entries().values().stream()
+                    .filter(entry -> entry.key().startsWith("timewheels/"))
+                    .map(entry -> TimeWheelRecord.parse(entry.value()).status())
+                    .allMatch(TimeWheelStatus.RUNNING::equals);
+        } catch (EtcdException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Gives a time wheel to another node, as the Controller will do. An operation of ETCD may take
+     * longer than its limit while several nodes start on a slow computer.
+     */
     private static void move(EtcdStore etcd, String twId, String target) {
-        boolean done = false;
-        for (int i = 0; i < 20 && !done; i++) {
+        Waiting.until(20, () -> hasMoved(etcd, twId, target));
+    }
+
+    private static boolean hasMoved(EtcdStore etcd, String twId, String target) {
+        try {
             EtcdSnapshot current = etcd.readAll();
             EtcdEntry entry = current.entries().get(EtcdKeys.timeWheel(twId));
             TimeWheelRecord old = TimeWheelRecord.parse(entry.value());
@@ -214,12 +227,12 @@ class NodesTest {
                             SwitchReason.PLANNED,
                             old.lifecycle(),
                             old.unknown());
-            done =
-                    etcd.commit(
-                            List.of(new Condition.Unchanged(entry.key(), entry.modRevision())),
-                            List.of(new Write.Put(entry.key(), moved.toJson(), 0)));
+            return etcd.commit(
+                    List.of(new Condition.Unchanged(entry.key(), entry.modRevision())),
+                    List.of(new Write.Put(entry.key(), moved.toJson(), 0)));
+        } catch (EtcdException e) {
+            return false;
         }
-        assertTrue(done);
     }
 
     /** Check 8. */
@@ -236,8 +249,11 @@ class NodesTest {
             assertEquals(0, pending(storage));
             String body = BODY.replace("}}", "},\"business_tag\":\"lost-Lm42\"}");
             proxy.marker = "lost-Lm42";
-            Node.fails(503, "STORAGE_UNAVAILABLE", node.submit(body));
-            assertEquals(1, pending(storage));
+            CompletableFuture<Node.Reply> reply =
+                    CompletableFuture.supplyAsync(() -> node.submit(body));
+            // Meanwhile, because the message is cancelled only a second after the failure.
+            Waiting.until(20, () -> pending(storage) == 1);
+            Node.fails(503, "STORAGE_UNAVAILABLE", reply.join());
             Waiting.until(18, () -> pending(storage) == 0);
 
             // With a key, the caller repeats the request instead.
