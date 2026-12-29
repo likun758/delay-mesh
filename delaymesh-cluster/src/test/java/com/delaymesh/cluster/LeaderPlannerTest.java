@@ -311,4 +311,22 @@ class LeaderPlannerTest {
         etcd.timeWheel("1", PlannerFixture.timeWheel(null, null, 0, TimeWheelLifecycle.CREATING));
         assertEquals(OptionalLong.empty(), execute().startedAt());
     }
+
+    /** Those that are retiring get no new messages, and those that are created soon do. */
+    @Test
+    void prefersFewerActiveTimeWheelsAmongEqualNumbers() {
+        ready("a", "b", "c");
+        running("1", "a", null);
+        running("2", "b", null);
+        running("3", "c", null);
+        etcd.timeWheel("1", etcd.timeWheel("1").withLifecycle(TimeWheelLifecycle.CREATING));
+        etcd.timeWheel("3", etcd.timeWheel("3").withLifecycle(TimeWheelLifecycle.RETIRING));
+        wheel("4", null, null, TimeWheelStatus.UNASSIGNED, null);
+        execute();
+        assertEquals("c", etcd.timeWheel("4").leader());
+        // Now c has the most in all, which counts first.
+        wheel("5", null, null, TimeWheelStatus.UNASSIGNED, null);
+        execute();
+        assertEquals("a", etcd.timeWheel("5").leader());
+    }
 }

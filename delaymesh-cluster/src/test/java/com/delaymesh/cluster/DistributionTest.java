@@ -179,6 +179,24 @@ class DistributionTest {
         assertEquals(movedIn(first), movedIn(plan(state)));
     }
 
+    /** Without a connection, the mirror cannot show the result. */
+    @Test
+    void onlyConnectedTimeCountsForAnUnknownResult() {
+        wheels(9, "a");
+        ClusterState state = etcd.state();
+        plan(state);
+        pass(30);
+        plan(state).forEach(change -> memory.possiblyWritten(change, state));
+        pass(5);
+        memory.observe(state, false, 1);
+        pass(60);
+        memory.observe(state, true, 2);
+        pass(4);
+        assertEquals(List.of(), plan(state));
+        pass(1);
+        assertEquals(2, movedIn(plan(state)).size());
+    }
+
     /** It takes effect later, and then it counts. */
     @Test
     void anUnknownResultMayBeASuccess() {
@@ -368,8 +386,11 @@ class DistributionTest {
         // The other one has failed as well.
         assertEquals(Set.of(), movedIn(planAfterFollowers()));
         etcd.restart("c");
-        planAfterFollowers();
-        pass(30);
+        // The pause is over, but the nodes have only just changed.
+        assertEquals(List.of(), planAfterFollowers());
+        pass(29);
+        assertEquals(List.of(), planAfterFollowers());
+        pass(1);
         assertTrue(!movedIn(planAfterFollowers()).isEmpty());
     }
 
@@ -385,7 +406,21 @@ class DistributionTest {
         assertTrue(!movedIn(planAfterFollowers()).isEmpty());
     }
 
-    /** A node that becomes not ready may recover, and one that restarts is another process. */
+    /** The mirror may never show that the node was away. */
+    @Test
+    void aRestartStartsTheStablePeriodAgain() {
+        wheels(9, "a");
+        plan(etcd.state());
+        pass(29);
+        etcd.restart("b");
+        plan(etcd.state());
+        pass(29);
+        assertEquals(List.of(), plan(etcd.state()));
+        pass(1);
+        assertEquals(2, movedIn(plan(etcd.state())).size());
+    }
+
+    /** A node that becomes not ready may recover. */
     @Test
     void everyChangeOfTheNodesStartsTheStablePeriodAgain() {
         wheels(9, "a");
