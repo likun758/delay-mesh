@@ -85,9 +85,14 @@ class MembershipTest {
                 List.of("+1@2", "+2@2", "+3@2", "+4@2"), second.events.stream().sorted().toList());
     }
 
-    /** The leaders of a failed node are distributed among all the others. */
+    /**
+     * The Leaders of a failed node are distributed among all the others that are ready. Since
+     * iteration 11, a node may first get all of them because it was their Follower, and the
+     * Controller balances them when no node has changed for 30 seconds. It may also have added time
+     * wheels by then.
+     */
     @Test
-    void choosesTheNodeWithTheFewestLeaders() {
+    void distributesTheLeadersOfAFailedNode() {
         Node first = cluster.start("a");
         cluster.waitUntilRunning();
         cluster.start("b");
@@ -99,12 +104,21 @@ class MembershipTest {
         Waiting.until(Cluster.LIMIT, () -> registration("b").status() == NodeStatus.READY, "ready");
         first.crash();
         cluster.waitUntilRunning();
-        Map<String, Long> leaders =
-                cluster.wheels().values().stream()
-                        .collect(
-                                Collectors.groupingBy(
-                                        TimeWheelRecord::leader, Collectors.counting()));
-        assertEquals(Map.of("b", 2L, "c", 2L), leaders);
+        assertFalse(leaders().containsKey("0"), "a node that is not ready was chosen");
+        // Nothing is balanced as long as a node is not ready.
+        notReady.crash();
+        Waiting.until(
+                Duration.ofSeconds(60),
+                () ->
+                        leaders().keySet().equals(Set.of("b", "c"))
+                                && leaders().get("b").equals(leaders().get("c")),
+                "distributed evenly");
+    }
+
+    private Map<String, Long> leaders() {
+        return cluster.wheels().values().stream()
+                .filter(wheel -> wheel.leader() != null)
+                .collect(Collectors.groupingBy(TimeWheelRecord::leader, Collectors.counting()));
     }
 
     @Test

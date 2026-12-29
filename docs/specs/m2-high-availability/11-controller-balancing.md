@@ -113,7 +113,7 @@ Leader 已均衡，没有进行中的交接，并且 `active` 与 `creating` 的
 
 1. 有 `retiring` 且为 `running` 的时间轮时优先恢复，按编号从小到大：在一个事务中改为 `active`，并更新哈希环；
 2. 不足的部分按 07 §4.4 创建。依次指定 Leader：总数最少的节点，相同时 `active` 最少的，再相同时 `node_id` 较小的；Follower 按 §4.3 指定；
-3. 全部为 `running` 后，在一个事务中改为 `active` 并发布哈希环。
+3. 全部为 `running` 后，在一个事务中改为 `active` 并发布哈希环。这一步不改变分布，因此已经全部为 `running` 时，不必等待 Leader 均衡，包括其中 60 秒的冷却。
 
 一次最多恢复或创建 64 个。有 `creating` 的时间轮时先完成它们，再开始下一批。创建期间条件不再满足，例如新节点又离开时，已经是 `creating` 的继续完成。创建后不均衡的，由 §4.2 处理。
 
@@ -198,10 +198,10 @@ public class NodeCountMismatchException extends Exception {
 }
 ```
 
-包 `com.delaymesh.cluster.controller`，仅在模块内部使用：
+包 `com.delaymesh.cluster.controller`，仅在模块内部使用。Controller 位于另一个包，因此接口是 `public` 的：
 
 ```java
-interface AssignmentPlanner {
+public interface AssignmentPlanner {
     static AssignmentPlanner create() {
         throw new UnsupportedOperationException("implemented by iteration 11");
     }
