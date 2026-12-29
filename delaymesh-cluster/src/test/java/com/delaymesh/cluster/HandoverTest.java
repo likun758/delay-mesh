@@ -6,6 +6,7 @@ package com.delaymesh.cluster;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.delaymesh.cluster.etcd.EtcdKeys;
 import com.delaymesh.cluster.etcd.NodeStatus;
@@ -159,17 +160,17 @@ class HandoverTest {
         report(second, "b", NodeStatus.READY);
         CompletableFuture<Boolean> drained = drain(first, LONG);
         awaitTimeWheels("switching", status -> status == TimeWheelStatus.SWITCHING, "b");
-        // Nothing makes the interruption last, but a slow computer may exceed the limit.
         long start = System.nanoTime();
         cluster.setConnected(first, false);
         Await.until("lost", () -> !first.module.membership().connected());
         cluster.setConnected(first, true);
         Await.until("connected", first.module.membership()::connected);
-        if (System.nanoTime() - start < TimeUnit.SECONDS.toNanos(3)) {
-            cluster.skippedNanos.addAndGet(TimeUnit.SECONDS.toNanos(3));
-            mayTakeOver.countDown();
-            assertTrue(drained.get(1, TimeUnit.MINUTES));
-        }
+        long took = System.nanoTime() - start;
+        // Nothing makes the interruption last, but a slow computer may exceed the limit.
+        assumeTrue(took < TimeUnit.SECONDS.toNanos(3), "the interruption was too long");
+        cluster.skippedNanos.addAndGet(TimeUnit.SECONDS.toNanos(3));
+        mayTakeOver.countDown();
+        assertTrue(drained.get(1, TimeUnit.MINUTES));
     }
 
     @Test

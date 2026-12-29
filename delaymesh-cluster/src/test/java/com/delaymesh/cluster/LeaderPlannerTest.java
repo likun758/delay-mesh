@@ -221,6 +221,16 @@ class LeaderPlannerTest {
         check("c", SwitchReason.FAILOVER);
     }
 
+    /** The former Leader may still finish its deliveries, so this alone is no failure. */
+    @Test
+    void staysPlannedIfTheChosenNodeLeavesAndTheFormerLeaderIsNotKnown() {
+        ready("a", "c");
+        etcd.node("b", NodeStatus.DRAINING);
+        switching("1", "b", null, SwitchReason.PLANNED);
+        execute();
+        check("a", SwitchReason.PLANNED);
+    }
+
     @Test
     void afterAFailureTheFormerLeaderIsNotPreferred() {
         ready("a", "b", "c");

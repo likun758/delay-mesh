@@ -177,15 +177,23 @@ final class Switchovers {
         }
     }
 
-    /** Returns the nodes that were the Leaders before. */
+    /**
+     * Returns the nodes that were the Leaders before. Also those of attempts with an unknown
+     * result: once the state shows such an attempt, nothing else may mention its former Leader.
+     */
     Set<String> formerLeaders() {
         Set<String> nodes = new HashSet<>();
         for (Tracked tracked : all.values()) {
-            if (tracked.current != null && tracked.current.former() != null) {
-                nodes.add(tracked.current.former().nodeId());
-            }
+            addFormer(tracked.current, nodes);
+            addFormer(tracked.unconfirmed, nodes);
         }
         return nodes;
+    }
+
+    private static void addFormer(Switchover switchover, Set<String> nodes) {
+        if (switchover != null && switchover.former() != null) {
+            nodes.add(switchover.former().nodeId());
+        }
     }
 
     /** Returns the latest attempts by time wheel. Those with an unknown result are left out. */
