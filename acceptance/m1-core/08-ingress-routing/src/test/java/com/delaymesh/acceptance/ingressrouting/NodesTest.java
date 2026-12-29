@@ -43,17 +43,15 @@ class NodesTest {
     private static final String BODY =
             "{\"delay_seconds\":600,\"sink_type\":\"test\",\"sink_config\":{\"destination\":\"a\"}}";
 
-    private static Map<String, String> leaders(String cluster) {
-        try (EtcdStore etcd = Services.etcd(cluster)) {
-            Map<String, String> found = new HashMap<>();
-            etcd.readAll().entries().values().stream()
-                    .filter(entry -> entry.key().startsWith("timewheels/"))
-                    .forEach(entry ->
-                            found.put(
-                                    entry.key().substring("timewheels/".length()),
-                                    TimeWheelRecord.parse(entry.value()).leader()));
-            return found;
-        }
+    private static Map<String, String> leaders(EtcdStore etcd) {
+        Map<String, String> found = new HashMap<>();
+        etcd.readAll().entries().values().stream()
+                .filter(entry -> entry.key().startsWith("timewheels/"))
+                .forEach(entry ->
+                        found.put(
+                                entry.key().substring("timewheels/".length()),
+                                TimeWheelRecord.parse(entry.value()).leader()));
+        return found;
     }
 
     private static String twId(String messageId) {
@@ -168,7 +166,7 @@ class NodesTest {
             proxy.refuse(true);
             move(etcd, moved, "node-3");
             awaitRunning(etcd);
-            assertEquals("node-3", leaders(cluster).get(moved));
+            assertEquals("node-3", leaders(etcd).get(moved));
             assertEquals(200, second.cancel(ids.get(0)).status());
             assertEquals(200, first.cancel(ids.get(1)).status());
             assertEquals(200, first.cancel(ids.get(2)).status());
@@ -182,8 +180,8 @@ class NodesTest {
                 move(etcd, twId, Integer.parseInt(twId) % 2 == 0 ? "node-1" : "node-2");
             }
             awaitRunning(etcd);
+            return leaders(etcd);
         }
-        return leaders(cluster);
     }
 
     private static void awaitRunning(EtcdStore etcd) {

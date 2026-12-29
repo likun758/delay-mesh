@@ -25,7 +25,7 @@
 <text x="210" y="395" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="700" text-anchor="end" dominant-baseline="middle">新 Leader</text>
 <text x="210" y="465" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#1F2A44" font-weight="700" text-anchor="end" dominant-baseline="middle">撤销注册并退出</text>
 <rect x="230.0" y="160" width="1093.5" height="50" rx="6" fill="#F5F6F8" stroke="#8A94A6" stroke-width="1.4"/>
-<text x="776.75" y="185" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">节点状态 draining；业务端口继续转发，直到投递完成</text>
+<text x="776.75" y="185" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">节点状态 draining；业务端口在交接期间继续转发，交接后停止</text>
 <rect x="230.0" y="230" width="364.5" height="50" rx="6" fill="#F6F3FD" stroke="#7E5BC8" stroke-width="1.4"/>
 <text x="412.25" y="255" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="13.5" fill="#1F2A44" font-weight="700" text-anchor="middle" dominant-baseline="middle">等待交接，通常 1 秒内，最多 15 秒</text>
 <rect x="230.0" y="300" width="1093.5" height="50" rx="6" fill="#FDF5EA" stroke="#D08A3C" stroke-width="1.4"/>
@@ -37,5 +37,5 @@
 <polyline points="230.0,545 230.0,523" fill="none" stroke="#CF544C" stroke-width="1.6" marker-end="url(#ah)"/>
 <text x="230.0" y="562" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#8A2420" font-weight="700" text-anchor="middle" dominant-baseline="middle">SIGTERM</text>
 <rect x="230" y="585" width="1215" height="36" rx="8" fill="#FFFAFA" stroke="#CF544C" stroke-width="1.4"/>
-<text x="837" y="603" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#8A2420" font-weight="700" text-anchor="middle" dominant-baseline="middle">最长 50 秒，通常取决于最慢的投递；小于 Kubernetes 的 60 秒退出时限</text>
+<text x="837" y="603" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" fill="#8A2420" font-weight="700" text-anchor="middle" dominant-baseline="middle">通常取决于最慢的投递，最长 50 秒；停止时仍有正在处理的请求，最多再加 10 秒</text>
 </svg>

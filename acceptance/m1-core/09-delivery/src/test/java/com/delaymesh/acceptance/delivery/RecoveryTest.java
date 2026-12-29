@@ -324,8 +324,9 @@ class RecoveryTest {
         assertFalse(f.engine.awaitIdle(Duration.ofMillis(100)));
 
         Thread closing = Thread.ofPlatform().start(f.engine::close);
-        var next = f.create("1-3", "a");
-        Waiting.until(5, () -> !f.engine.onDue(next));
+        // A new message each time, because the same one would be rejected as a duplicate.
+        AtomicInteger next = new AtomicInteger(3);
+        Waiting.until(5, () -> !f.engine.onDue(f.create("1-" + next.getAndIncrement(), "a")));
         Waiting.sleep(1_000);
         assertTrue(closing.isAlive(), "does not wait");
         assertEquals(MessageStatus.DELIVERING, f.state("1-1").status());
@@ -343,6 +344,37 @@ class RecoveryTest {
         assertThrows(
                 IllegalStateException.class,
                 () -> f.engine.onAcquired(Fixture.leadership("1", 9), SwitchReason.FAILOVER));
+    }
+
+    /** Another node has led the time wheel and recovered the message, but has not delivered it. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void aDeliveryOfAnEarlierLeadershipDoesNotBlockItsMessage(boolean lost) {
+        try (Fixture node = new Fixture(10, 2)) {
+            node.sinks.behavior =
+                    request ->
+                            request.attempt() == 1
+                                    ? afterTheEnd(DeliveryResult.success())
+                                    : DeliveryResult.success();
+            node.deliver("1-1", "a");
+            Waiting.until(5, () -> node.sinks.running("a") == 1);
+            node.storage.takeOver("1", 2);
+            assertTrue(
+                    node.storage.recover(
+                            MessageRef.parse("1-1"), node.state("1-1").attemptId(), 2));
+            if (lost) {
+                node.engine.onLost("1", 1);
+            }
+            node.acquire("1", 3, SwitchReason.FAILOVER);
+
+            assertTrue(node.engine.onDue(new ScheduleEntry("1-1", node.clock.millis())));
+            node.waitFor("1-1", MessageStatus.DELIVERED);
+            assertEquals(1, node.sinks.running("a"));
+            end.countDown();
+            node.waitUntilIdle();
+            assertEquals(2, node.state("1-1").attempt());
+            assertEquals(2, node.sinks.requests.size());
+        }
     }
 
     @Test

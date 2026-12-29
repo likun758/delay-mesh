@@ -4,7 +4,8 @@
 #
 # Measures the thresholds of docs/specs/m1-core/README.md, sections 5 and 6, and writes
 # target/acceptance/m1-core/performance.md. It takes about 25 minutes. Nothing else should run on
-# the machine meanwhile. Exit code 1 means that a threshold is not met.
+# the machine meanwhile. Exit code 1 means that a threshold is not met, and 2 that this environment
+# cannot measure them.
 #
 #   DELAYMESH_PERFORMANCE_PERCENT=5 performance.sh   # a trial of the program, not a measurement
 
@@ -16,6 +17,16 @@ report=$root/target/acceptance/m1-core/performance.md
 rm -f "$report"
 if [[ $root == *[[:space:]]* ]]; then
   echo "The path of the repository contains a space, which MAVEN_ARGS cannot pass on." >&2
+  exit 2
+fi
+
+# A JVM for x86 also runs on an Apple processor, but macOS translates its machine code, and does so
+# again after each cycle of the garbage collector. All requests wait for up to 0.4 s meanwhile.
+java=${JAVA_HOME:+$JAVA_HOME/bin/}java
+if [[ $(sysctl -n hw.optional.arm64 2>/dev/null || true) == 1 ]] &&
+  "$java" -XshowSettings:properties -version 2>&1 | grep 'os.arch = x86_64' >/dev/null; then
+  echo "This JDK is made for x86 and would be measured with the translation by macOS." >&2
+  echo "Set JAVA_HOME to a JDK 21 for aarch64." >&2
   exit 2
 fi
 

@@ -30,7 +30,7 @@
 
 ## 2. 端到端场景
 
-`acceptance/m2-high-availability/e2e/run.sh` 启动三个独立的 JVM 进程，用 Toxiproxy 制造网络故障：
+`acceptance/m2-high-availability/e2e/run.sh` 启动三个独立的 JVM 进程，用代理制造网络故障：
 
 | 编号 | 场景 | 通过标准 |
 |---|---|---|
@@ -45,7 +45,7 @@
 
 E8 把保留时间和延时缩短到几十秒，以便在一次运行中看到时间轮被删除。减少时间轮的 HTTP 接口由 14 提供，这里由测试进程先启动一个节点并担任 Controller，直接调用 11 的 Java 接口。
 
-每个场景记录故障发生、Lease 过期、指定新 Leader、开始调度的时间，用于核对[技术方案 §8.3](../../init/03-technical-design.md#83-切换过程与耗时)。
+E1 等故障场景记录 Lease 过期和全部时间轮重新运行的时间，交接的场景记录提交的最长中断，用于核对[技术方案 §8.3](../../init/03-technical-design.md#83-切换过程与耗时)。
 
 ---
 
