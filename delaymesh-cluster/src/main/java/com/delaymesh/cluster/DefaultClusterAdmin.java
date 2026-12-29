@@ -41,26 +41,27 @@ final class DefaultClusterAdmin implements ClusterAdmin {
         this.controller = controller;
         this.clock = clock;
         // Nobody may ask for a snapshot when the connection is lost.
-        mirror.addListener((snapshot, changedKeys, connected) -> updatedAt(mirror.connected()));
+        mirror.addListener((snapshot, changedKeys, connected) -> disconnectedSince());
     }
 
-    private synchronized long updatedAt(boolean connected) {
-        long now = clock.millis();
-        if (connected) {
+    /**
+     * Returns when the connection was lost, or empty if there is one. Reads the connection under
+     * the lock: otherwise a thread could overwrite the time because of an earlier observation.
+     */
+    private synchronized OptionalLong disconnectedSince() {
+        if (mirror.connected()) {
             disconnectedAt = OptionalLong.empty();
-            return now;
+        } else if (disconnectedAt.isEmpty()) {
+            disconnectedAt = OptionalLong.of(clock.millis());
         }
-        if (disconnectedAt.isEmpty()) {
-            disconnectedAt = OptionalLong.of(now);
-        }
-        return disconnectedAt.getAsLong();
+        return disconnectedAt;
     }
 
     @Override
     public ClusterSnapshot snapshot() {
         // First the connection: the content may be newer than reported, but never older.
-        boolean connected = mirror.connected();
-        long updatedAt = updatedAt(connected);
+        OptionalLong lostAt = disconnectedSince();
+        long updatedAt = lostAt.orElseGet(clock::millis);
         ClusterState state = reader.current();
         Map<String, Integer> leaders = new HashMap<>();
         Map<String, Integer> followers = new HashMap<>();
@@ -80,7 +81,7 @@ final class DefaultClusterAdmin implements ClusterAdmin {
                         .toList();
         return new ClusterSnapshot(
                 updatedAt,
-                connected,
+                lostAt.isEmpty(),
                 Optional.ofNullable(state.controller()).map(Versioned::value),
                 nodes,
                 timeWheels);
