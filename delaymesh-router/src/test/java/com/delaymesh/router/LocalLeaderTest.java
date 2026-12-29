@@ -4,6 +4,7 @@
 package com.delaymesh.router;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.delaymesh.common.HashRing;
@@ -130,6 +131,27 @@ class LocalLeaderTest {
         leader.create(WITH_KEY);
         setLifecycle(TimeWheelLifecycle.DELETING);
         assertRejected(Reason.DELETING, () -> leader.create(WITH_KEY));
+        assertEquals(CancelResult.Type.CANCELLED, leader.cancel(REF).type());
+    }
+
+    /**
+     * This node is not registered at the moment, but it is still the Leader. It may be about to
+     * close the time wheel, so that nobody would deliver the message.
+     */
+    @Test
+    void createsNothingWithoutKnowingTheLifecycle() {
+        leader.create(WITH_KEY);
+        fixture.cluster.removeLeader("1");
+        MessageRef next = MessageRef.of("1", 43);
+        LeaderRejectedException e =
+                assertRejected(
+                        Reason.NOT_LEADER, () -> leader.create(Fixture.command(next, "other")));
+        assertFalse(e.maybeExecuted());
+        assertRejected(Reason.NOT_LEADER, () -> leader.create(Fixture.command(next, null)));
+        assertEquals(Optional.empty(), fixture.storage.findState(next));
+        assertEquals(SCHEDULED, wheel.scheduled);
+        assertEquals(Map.of("1", wheel), fixture.timeWheels);
+        // Harmless: at most, a message is not delivered that nobody wants any more.
         assertEquals(CancelResult.Type.CANCELLED, leader.cancel(REF).type());
     }
 
