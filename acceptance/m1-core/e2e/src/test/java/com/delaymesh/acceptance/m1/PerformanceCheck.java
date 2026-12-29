@@ -347,19 +347,17 @@ class PerformanceCheck {
             for (int i = 0; i < 20_000 && rejected.get() < 1_000; i++) {
                 LockSupport.parkNanos(start + i * 1_000_000L - System.nanoTime());
                 executor.execute(() -> {
-                    Node.Reply reply;
                     try {
-                        reply = submit(node, connections, due);
+                        Node.Reply reply = submit(node, connections, due);
+                        if (reply.status() == 201) {
+                            accepted.incrementAndGet();
+                        } else if (reply.text("code").equals("CAPACITY_EXCEEDED")) {
+                            rejected.incrementAndGet();
+                        } else {
+                            others.merge(reply.text("code"), 1, Integer::sum);
+                        }
                     } catch (RuntimeException e) {
                         others.merge(e.toString(), 1, Integer::sum);
-                        return;
-                    }
-                    if (reply.status() == 201) {
-                        accepted.incrementAndGet();
-                    } else if (reply.text("code").equals("CAPACITY_EXCEEDED")) {
-                        rejected.incrementAndGet();
-                    } else {
-                        others.merge(reply.text("code"), 1, Integer::sum);
                     }
                 });
             }
@@ -370,7 +368,13 @@ class PerformanceCheck {
             // One percent of the default limit. In a trial there is less to exceed.
             int allowed = 5_000;
             // What is created while the messages are counted can be counted twice.
-            boolean passed = rejected.get() > 0 && excess >= -100 && excess <= allowed;
+            // At a lower rate, there would also be less to exceed.
+            boolean passed =
+                    rejected.get() > 0
+                            && excess >= -100
+                            && excess <= allowed
+                            && rate >= 950
+                            && others.isEmpty();
             record(
                     "Capacity at 1,000/s",
                     String.format(
@@ -380,7 +384,7 @@ class PerformanceCheck {
                             limit,
                             rate,
                             others.values().stream().mapToInt(Integer::intValue).sum()),
-                    "at most 1%, which is " + allowed,
+                    "at most 1%, which is " + allowed + ", at 950/s or more, no other failure",
                     passed);
             assertTrue(passed, () -> "capacity, other failures: " + others);
         }

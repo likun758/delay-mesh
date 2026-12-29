@@ -210,6 +210,8 @@ boolean drain(Duration timeout) throws InterruptedException;
 | 10 | 新 Controller 接着完成未完成的切换 | 在写入 `switching` 后终止 Controller |
 | 11 | 下游每次响应 20 秒时，45 秒内退出；接管持续失败、下游没有响应时，50 秒内退出；单节点退出时不等待交接 | 测量。“接管持续失败”无法用真实进程稳定制造，在一个进程中检查 `drain` 的时限；“下游没有响应”的 30 秒由 09 的验收检查 |
 
+§4.2 中"断开时暂停计时"由模块自己的单元测试检查：断开的时间不计入累计的 10 秒。验收只检查它不会清零。
+
 "没有由 Follower 接管时保留 `follower`"由模块自己的单元测试检查：11 会自动指定 Follower，通过 ETCD 观察到的结果不再确定。计划内交接超时后优先换回原来的 Leader，在本迭代中无法出现：原来的 Leader 总是 `draining`。它由 11 检查。
 
 ---
