@@ -39,6 +39,8 @@ final class Etcd {
     static {
         CONTAINER.start();
         CLIENT = Client.builder().endpoints("http://127.0.0.1:" + port()).build();
+        // Also loads the classes of the client, which can take longer than the limit of a store.
+        entries("none");
     }
 
     private Etcd() {}
