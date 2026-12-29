@@ -12,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.delaymesh.cluster.etcd.EtcdKeys;
 import com.delaymesh.cluster.etcd.EtcdTimeoutException;
+import com.delaymesh.cluster.etcd.EtcdUnavailableException;
 import com.delaymesh.cluster.etcd.NodeStatus;
 import com.delaymesh.cluster.etcd.RingRecord;
 import com.delaymesh.cluster.etcd.TimeWheelRecord;
@@ -29,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -244,6 +246,28 @@ class BalancingTest {
         } catch (InterruptedException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /** What is due after the failure must not lead to one attempt after the other. */
+    @Test
+    void aFailureIsNotRepeatedWithoutAPause() {
+        TestNode a = startWithSurplus();
+        AtomicInteger attempts = new AtomicInteger();
+        a.store.before =
+                keys -> {
+                    if (keys.contains(EtcdKeys.timeWheel("1"))) {
+                        attempts.incrementAndGet();
+                        throw new EtcdUnavailableException("a failure of the test", null);
+                    }
+                };
+        cluster.put("3", cluster.timeWheels().get("3").withLifecycle(TimeWheelLifecycle.RETIRING));
+        cluster.put("1", cluster.timeWheels().get("1").withoutLeader(1));
+        Await.until("an attempt", () -> attempts.get() > 0);
+        long begin = System.nanoTime();
+        Await.until("a second", () -> System.nanoTime() - begin > 1_000_000_000);
+        assertTrue(attempts.get() <= 3, attempts + " attempts");
+        a.store.before = keys -> {};
+        await("a Leader", all -> "a".equals(all.get("1").leader()));
     }
 
     /** The Leader has closed it and failed. Another one could not take it over. */

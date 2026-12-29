@@ -189,23 +189,25 @@ final class DefaultClusterController implements ClusterController {
             compare(state);
         }
         reportLosses(state);
-        if (compared && !closed.get()) {
-            work(state);
-        }
-        scheduleDeadline();
+        boolean complete = compared && !closed.get() && work(state);
+        scheduleDeadline(complete);
         return true;
     }
 
     /**
      * Does what is necessary now, the most important things first. Before the first comparison is
      * complete, nothing may be done: a cluster that cannot be read could be mistaken for a new one.
+     *
+     * @return whether nothing had to be left out because of a failure
      */
-    private void work(ClusterState state) {
+    private boolean work(ClusterState state) {
         saveMissing(state);
         retirement.begin(state, metadata);
-        if (repair(state) && shrink(state) && replaceLeaders(state) && distribute(state)) {
-            retire(state);
-        }
+        return repair(state)
+                && shrink(state)
+                && replaceLeaders(state)
+                && distribute(state)
+                && retire(state);
     }
 
     private void reportCompleted(Switchovers.Completed completed) {
@@ -227,14 +229,23 @@ final class DefaultClusterController implements ClusterController {
                 term);
     }
 
-    /** The regular check alone could be up to 5 seconds late. */
-    private void scheduleDeadline() {
+    /**
+     * The regular check alone could be up to 5 seconds late.
+     *
+     * @param complete whether all time wheels that were due have been examined. Otherwise their
+     *     time has passed already, and the next step would follow the failure without a pause
+     */
+    private void scheduleDeadline(boolean complete) {
         if (deadline != null) {
             deadline.cancel(false);
             deadline = null;
         }
         OptionalLong left =
-                Stream.of(memory.untilNextDeadline(), retirement.untilNextDeadline(memory.unseen()))
+                Stream.of(
+                                memory.untilNextDeadline(),
+                                complete
+                                        ? retirement.untilNextDeadline(memory.unseen())
+                                        : OptionalLong.empty())
                         .flatMapToLong(OptionalLong::stream)
                         .min();
         if (left.isPresent()) {
@@ -449,8 +460,12 @@ final class DefaultClusterController implements ClusterController {
         return answer == Retirement.Answer.OPEN;
     }
 
-    /** Goes on with the time wheels that are retiring or being deleted. */
-    private void retire(ClusterState state) {
+    /**
+     * Goes on with the time wheels that are retiring or being deleted.
+     *
+     * @return whether all changes have been written
+     */
+    private boolean retire(ClusterState state) {
         Optional<Retirement.Finding> next = nextFinding(state);
         while (next.isPresent()) {
             Retirement.Finding finding = next.get();
@@ -459,10 +474,11 @@ final class DefaultClusterController implements ClusterController {
                 // What is known now has to be written, or leads to the next stage.
                 check.request();
             } else if (commit(finding.change().get(), state) == Outcome.FAILED) {
-                return;
+                return false;
             }
             next = nextFinding(state);
         }
+        return true;
     }
 
     private Optional<Retirement.Finding> nextFinding(ClusterState state) {
