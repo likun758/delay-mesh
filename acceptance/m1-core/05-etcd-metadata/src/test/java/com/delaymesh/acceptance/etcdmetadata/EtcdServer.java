@@ -47,7 +47,19 @@ final class EtcdServer implements AutoCloseable {
                                 Wait.forLogMessage("(?s).*ready to serve client requests.*", 1));
         container.setPortBindings(List.of("127.0.0.1:" + port + ":2379"));
         container.start();
+        loadClient();
         client = Client.builder().endpoints(address()).build();
+    }
+
+    /**
+     * Loads the classes of the client, which can take longer than the limit of a store. The
+     * connection is closed again, because all clients share the threads of gRPC, which end only
+     * together with the last connection.
+     */
+    private void loadClient() {
+        try (Client first = Client.builder().endpoints(address()).build()) {
+            get(first.getKVClient().get(bytes("none")));
+        }
     }
 
     static String newClusterName() {

@@ -4,6 +4,7 @@
 package com.delaymesh.acceptance.ingressrouting;
 
 import com.delaymesh.cluster.etcd.EtcdConfig;
+import com.delaymesh.cluster.etcd.EtcdException;
 import com.delaymesh.cluster.etcd.EtcdStore;
 import com.delaymesh.spi.PluginContext;
 import com.delaymesh.spi.storage.StoragePlugin;
@@ -30,9 +31,22 @@ final class Services {
     static {
         REDIS.start();
         ETCD.start();
+        // The first operation also loads the client, which can take longer than its limit.
+        try (EtcdStore etcd = etcd("first")) {
+            Waiting.until(60, () -> canRead(etcd));
+        }
     }
 
     private Services() {}
+
+    private static boolean canRead(EtcdStore etcd) {
+        try {
+            etcd.readAll();
+            return true;
+        } catch (EtcdException e) {
+            return false;
+        }
+    }
 
     static GenericContainer<?> newRedis() {
         return new GenericContainer<>("redis:8.12.2").withExposedPorts(6379);
