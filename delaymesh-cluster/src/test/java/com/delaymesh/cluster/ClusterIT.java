@@ -110,6 +110,13 @@ class ClusterIT {
         }
     }
 
+    private long followersOf(String nodeId) {
+        return new ClusterState(reader.readAll())
+                .timeWheels().values().stream()
+                        .filter(known -> nodeId.equals(known.value().follower()))
+                        .count();
+    }
+
     /** The Controller, which also leads all time wheels, loses its connection until it expires. */
     @Test
     void anotherNodeTakesOverWhenTheLeaseExpires() throws IOException {
@@ -120,6 +127,8 @@ class ClusterIT {
             first.start();
             Await.until("running", () -> isRunning(epoch -> epoch == 1));
             List.of(second, third).forEach(node -> CompletableFuture.runAsync(node::start).join());
+            Await.until(
+                    "both have Followers", () -> followersOf("b") == 2 && followersOf("c") == 2);
             proxy.setConnected(false);
             Await.until("taken over", () -> isRunning(epoch -> epoch == 2));
             assertTrue(second.active() ^ third.active());

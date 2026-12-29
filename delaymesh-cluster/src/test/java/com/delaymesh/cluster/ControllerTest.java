@@ -165,14 +165,21 @@ class ControllerTest {
         cluster.etcd.expire(EtcdKeys.node("a"));
         Await.until("elected", next::active);
         cluster.awaitRunning();
-        Map<String, TimeWheelRecord> before = cluster.timeWheels();
+        Map<String, TimeWheelRecord> before = withoutFollowers();
         cluster.setConnected(former, true);
         Await.until("connected", former.module.membership()::connected);
         release.countDown();
         Await.until("no longer the Controller", () -> !former.active());
         Await.until("registered", () -> written.contains(EtcdKeys.node("a")));
-        assertEquals(before, cluster.timeWheels());
+        assertEquals(before, withoutFollowers());
         assertFalse(written.contains(EtcdKeys.timeWheel("1")));
+    }
+
+    /** The current Controller chooses them as soon as there is another node. */
+    private Map<String, TimeWheelRecord> withoutFollowers() {
+        Map<String, TimeWheelRecord> all = cluster.timeWheels();
+        all.replaceAll((twId, timeWheel) -> timeWheel.withFollower(null));
+        return all;
     }
 
     /** One conflict after another must not keep the other time wheels waiting. */
