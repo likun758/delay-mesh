@@ -32,6 +32,9 @@ expect() {
     passed "$description"
   else
     failed "$description: exit code $code instead of $expected"
+    # Maven names the failed tests long before the end of its output.
+    { grep -E '^\[ERROR\]   |<<< (FAILURE|ERROR)!' "$OUTPUT" || true; } |
+      sed -n '1,20s/^/        /p'
     tail -n 30 "$OUTPUT" | sed 's/^/        /'
   fi
 }
