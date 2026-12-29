@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.IntSupplier;
 import java.util.stream.Collectors;
 
@@ -19,6 +20,7 @@ final class Traffic implements AutoCloseable {
     private final Cluster cluster;
     private final IntSupplier target;
     private final Set<String> accepted = ConcurrentHashMap.newKeySet();
+    private final AtomicInteger rejected = new AtomicInteger();
     private final Thread thread;
     private volatile boolean stopped;
     private volatile long longestGap;
@@ -45,9 +47,19 @@ final class Traffic implements AutoCloseable {
             } else {
                 // A certain or an unknown failure while the Leader changes, but no other answer.
                 assertEquals(503, reply.status(), () -> reply.body().toString());
+                rejected.incrementAndGet();
             }
             Waiting.sleep(50);
         }
+    }
+
+    int rejected() {
+        return rejected.get();
+    }
+
+    /** What has been accepted until now. */
+    Set<String> accepted() {
+        return Set.copyOf(accepted);
     }
 
     /** The longest time between two messages that were accepted. */

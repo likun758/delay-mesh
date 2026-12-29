@@ -3,6 +3,7 @@
 
 package com.delaymesh.acceptance.m2;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.delaymesh.cluster.etcd.Condition;
@@ -10,10 +11,12 @@ import com.delaymesh.cluster.etcd.EtcdEntry;
 import com.delaymesh.cluster.etcd.EtcdSnapshot;
 import com.delaymesh.cluster.etcd.EtcdStore;
 import com.delaymesh.cluster.etcd.NodeRecord;
+import com.delaymesh.cluster.etcd.RingRecord;
 import com.delaymesh.cluster.etcd.TimeWheelRecord;
 import com.delaymesh.cluster.etcd.TimeWheelStatus;
 import com.delaymesh.cluster.etcd.Write;
 import com.delaymesh.common.SwitchReason;
+import com.delaymesh.common.TimeWheelLifecycle;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -24,16 +27,21 @@ import java.util.function.BooleanSupplier;
 
 /** Nodes in their own processes, each with its own connection to ETCD that can be cut. */
 final class Cluster implements AutoCloseable {
-    private static final Set<String> FIRST =
-            Set.of("timewheels/1", "timewheels/2", "timewheels/3", "timewheels/4");
+    private static final Set<String> FIRST = Set.of("1", "2", "3", "4");
 
     final String name = Node.cluster();
     final List<Node> nodes = new ArrayList<>();
     private final Map<String, TcpProxy> proxies = new TreeMap<>();
     private final EtcdStore etcd = Services.etcd(name);
+    private final Map<String, String> settings;
 
     /** The first node leads all time wheels, because it is alone when they are created. */
     Cluster(int size) {
+        this(size, Map.of());
+    }
+
+    Cluster(int size, Map<String, String> settings) {
+        this.settings = Map.copyOf(settings);
         try {
             start(size);
         } catch (RuntimeException | AssertionError e) {
@@ -45,25 +53,28 @@ final class Cluster implements AutoCloseable {
 
     private void start(int size) {
         for (int i = 1; i <= size; i++) {
-            String id = "node-" + i;
-            try {
-                TcpProxy proxy = new TcpProxy(Services.etcdPort());
-                proxies.put(id, proxy);
-                Node node =
-                        new Node(name, id)
-                                .with(
-                                        "DELAYMESH_ETCD_ENDPOINTS",
-                                        "http://127.0.0.1:" + proxy.port());
-                nodes.add(node);
-                node.start();
-                if (i == 1) {
-                    node.ready();
-                }
-            } catch (IOException e) {
-                throw new IllegalStateException(e);
+            Node node = add();
+            if (i == 1) {
+                node.ready();
             }
         }
         nodes.forEach(Node::ready);
+    }
+
+    /** Starts one more node. */
+    Node add() {
+        String id = id(nodes.size() + 1);
+        try {
+            TcpProxy proxy = new TcpProxy(Services.etcdPort());
+            proxies.put(id, proxy);
+            Node node = new Node(name, id);
+            settings.forEach(node::with);
+            node.with("DELAYMESH_ETCD_ENDPOINTS", "http://127.0.0.1:" + proxy.port());
+            nodes.add(node);
+            return node.start();
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     Node node(int number) {
@@ -80,11 +91,17 @@ final class Cluster implements AutoCloseable {
 
     /** The first time wheels. Iteration 11 adds more when there are more nodes. */
     Map<String, TimeWheelRecord> wheels() {
+        Map<String, TimeWheelRecord> wheels = allWheels();
+        wheels.keySet().retainAll(FIRST);
+        return wheels;
+    }
+
+    Map<String, TimeWheelRecord> allWheels() {
         Map<String, TimeWheelRecord> wheels = new TreeMap<>();
         etcd.readAll()
                 .entries()
                 .forEach((key, entry) -> {
-                    if (FIRST.contains(key)) {
+                    if (key.startsWith("timewheels/")) {
                         wheels.put(
                                 key.substring("timewheels/".length()),
                                 TimeWheelRecord.parse(entry.value()));
@@ -98,6 +115,42 @@ final class Cluster implements AutoCloseable {
         Map<String, String> leaders = new TreeMap<>();
         wheels().forEach((id, wheel) -> leaders.put(id, wheel.leader() + "@" + wheel.epoch()));
         return leaders;
+    }
+
+    RingRecord ring() {
+        return RingRecord.parse(etcd.readAll().entries().get("ring").value());
+    }
+
+    /** Whether there is another ring, all of whose time wheels must be running at that moment. */
+    boolean published(long version) {
+        Map<String, EtcdEntry> all = etcd.readAll().entries();
+        RingRecord ring = RingRecord.parse(all.get("ring").value());
+        if (ring.version() == version) {
+            return false;
+        }
+        for (String id : ring.twIds()) {
+            TimeWheelRecord wheel = TimeWheelRecord.parse(all.get("timewheels/" + id).value());
+            assertEquals(TimeWheelLifecycle.ACTIVE, wheel.lifecycle(), id);
+            assertEquals(TimeWheelStatus.RUNNING, wheel.status(), id);
+        }
+        return true;
+    }
+
+    /** Whether there are so many time wheels, all running, and as many on each of these nodes. */
+    boolean balanced(int count, int... numbers) {
+        Map<String, Integer> leaders = new TreeMap<>();
+        for (TimeWheelRecord wheel : allWheels().values()) {
+            if (wheel.lifecycle() != TimeWheelLifecycle.ACTIVE
+                    || wheel.status() != TimeWheelStatus.RUNNING) {
+                return false;
+            }
+            leaders.merge(wheel.leader(), 1, Integer::sum);
+        }
+        Map<String, Integer> expected = new TreeMap<>();
+        for (int number : numbers) {
+            expected.put(id(number), count / numbers.length);
+        }
+        return leaders.equals(expected);
     }
 
     boolean registered(int number) {
@@ -116,9 +169,18 @@ final class Cluster implements AutoCloseable {
         return 0;
     }
 
-    /** Whether a node leads nothing any more, and everything runs somewhere. */
+    /** Whether a node leads none of the first time wheels any more, and they run somewhere. */
     boolean takenFrom(int number) {
-        return wheels().values().stream()
+        return takenFrom(number, wheels());
+    }
+
+    /** The same for all time wheels. */
+    boolean allTakenFrom(int number) {
+        return takenFrom(number, allWheels());
+    }
+
+    private static boolean takenFrom(int number, Map<String, TimeWheelRecord> wheels) {
+        return wheels.values().stream()
                 .allMatch(wheel ->
                         wheel.status() == TimeWheelStatus.RUNNING
                                 && !id(number).equals(wheel.leader()));

@@ -7,7 +7,9 @@ import com.delaymesh.cluster.etcd.EtcdConfig;
 import com.delaymesh.cluster.etcd.EtcdException;
 import com.delaymesh.cluster.etcd.EtcdStore;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.ServerSocket;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -57,6 +59,19 @@ final class Services {
 
     static int etcdPort() {
         return ETCD.getMappedPort(2379);
+    }
+
+    /** Executes one command. */
+    static String redis(String... command) {
+        List<String> all = new ArrayList<>(List.of("redis-cli"));
+        all.addAll(List.of(command));
+        try {
+            return REDIS.execInContainer(all.toArray(new String[0])).getStdout().trim();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     static EtcdStore etcd(String cluster) {

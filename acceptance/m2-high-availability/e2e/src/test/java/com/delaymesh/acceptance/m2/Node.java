@@ -69,6 +69,7 @@ final class Node implements AutoCloseable {
     final Map<String, String> settings = new HashMap<>();
     final int httpPort = Services.freePort();
     final int managementPort = Services.freePort();
+    private final int adminPort = Services.freePort();
     private final Path directory;
     private final Path sinkFile;
     private Process process;
@@ -120,10 +121,11 @@ final class Node implements AutoCloseable {
                         Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                         "-Xmx256m",
                         "-Ddelaymesh.test.sink.file=" + sinkFile.toAbsolutePath(),
+                        "-Ddelaymesh.test.admin.port=" + adminPort,
                         "-Ddelaymesh.test.node=" + settings.get("DELAYMESH_NODE_ID"),
                         "-cp",
                         classPath,
-                        "com.delaymesh.server.DelayMeshServer");
+                        "com.delaymesh.acceptance.m2.AdminServer");
         builder.environment().keySet().removeIf(name -> name.startsWith("DELAYMESH_"));
         builder.environment().putAll(settings);
         builder.directory(directory.toFile());
@@ -311,6 +313,14 @@ final class Node implements AutoCloseable {
     Reply find(String messageId) {
         String path = "/api/v1/messages/" + messageId;
         return call(request(path));
+    }
+
+    /** Calls {@code ClusterAdmin.shrink}, and returns the time wheels that are retired. */
+    Set<String> shrink(int nodes) {
+        HttpResponse<String> response =
+                send(HttpRequest.newBuilder(uri(adminPort, "/shrink/" + nodes)).build());
+        assertEquals(200, response.statusCode(), response::body);
+        return Set.of(response.body().split(","));
     }
 
     Reply cancel(String messageId) {
