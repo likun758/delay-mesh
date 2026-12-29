@@ -129,7 +129,14 @@ class BalancingTest {
     void onlyTheControllerShrinksAndOnlyWithTheRightNumber() {
         TestNode a = startFirst();
         TestNode b = cluster.start("b");
-        Await.until("two nodes", () -> a.module.admin().snapshot().nodes().size() == 2);
+        // A node is registered before it is ready.
+        Await.until(
+                "two ready nodes",
+                () ->
+                        a.module.admin().snapshot().nodes().stream()
+                                        .filter(node -> node.status().equals("ready"))
+                                        .count()
+                                == 2);
         NotControllerException elsewhere =
                 assertThrows(NotControllerException.class, () -> b.module.admin().shrink(2));
         assertEquals(Optional.of(a.local().endpoint()), elsewhere.controller());
