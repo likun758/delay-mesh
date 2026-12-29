@@ -16,12 +16,16 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 /** Several nodes with an ETCD in memory. */
 final class TestCluster implements AutoCloseable {
     final InMemoryEtcd etcd = new InMemoryEtcd();
     final TestStorage storage = new TestStorage();
     final ManualClock clock = new ManualClock();
+
+    /** Makes the time that the nodes measure pass faster. */
+    final AtomicLong skippedNanos = new AtomicLong();
 
     private final InMemoryEtcdStore reader = etcd.open();
     private final List<TestNode> nodes = new ArrayList<>();
@@ -30,7 +34,14 @@ final class TestCluster implements AutoCloseable {
     TestNode node(String id) {
         InMemoryEtcdStore store = etcd.open();
         InMemoryEtcdStore renewals = etcd.open();
-        TestNode node = new TestNode(id, store, renewals, storage, clock);
+        TestNode node =
+                new TestNode(
+                        id,
+                        store,
+                        renewals,
+                        storage,
+                        clock,
+                        () -> System.nanoTime() + skippedNanos.get());
         nodes.add(node);
         connections.put(node, List.of(store, renewals));
         return node;

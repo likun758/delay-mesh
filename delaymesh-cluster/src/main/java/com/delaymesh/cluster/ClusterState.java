@@ -8,11 +8,14 @@ import com.delaymesh.cluster.etcd.EtcdKeys;
 import com.delaymesh.cluster.etcd.EtcdSnapshot;
 import com.delaymesh.cluster.etcd.EtcdValues;
 import com.delaymesh.cluster.etcd.NodeRecord;
+import com.delaymesh.cluster.etcd.NodeStatus;
 import com.delaymesh.cluster.etcd.RingRecord;
 import com.delaymesh.cluster.etcd.TimeWheelRecord;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
@@ -139,6 +142,14 @@ final class ClusterState {
     boolean isRegistered(String nodeId, String instanceId) {
         Versioned<NodeRecord> node = nodes.get(nodeId);
         return node != null && node.value().instanceId().equals(instanceId);
+    }
+
+    /** Returns the nodes that can become a Leader, sorted. */
+    List<String> readyNodes() {
+        return nodes.entrySet().stream()
+                .filter(node -> node.getValue().value().status() == NodeStatus.READY)
+                .map(Map.Entry::getKey)
+                .toList();
     }
 
     /** Returns whether the Leader of a time wheel exists and is still the same process. */

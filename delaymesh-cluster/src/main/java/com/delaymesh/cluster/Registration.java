@@ -22,6 +22,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -50,7 +51,7 @@ final class Registration {
     private final SerialTask check = new SerialTask(thread, this::check);
     private final CompletableFuture<Void> registered = new CompletableFuture<>();
 
-    private volatile NodeStatus status = NodeStatus.STARTING;
+    private final AtomicReference<NodeStatus> status = new AtomicReference<>(NodeStatus.STARTING);
     private volatile long leaseId = NO_LEASE;
 
     /** Set by the keeper, possibly before the task has stored the lease. Reset by the task. */
@@ -92,8 +93,13 @@ final class Registration {
         return registered;
     }
 
+    /**
+     * Reports another status in the background. {@link NodeStatus#DRAINING} is final: otherwise a
+     * check of the storage could make a node that is leaving a Leader again.
+     */
     void updateStatus(NodeStatus value) {
-        status = value;
+        status.accumulateAndGet(
+                value, (known, next) -> known == NodeStatus.DRAINING ? known : next);
         check.request();
     }
 
@@ -151,7 +157,7 @@ final class Registration {
                         endpoint.host(),
                         endpoint.grpcPort(),
                         startedAt,
-                        status);
+                        status.get());
         if (current != null
                 && current.value().equals(record)
                 && confirmedLease == lease

@@ -156,6 +156,11 @@ final class WatchingMirror implements EtcdMirror {
     }
 
     @Override
+    public long connections() {
+        return content.state().connections();
+    }
+
+    @Override
     public void addListener(MirrorListener listener) {
         content.add(listener);
     }

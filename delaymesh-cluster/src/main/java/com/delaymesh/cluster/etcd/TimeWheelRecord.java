@@ -65,13 +65,16 @@ public record TimeWheelRecord(
         unknown = Collections.unmodifiableMap(new LinkedHashMap<>(unknown));
     }
 
-    /** Returns the record after the Controller has chosen a Leader, which does not work yet. */
+    /**
+     * Returns the record after the Controller has chosen a Leader, which does not work yet. A
+     * Follower that becomes the Leader is not the Follower any more.
+     */
     public TimeWheelRecord withLeader(
             String node, String instance, long newEpoch, SwitchReason reason) {
         return new TimeWheelRecord(
                 node,
                 instance,
-                follower,
+                node.equals(follower) ? null : follower,
                 hashTag,
                 newEpoch,
                 TimeWheelStatus.SWITCHING,

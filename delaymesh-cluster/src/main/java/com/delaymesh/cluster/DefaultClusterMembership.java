@@ -5,6 +5,7 @@ package com.delaymesh.cluster;
 
 import com.delaymesh.cluster.etcd.EtcdMirror;
 import com.delaymesh.cluster.etcd.NodeStatus;
+import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -14,6 +15,7 @@ final class DefaultClusterMembership implements ClusterMembership {
     private final EtcdMirror mirror;
     private final Registration registration;
     private final LocalRoles roles;
+    private final Handover handover;
     private final AtomicBoolean started = new AtomicBoolean();
 
     /** Guarded by this. */
@@ -22,10 +24,12 @@ final class DefaultClusterMembership implements ClusterMembership {
     /**
      * @param mirror is started and closed together with the membership
      */
-    DefaultClusterMembership(EtcdMirror mirror, Registration registration, LocalRoles roles) {
+    DefaultClusterMembership(
+            EtcdMirror mirror, Registration registration, LocalRoles roles, Handover handover) {
         this.mirror = mirror;
         this.registration = registration;
         this.roles = roles;
+        this.handover = handover;
     }
 
     @Override
@@ -44,11 +48,18 @@ final class DefaultClusterMembership implements ClusterMembership {
         }
         // No time wheel can belong to this process before.
         roles.start(mirror);
+        handover.start();
     }
 
     @Override
     public void updateStatus(NodeStatus status) {
         registration.updateStatus(Objects.requireNonNull(status, "status"));
+    }
+
+    @Override
+    public boolean drain(Duration timeout) throws InterruptedException {
+        registration.updateStatus(NodeStatus.DRAINING);
+        return handover.await(timeout);
     }
 
     @Override
@@ -62,6 +73,7 @@ final class DefaultClusterMembership implements ClusterMembership {
             return;
         }
         closed = true;
+        handover.close();
         registration.stop();
         // Before the registration ends: until then, no other node takes over.
         roles.close();

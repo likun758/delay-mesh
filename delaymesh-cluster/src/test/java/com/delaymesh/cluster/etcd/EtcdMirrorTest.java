@@ -100,6 +100,7 @@ class EtcdMirrorTest {
         etcd.put("same", "1");
         startWithListener();
         EtcdSnapshot before = mirror.current();
+        assertEquals(1, mirror.connections());
         store.setConnected(false);
         assertEquals(new RecordingListener.Update(before, Set.of(), false), listener.next());
         etcd.delete("deleted");
@@ -109,6 +110,7 @@ class EtcdMirrorTest {
         etcd.put("new", "1");
         assertEquals(before, mirror.current());
         assertFalse(mirror.connected());
+        assertEquals(1, mirror.connections());
 
         store.setConnected(true);
         assertEquals(
@@ -119,6 +121,7 @@ class EtcdMirrorTest {
                 listener.next());
         etcd.put("later", "1");
         assertEquals(Set.of("later"), listener.next().changedKeys());
+        assertEquals(2, mirror.connections());
     }
 
     @Test

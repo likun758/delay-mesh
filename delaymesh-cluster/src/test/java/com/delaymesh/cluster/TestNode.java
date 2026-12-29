@@ -11,7 +11,10 @@ import com.delaymesh.common.LocalNode;
 import com.delaymesh.common.SwitchReason;
 import java.time.Clock;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.LongSupplier;
 
 /** One node, which records what its listener is told. */
 final class TestNode implements LeadershipListener, AutoCloseable {
@@ -19,6 +22,12 @@ final class TestNode implements LeadershipListener, AutoCloseable {
 
     /** Such as {@code +1@2} for time wheel 1 in epoch 2. */
     final List<String> events = new CopyOnWriteArrayList<>();
+
+    /** The reasons for the takeovers, in the same form. */
+    final Map<String, SwitchReason> reasons = new ConcurrentHashMap<>();
+
+    /** Called before a takeover ends, which may wait or fail. */
+    volatile Runnable takingOver = () -> {};
 
     final HookedStore store;
     final TestMetrics metrics = new TestMetrics();
@@ -28,6 +37,16 @@ final class TestNode implements LeadershipListener, AutoCloseable {
      * @param store for everything but the lease, like {@code renewals} closed by the node
      */
     TestNode(String id, EtcdStore store, EtcdStore renewals, TestStorage storage, Clock clock) {
+        this(id, store, renewals, storage, clock, System::nanoTime);
+    }
+
+    TestNode(
+            String id,
+            EtcdStore store,
+            EtcdStore renewals,
+            TestStorage storage,
+            Clock clock,
+            LongSupplier nanoTime) {
         this.store = new HookedStore(store);
         module =
                 new DefaultClusterModule(
@@ -37,7 +56,8 @@ final class TestNode implements LeadershipListener, AutoCloseable {
                         storage.plugin(),
                         List.of(this),
                         metrics,
-                        clock);
+                        clock,
+                        nanoTime);
     }
 
     /** Starts like the server does. */
@@ -57,7 +77,10 @@ final class TestNode implements LeadershipListener, AutoCloseable {
 
     @Override
     public void onAcquired(Leadership leadership, SwitchReason reason) {
-        events.add("+" + leadership.twId() + "@" + leadership.epoch());
+        String takeover = "+" + leadership.twId() + "@" + leadership.epoch();
+        reasons.put(takeover, reason);
+        events.add(takeover);
+        takingOver.run();
     }
 
     @Override

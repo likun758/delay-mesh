@@ -6,6 +6,7 @@ package com.delaymesh.server;
 import static com.delaymesh.server.TestNode.await;
 import static com.delaymesh.server.TestNode.field;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
@@ -52,7 +53,6 @@ class DeliveryIT {
 
     /** Starts a process with the settings of a node, and waits until it is ready. */
     private Process run(TestNode node) throws IOException {
-        String cluster = node.settings.get("DELAYMESH_CLUSTER_NAME");
         ProcessBuilder builder =
                 new ProcessBuilder(
                         Path.of(System.getProperty("java.home"), "bin", "java").toString(),
@@ -61,13 +61,19 @@ class DeliveryIT {
                         System.getProperty("java.class.path"),
                         DelayMeshServer.class.getName());
         builder.environment().putAll(node.settings);
-        File log = new File("target", "delivery-it-" + cluster + ".log");
+        File log = log(node);
         builder.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(log));
         Process process = builder.start();
         processes.add(process);
         await(() -> isReady(node));
         assertTrue(process.isAlive(), "has ended, see " + log);
         return process;
+    }
+
+    private static File log(TestNode node) {
+        String cluster = node.settings.get("DELAYMESH_CLUSTER_NAME");
+        String id = node.settings.get("DELAYMESH_NODE_ID");
+        return new File("target", "delivery-it-" + cluster + "-" + id + ".log");
     }
 
     private static boolean isReady(TestNode node) {
@@ -126,6 +132,30 @@ class DeliveryIT {
         assertEquals(List.of(1), attempts());
         run(node);
         assertEquals("delivered", field(node.find(path), "status"));
+    }
+
+    /** The slow delivery ends where it has begun, and nobody waits for it or repeats it. */
+    @Test
+    void handsOverItsTimeWheelsBeforeItStops() throws Exception {
+        TestNode first = new TestNode(services, "delivery-handover", "node-1");
+        TestNode second = new TestNode(services, "delivery-handover", "node-2");
+        Files.deleteIfExists(log(first).toPath());
+        Process process = run(first);
+        run(second);
+        String slow = submit(first, Duration.ofSeconds(20));
+        awaitStatus(second, slow, "delivering");
+        process.destroy();
+        // The other node also accepts new messages for the time wheels that it has taken over.
+        await(() -> second.submit(TestNode.BODY, null).statusCode() == 201);
+        String fast = submit(second, Duration.ZERO);
+        awaitStatus(second, fast, "delivered");
+        assertTrue(process.waitFor(60, TimeUnit.SECONDS));
+
+        assertEquals("delivered", field(second.find(slow), "status"));
+        assertEquals(List.of(1, 1), attempts());
+        String log = Files.readString(log(first).toPath());
+        assertTrue(log.contains("The time wheels are handed over"), log);
+        assertFalse(log.contains(" ERROR "), log);
     }
 
     @Test

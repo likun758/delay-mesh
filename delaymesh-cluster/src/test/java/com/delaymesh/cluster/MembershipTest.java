@@ -83,7 +83,7 @@ class MembershipTest {
         assertTrue(failed.get());
 
         cluster.setConnected(node, false);
-        node.module.membership().updateStatus(NodeStatus.DRAINING);
+        node.module.membership().updateStatus(NodeStatus.STARTING);
         node.module.membership().updateStatus(NodeStatus.NOT_READY);
         assertEquals(NodeStatus.READY, registration("a").status());
         cluster.setConnected(node, true);

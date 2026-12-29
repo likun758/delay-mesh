@@ -11,8 +11,10 @@ import com.delaymesh.cluster.etcd.TimeWheelRecord;
 import com.delaymesh.cluster.etcd.Write;
 import com.delaymesh.common.TimeWheelLifecycle;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
@@ -27,6 +29,7 @@ final class ChangeBuilder {
     private final List<String> descriptions = new ArrayList<>();
     private final List<Condition> conditions = new ArrayList<>();
     private final List<Write> writes = new ArrayList<>();
+    private final Map<String, Switchover> switchovers = new HashMap<>();
     private final Set<String> activated = new HashSet<>();
     private int timeWheels;
 
@@ -73,6 +76,13 @@ final class ChangeBuilder {
         return this;
     }
 
+    /** Gives a time wheel a new Leader. */
+    ChangeBuilder switchLeader(
+            String twId, TimeWheelRecord timeWheel, Switchover switchover, String reason) {
+        switchovers.put(twId, switchover);
+        return put(twId, timeWheel, reason);
+    }
+
     ChangeBuilder putNextNumber(long number) {
         put(EtcdKeys.NEXT_TW_ID, state.nextNumber(), EtcdValues.ofLong(number));
         descriptions.add("next time wheel: " + number);
@@ -88,7 +98,7 @@ final class ChangeBuilder {
         if (!activated.isEmpty()) {
             putRing();
         }
-        return new Change(descriptions, conditions, writes);
+        return new Change(descriptions, conditions, writes, switchovers);
     }
 
     private void putRing() {

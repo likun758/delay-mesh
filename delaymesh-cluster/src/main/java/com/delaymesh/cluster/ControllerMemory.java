@@ -1,0 +1,93 @@
+// Copyright The DelayMesh Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.delaymesh.cluster;
+
+import java.util.List;
+import java.util.OptionalLong;
+import java.util.function.LongSupplier;
+import java.util.stream.Stream;
+
+/**
+ * What the Controller knows about the past. It is not stored anywhere: another Controller begins to
+ * measure again, which only delays its decisions.
+ *
+ * <p>What concerns the connection and the missing nodes is also observed while this node is not the
+ * Controller, because it may be elected right after an interruption. Not thread-safe.
+ */
+final class ControllerMemory {
+    private final LongSupplier nanoTime;
+    private final ConnectedTime time;
+    private final Absences absences = new Absences();
+    private final Switchovers switchovers = new Switchovers();
+
+    /**
+     * @param nanoTime like {@link System#nanoTime}
+     */
+    ControllerMemory(LocalIdentity identity, LongSupplier nanoTime) {
+        this.nanoTime = nanoTime;
+        time = new ConnectedTime(identity);
+    }
+
+    /**
+     * Has to be called first in every step, also without a connection. See {@link
+     * ConnectedTime#observe} for the parameters.
+     */
+    void observe(ClusterState state, boolean connected, long connections) {
+        boolean interrupted = time.observe(state, connected, connections, nanoTime.getAsLong());
+        if (interrupted) {
+            absences.interrupted(time.nanos());
+        }
+        absences.observe(state, switchovers.formerLeaders(), time.nanos());
+    }
+
+    /** Forgets the changes of Leaders, which belong to a single term. */
+    void beginTerm() {
+        switchovers.clear();
+    }
+
+    /** Returns the time wheels that are running since the last call. */
+    List<Switchovers.Completed> completed(ClusterState state) {
+        return switchovers.observe(state, time.nanos(), nanoTime.getAsLong());
+    }
+
+    /** Returns what matters for the next decisions about a state that has been observed. */
+    Progress progress(ClusterState state) {
+        long now = time.nanos();
+        return new Progress(
+                switchovers.current(),
+                switchovers.overdue(now),
+                switchovers.unseen(state),
+                absences.awaited(now),
+                nanoTime.getAsLong());
+    }
+
+    /** The change has been written. */
+    void written(Change change) {
+        change.switchovers().forEach(switchovers::started);
+    }
+
+    /**
+     * It is not known whether the change has been written.
+     *
+     * @param state what it is based on
+     */
+    void possiblyWritten(Change change, ClusterState state) {
+        change.switchovers()
+                .forEach((twId, switchover) ->
+                        switchovers.possiblyStarted(
+                                twId, switchover, state.timeWheels().get(twId).modRevision()));
+    }
+
+    /**
+     * Returns how many nanoseconds are left until something has to be decided without a change in
+     * ETCD. Empty if nothing is expected.
+     */
+    OptionalLong untilNextDeadline() {
+        long now = time.nanos();
+        return Stream.of(switchovers.nextDeadline(now), absences.nextDeadline(now))
+                .flatMapToLong(OptionalLong::stream)
+                .map(deadline -> deadline - now)
+                .min();
+    }
+}

@@ -37,7 +37,7 @@ class ControllerPlannerTest {
     }
 
     private List<Change> plan(TermMetadata metadata) {
-        return planner.plan(etcd.state(), metadata);
+        return planner.plan(etcd.state(), metadata, PlannerFixture.NO_PROGRESS);
     }
 
     @Test
@@ -205,7 +205,7 @@ class ControllerPlannerTest {
                         .withStored(stored("1", "2", "3", "4"))
                         .skippingUnreadable(etcd.unreadable(EtcdKeys.timeWheel("1")))
                         .skippingUnreadable(etcd.unreadable(EtcdKeys.timeWheel("2")));
-        List<Change> changes = planner.plan(mirrored, metadata);
+        List<Change> changes = planner.plan(mirrored, metadata, PlannerFixture.NO_PROGRESS);
         assertEquals(2, changes.size());
         etcd.execute(changes);
         // The Leader of the first one does not count.

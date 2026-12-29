@@ -19,6 +19,7 @@ import com.delaymesh.timewheel.TimeWheelManager;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicReference;
@@ -31,6 +32,9 @@ import org.springframework.context.support.GenericApplicationContext;
 /** The modules of a node, put together. */
 final class Node {
     private static final Logger LOG = LoggerFactory.getLogger(Node.class);
+
+    /** Leaves enough time for the running deliveries within the 60 seconds of Kubernetes. */
+    private static final Duration HANDOVER_TIMEOUT = Duration.ofSeconds(15);
 
     private final ServerSettings settings;
     private final Readiness readiness;
@@ -175,10 +179,26 @@ final class Node {
         resources
                 .add("the business port", new BusinessPort(webServer.getTomcat(), gate))
                 .start(settings.httpPort());
+        // Closed first: this node keeps working until others have taken over its time wheels.
+        resources.add("the handover of the time wheels", () -> handOver(membership));
         if (settings.hasUnsupportedTokens()) {
             LOG.warn(
                     "{} has no effect yet: the API accepts all requests",
                     ServerSettings.API_TOKENS);
+        }
+    }
+
+    private static void handOver(ClusterMembership membership) {
+        long start = System.nanoTime();
+        try {
+            boolean complete = membership.drain(HANDOVER_TIMEOUT);
+            LOG.info(
+                    "The time wheels {} handed over, after {} ms",
+                    complete ? "are" : "are not all",
+                    Duration.ofNanos(System.nanoTime() - start).toMillis());
+        } catch (InterruptedException e) {
+            LOG.warn("Interrupted while the time wheels were handed over");
+            Thread.currentThread().interrupt();
         }
     }
 }

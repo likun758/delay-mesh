@@ -17,7 +17,7 @@ import org.slf4j.LoggerFactory;
 final class MirrorContent {
     private static final Logger LOG = LoggerFactory.getLogger(MirrorContent.class);
 
-    private volatile MirrorState state = new MirrorState(new EtcdSnapshot(0, Map.of()), false);
+    private volatile MirrorState state = new MirrorState(new EtcdSnapshot(0, Map.of()), false, 0);
 
     // Guarded by this.
     private final List<MirrorSubscriber> subscribers = new ArrayList<>();
@@ -41,7 +41,10 @@ final class MirrorContent {
         changedKeys.addAll(after.keySet());
         // Compares the revisions as well: a key may have been created again with the same value.
         changedKeys.removeIf(key -> Objects.equals(before.get(key), after.get(key)));
-        update(new MirrorState(new EtcdSnapshot(read.revision(), after), true), changedKeys);
+        update(
+                new MirrorState(
+                        new EtcdSnapshot(read.revision(), after), true, state.connections() + 1),
+                changedKeys);
     }
 
     /** Applies the changes of one revision. */
@@ -59,12 +62,14 @@ final class MirrorContent {
                 changedKeys.add(key);
             }
         }
-        update(new MirrorState(new EtcdSnapshot(revision, entries), true), changedKeys);
+        update(
+                new MirrorState(new EtcdSnapshot(revision, entries), true, state.connections()),
+                changedKeys);
     }
 
     /** Keeps the content, but marks it as possibly old. */
     synchronized void disconnect() {
-        update(new MirrorState(state.snapshot(), false), Set.of());
+        update(new MirrorState(state.snapshot(), false, state.connections()), Set.of());
     }
 
     private void update(MirrorState next, Set<String> changedKeys) {
@@ -104,7 +109,7 @@ final class MirrorContent {
         List<MirrorSubscriber> stopped;
         synchronized (this) {
             closed = true;
-            state = new MirrorState(state.snapshot(), false);
+            state = new MirrorState(state.snapshot(), false, state.connections());
             stopped = List.copyOf(subscribers);
             subscribers.clear();
         }

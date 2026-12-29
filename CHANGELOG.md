@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Failover and planned handover: if a node fails, others take over its time wheels within 10 seconds and repeat its interrupted deliveries at once. A node that is stopped hands over its time wheels first and then finishes its deliveries, so that nothing is delivered twice. A new Leader that does not take over in time is replaced. After an interruption of ETCD, the nodes get 10 seconds to come back before their time wheels are moved.
 - Delivery in `delaymesh-delivery`: a message that is due is delivered to its sink, and retried up to 5 times after a failure. A slow downstream does not delay the others, interrupted deliveries are repeated, and a node that is stopped finishes its deliveries first. `DELAYMESH_DELIVERY_MAX_INFLIGHT` and `DELAYMESH_DELIVERY_MAX_INFLIGHT_PER_DESTINATION` limit how many run at the same time. The sinks for HTTP and Kafka are still missing.
 - The first service that can be run, `com.delaymesh.server.DelayMeshServer`: messages can be submitted, found and cancelled through the HTTP API in `openapi/delaymesh-v1.yaml`, on any node of the cluster. Repeated requests with the same `Idempotency-Key` lead to one message, and a request whose result is unknown is never reported as successful. Health checks are on the management port.
 - Membership and election in `delaymesh-cluster`: a node registers itself, one of the nodes becomes the Controller, creates the first time wheels and gives every time wheel a Leader that is online. Losing ETCD for a while stops nothing, and the time wheels are restored from the storage if the data in ETCD is lost.
@@ -24,5 +25,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - CI that builds and tests every change, and checks its scope, title, sign-offs, secrets, dependencies and contract compatibility.
 - Requirements, technical design, development guide and draft specs.
 - Contribution, governance and security policies.
+
+### Fixed
+
+- Stopping a node no longer logs the error `Socket accept failed`.
 
 [Unreleased]: https://github.com/likun758/delay-mesh/commits/main

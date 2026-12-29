@@ -102,9 +102,9 @@ public final class DelayMeshServer implements AutoCloseable {
     }
 
     /**
-     * Stops the node: it reports that it is not ready, finishes the requests and the deliveries
-     * that are running, leaves the cluster and closes everything, the management port at last. May
-     * be called repeatedly, and while the node is starting.
+     * Stops the node: it reports that it is not ready, hands over its time wheels, finishes the
+     * requests and the deliveries that are running, leaves the cluster and closes everything, the
+     * management port at last. May be called repeatedly, and while the node is starting.
      */
     @Override
     public void close() {
