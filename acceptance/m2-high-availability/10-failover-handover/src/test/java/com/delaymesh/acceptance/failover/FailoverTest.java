@@ -57,8 +57,15 @@ class FailoverTest {
 
     @Test
     void theTimeWheelsAreSpread() {
-        // Since iteration 11 they have Followers, which are spread as well.
-        cluster.until(Cluster.LIMIT, wheel -> wheel.follower() == null || followedBy("b") == 2);
+        // Since iteration 11 they get Followers, which are spread as well, in much less than two
+        // seconds. After a failure in between, one node could rightly lead more than the other.
+        Waiting.sleep(2_000);
+        cluster.until(
+                Cluster.LIMIT,
+                wheel ->
+                        wheel.follower() == null
+                                ? followedBy("b") + followedBy("c") == 0
+                                : followedBy("b") == 2 && followedBy("c") == 2);
         a.crash();
         cluster.untilTakenFrom(a, Cluster.SOON);
         long first = cluster.wheels().values().stream().filter(w -> w.leader().equals("b")).count();
