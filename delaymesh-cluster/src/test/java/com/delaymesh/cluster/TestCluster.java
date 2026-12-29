@@ -11,6 +11,7 @@ import com.delaymesh.cluster.etcd.InMemoryEtcdStore;
 import com.delaymesh.cluster.etcd.TimeWheelRecord;
 import com.delaymesh.cluster.etcd.TimeWheelStatus;
 import com.delaymesh.common.TimeWheelLifecycle;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -64,6 +65,11 @@ final class TestCluster implements AutoCloseable {
             etcd.expire(EtcdKeys.node(id));
         }
         node.close();
+    }
+
+    /** Lets the nodes measure more time than has passed. They notice it with the next change. */
+    void skip(Duration duration) {
+        skippedNanos.addAndGet(duration.toNanos());
     }
 
     /** Returns the value of a key that exists. */

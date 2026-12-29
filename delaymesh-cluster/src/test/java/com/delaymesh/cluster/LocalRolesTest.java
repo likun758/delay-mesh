@@ -18,6 +18,8 @@ import com.delaymesh.common.LeadershipListener;
 import com.delaymesh.common.NodeEndpoint;
 import com.delaymesh.common.SwitchReason;
 import com.delaymesh.common.TimeWheelLifecycle;
+import com.delaymesh.spi.storage.StoragePlugin;
+import com.delaymesh.spi.storage.TimeWheelStat;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -174,6 +176,108 @@ class LocalRolesTest {
         awaitRunning("1", 2);
         assertEquals(List.of("x+1@1", "x-1@1", "x+1@2", "x-1@2", "x+1@2"), calls);
         assertTrue(attempts.get(2) - attempts.get(1) >= 2 * half);
+    }
+
+    /** Assigns a time wheel to this node that is being deleted. */
+    private void delete(String twId, long epoch) {
+        TimeWheelRecord timeWheel = timeWheel(null, null, 0, TimeWheelLifecycle.DELETING);
+        etcd.put(
+                EtcdKeys.timeWheel(twId),
+                timeWheel.withLeader("a", "a-1", epoch, SwitchReason.PLANNED).running().toJson());
+    }
+
+    /** Lets time pass, and another change arrive. */
+    private void pass(Duration duration, String twId, long epoch) {
+        skippedNanos.addAndGet(duration.toNanos());
+        delete(twId, epoch);
+    }
+
+    private void startWithStorage(String... twIds) {
+        for (String twId : twIds) {
+            storage.save(twId, "tag", 9);
+        }
+        start(
+                new Recorder("x") {
+                    @Override
+                    public void onAcquired(Leadership leadership, SwitchReason reason) {
+                        super.onAcquired(leadership, reason);
+                        storage.takeOver(leadership.twId(), leadership.epoch());
+                    }
+                });
+    }
+
+    private void awaitOperations(List<String> operations, String operation, int count) {
+        Await.until(
+                count + " times " + operation,
+                () -> operations.stream().filter(operation::equals).count() == count);
+    }
+
+    @Test
+    void closesAnUnusedTimeWheelAfterTenSeconds() {
+        List<String> operations = new CopyOnWriteArrayList<>();
+        storage.before = operations::add;
+        startWithStorage("1", "2");
+        delete("1", 1);
+        awaitCall("x+1@1");
+        pass(Duration.ofSeconds(9), "1", 1);
+        // Time wheel 2 shows that the change of the first one has been noticed.
+        assign("2", 1);
+        awaitRunning("2", 1);
+        assertEquals(List.of(), List.copyOf(operations));
+        pass(Duration.ofSeconds(1), "1", 1);
+        awaitCall("x-1@1");
+        assertEquals(StoragePlugin.CLOSED_EPOCH, storage.epoch("1"));
+        assertEquals(List.of("currentEpoch", "recount", "stat", "takeOver"), operations);
+        // Never again, not even in a later epoch.
+        delete("1", 2);
+        assign("2", 2);
+        awaitRunning("2", 2);
+        assertEquals(List.of("x+1@1", "x+2@1", "x-1@1", "x+2@2"), calls);
+    }
+
+    @Test
+    void aTimeWheelThatIsStillUsedIsExaminedEveryMinute() {
+        List<String> operations = new CopyOnWriteArrayList<>();
+        storage.before = operations::add;
+        startWithStorage("1");
+        storage.setStat("1", new TimeWheelStat(1, 0, 0));
+        delete("1", 1);
+        awaitCall("x+1@1");
+        pass(Duration.ofSeconds(10), "1", 1);
+        awaitOperations(operations, "recount", 1);
+        storage.setStat("1", new TimeWheelStat(0, 1, 0));
+        pass(Duration.ofSeconds(61), "1", 1);
+        awaitOperations(operations, "stat", 1);
+        storage.setStat("1", new TimeWheelStat(0, 0, clock.millis()));
+        pass(Duration.ofSeconds(61), "1", 1);
+        awaitOperations(operations, "stat", 2);
+        // The result of a failed attempt is not known, so it is asked for first.
+        storage.failures.set(1);
+        pass(Duration.ofSeconds(61), "1", 1);
+        awaitOperations(operations, "currentEpoch", 4);
+        assertEquals(List.of("x+1@1"), calls);
+        clock.advance(Duration.ofMillis(1));
+        pass(Duration.ofSeconds(61), "1", 1);
+        awaitCall("x-1@1");
+        assertEquals(StoragePlugin.CLOSED_EPOCH, storage.epoch("1"));
+    }
+
+    /** Its former Leader has closed it before it failed. */
+    @Test
+    void doesNotTryAgainToTakeOverAClosedTimeWheel() {
+        storage.setEpoch("1", StoragePlugin.CLOSED_EPOCH);
+        startWithStorage("1", "2");
+        delete("1", 5);
+        awaitCall("x-1@5");
+        long failed = System.nanoTime();
+        Await.until(
+                "longer than the pause",
+                () ->
+                        System.nanoTime() - failed
+                                > SerialTask.RETRY_DELAY.multipliedBy(2).toNanos());
+        assign("2", 1);
+        awaitRunning("2", 1);
+        assertEquals(List.of("x+1@5", "x-1@5", "x+2@1"), calls);
     }
 
     @Test

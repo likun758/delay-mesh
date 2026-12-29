@@ -93,6 +93,11 @@ final class TestStorage {
         epochs.put(twId, epoch);
     }
 
+    /** Returns the epoch, also if the time wheel has been deleted. */
+    synchronized long epoch(String twId) {
+        return epochs.getOrDefault(twId, 0L);
+    }
+
     /** The epoch remains, so that nobody can use the time wheel again. */
     private synchronized void delete(String twId) {
         hashTags.remove(twId);

@@ -49,6 +49,24 @@ final class PlannerFixture {
                 new NodeRecord(nodeId + "-1", "host", 1, 0, status).toJson());
     }
 
+    /** The next instance ID ends with "-2". Its time wheels are led by the new process at once. */
+    void restart(String nodeId) {
+        etcd.put(
+                EtcdKeys.node(nodeId),
+                new NodeRecord(nodeId + "-2", "host", 1, 0, NodeStatus.READY).toJson());
+        state().timeWheels()
+                .forEach((twId, known) -> {
+                    TimeWheelRecord led = known.value();
+                    if (nodeId.equals(led.leader())) {
+                        SwitchReason reason = SwitchReason.FAILOVER;
+                        timeWheel(
+                                twId,
+                                led.withLeader(nodeId, nodeId + "-2", led.epoch() + 1, reason)
+                                        .running());
+                    }
+                });
+    }
+
     void remove(String nodeId) {
         etcd.delete(EtcdKeys.node(nodeId));
     }
