@@ -48,6 +48,8 @@ final class EtcdServer implements AutoCloseable {
         container.setPortBindings(List.of("127.0.0.1:" + port + ":2379"));
         container.start();
         client = Client.builder().endpoints(address()).build();
+        // Also loads the classes of the client, which can take longer than the limit of a store.
+        read("none");
     }
 
     static String newClusterName() {
