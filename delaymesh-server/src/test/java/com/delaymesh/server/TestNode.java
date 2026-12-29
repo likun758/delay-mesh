@@ -5,6 +5,7 @@ package com.delaymesh.server;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.delaymesh.common.ClusterAdmin;
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.URI;
@@ -76,6 +77,10 @@ final class TestNode implements AutoCloseable {
         server = DelayMeshServer.start(settings);
         await(() -> management("/ready").statusCode() == 200);
         return this;
+    }
+
+    ClusterAdmin admin() {
+        return server.admin();
     }
 
     static void await(BooleanSupplier condition) {
