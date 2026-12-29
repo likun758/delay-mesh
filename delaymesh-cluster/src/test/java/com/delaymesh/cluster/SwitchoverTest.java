@@ -36,8 +36,12 @@ class SwitchoverTest {
         second = cluster.start("b");
         third = cluster.start("c");
         Await.until("registered", () -> cluster.state().readyNodes().size() == 3);
+        // Takes over from c. Which node would be chosen otherwise depends on the time at which the
+        // Controller has noticed the others.
         cluster.put(
-                "1", wheel().withLeader("c", third.local().instanceId(), 2, SwitchReason.FAILOVER));
+                "1",
+                wheel().withLeader("c", third.local().instanceId(), 2, SwitchReason.FAILOVER)
+                        .withFollower("b"));
         cluster.awaitRunning();
     }
 
