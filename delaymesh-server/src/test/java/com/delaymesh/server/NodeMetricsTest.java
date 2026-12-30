@@ -3,6 +3,7 @@
 
 package com.delaymesh.server;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -39,6 +40,13 @@ class NodeMetricsTest {
             assertTrue(text.contains("jvm_threads_live_threads"), text);
             assertTrue(text.contains("process_uptime_seconds"), text);
             assertFalse(text.contains("NaN"), text);
+        }
+    }
+
+    @Test
+    void aFailureDoesNotReachTheRequest() {
+        try (NodeMetrics metrics = new NodeMetrics(true, TRACING)) {
+            assertDoesNotThrow(() -> metrics.requestEnded("/api/v1/messages", "POST", 201, null));
         }
     }
 

@@ -20,9 +20,13 @@ import io.micrometer.prometheusmetrics.PrometheusConfig;
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 import java.time.Duration;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** All metrics of a node: those of the modules, of the HTTP requests and of the JVM. */
 final class NodeMetrics implements AutoCloseable {
+
+    private static final Logger LOG = LoggerFactory.getLogger(NodeMetrics.class);
 
     private static final Duration[] REQUEST_BUCKETS = {
         Duration.ofMillis(5),
@@ -80,10 +84,18 @@ final class NodeMetrics implements AutoCloseable {
         return modules;
     }
 
-    /** Records a request to the API. The arguments become labels, so their number is limited. */
+    /**
+     * Records a request to the API. The arguments become labels, so their number is limited. Never
+     * fails, because the request must not.
+     */
     void requestEnded(String route, String method, int status, Duration duration) {
-        requests.withTags("route", route, "method", method, "status", Integer.toString(status))
-                .record(duration);
+        try {
+            requests.withTags("route", route, "method", method, "status", Integer.toString(status))
+                    .record(duration);
+        } catch (RuntimeException e) {
+            // There could be one for every request.
+            LOG.debug("A request has not been recorded", e);
+        }
     }
 
     /** Returns all metrics in the text format of Prometheus. */
