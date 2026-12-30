@@ -36,8 +36,12 @@ class SwitchoverTest {
         second = cluster.start("b");
         third = cluster.start("c");
         Await.until("registered", () -> cluster.state().readyNodes().size() == 3);
+        // Takes over from c. Which node would be chosen otherwise depends on the time at which the
+        // Controller has noticed the others.
         cluster.put(
-                "1", wheel().withLeader("c", third.local().instanceId(), 2, SwitchReason.FAILOVER));
+                "1",
+                wheel().withLeader("c", third.local().instanceId(), 2, SwitchReason.FAILOVER)
+                        .withFollower("b"));
         cluster.awaitRunning();
     }
 
@@ -82,8 +86,8 @@ class SwitchoverTest {
                 };
         cluster.kill(third, "c");
         Await.until("chosen", () -> isLedBy("b", 3, TimeWheelStatus.SWITCHING));
-        awaitFaster("replaced", () -> isLedBy("a", 4, TimeWheelStatus.RUNNING));
-        Await.until("measured", () -> first.metrics.switches.size() == 1);
+        // So much time passes that the Controller may move it back at once to balance the nodes.
+        awaitFaster("replaced", () -> !first.metrics.switches.isEmpty());
         TestMetrics.Switch measured = first.metrics.switches.getFirst();
         assertEquals("failover", measured.reason());
         assertTrue(measured.duration().toSeconds() >= 10, measured::toString);
@@ -97,7 +101,7 @@ class SwitchoverTest {
         first.store.after = HookedStore.failOnce(EtcdKeys.timeWheel("1"), failed);
         cluster.kill(third, "c");
         Await.until("taken over", () -> isLedBy("b", 3, TimeWheelStatus.RUNNING));
-        assertTrue(failed.get());
+        Await.until("failed", failed::get);
         Await.until("measured", () -> first.metrics.switches.size() == 1);
     }
 
@@ -127,6 +131,7 @@ class SwitchoverTest {
         // It is working again, and nevertheless leaves the time wheel of the third node alone.
         Await.until("assigned", () -> cluster.timeWheels().get("2").epoch() > other.epoch());
         assertTrue(isLedBy("c", 2, TimeWheelStatus.RUNNING), () -> wheel().toString());
-        awaitFaster("replaced", () -> isLedBy("b", 3, TimeWheelStatus.RUNNING));
+        awaitFaster("replaced", () -> wheel().epoch() > 2);
+        Await.until("running", () -> isLedBy("b", 3, TimeWheelStatus.RUNNING));
     }
 }

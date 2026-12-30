@@ -18,11 +18,23 @@ import java.util.Set;
  * @param failed the instance IDs of those that have not taken over in time
  * @param startedAt when the first attempt was written, in nanoseconds of {@link System#nanoTime}.
  *     Empty if it is not known, or if the time wheel has never had a Leader
+ * @param balancing whether the first attempt was only made to balance the nodes
  */
 record Switchover(
-        long epoch, String leader, Leader former, Set<String> failed, OptionalLong startedAt) {
+        long epoch,
+        String leader,
+        Leader former,
+        Set<String> failed,
+        OptionalLong startedAt,
+        boolean balancing) {
     Switchover {
         failed = Set.copyOf(failed);
+    }
+
+    /** Creates one that is necessary, and not only made to balance the nodes. */
+    Switchover(
+            long epoch, String leader, Leader former, Set<String> failed, OptionalLong startedAt) {
+        this(epoch, leader, former, failed, startedAt, false);
     }
 
     /** Returns one that another Controller has begun. */
@@ -32,7 +44,7 @@ record Switchover(
 
     /** Returns the next attempt. */
     Switchover next(String node, Set<String> failedSoFar) {
-        return new Switchover(epoch + 1, node, former, failedSoFar, startedAt);
+        return new Switchover(epoch + 1, node, former, failedSoFar, startedAt, balancing);
     }
 
     /** Returns those that have failed, and one more. */

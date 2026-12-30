@@ -9,6 +9,7 @@ import com.delaymesh.common.SubmitResult;
 import com.delaymesh.router.CandidateSelector.Candidates;
 import com.delaymesh.spi.MessageRef;
 import com.delaymesh.spi.MessageStatus;
+import com.delaymesh.spi.storage.ClusterMeta;
 import com.delaymesh.spi.storage.CreateResult;
 import com.delaymesh.spi.storage.IdempotencyRecord;
 import com.delaymesh.spi.storage.MessageState;
@@ -162,11 +163,29 @@ final class IdempotentSubmission {
                         candidates.full(ref);
                         throw Errors.of(e);
                     }
-                    case NO_LEADER, RETIRING, DELETING, STORAGE_UNAVAILABLE, UNKNOWN ->
+                    case NO_LEADER -> {
+                        if (!isDeleted(ref.twId())) {
                             throw Errors.of(e);
+                        }
+                        candidates.unavailable(ref);
+                    }
+                    case RETIRING, DELETING, STORAGE_UNAVAILABLE, UNKNOWN -> throw Errors.of(e);
                 }
                 return Optional.empty();
             }
+        }
+
+        /**
+         * Returns whether a time wheel will never have a Leader again. This is possible although
+         * the key refers to it: only the key was registered, and no message was created. No second
+         * one is created then, because a time wheel is only deleted when nobody can ask for any of
+         * its messages.
+         */
+        private boolean isDeleted(String twId) {
+            ClusterMeta meta = StorageSteps.run(deadline, storage::loadMeta);
+            return Long.parseLong(twId) < meta.nextTwId()
+                    && meta.timeWheels().stream()
+                            .noneMatch(timeWheel -> timeWheel.twId().equals(twId));
         }
 
         private static SubmitResult duplicate(MessageState state) {

@@ -134,7 +134,7 @@ class ControllerTest {
         node.store.after = HookedStore.failOnce(prefix, failed);
         node.start();
         cluster.awaitFirstTimeWheels();
-        assertTrue(failed.get());
+        Await.until("failed", failed::get);
         assertEquals(1, node.metrics.elections.get());
     }
 
@@ -144,6 +144,12 @@ class ControllerTest {
         TestNode former = cluster.start("a");
         cluster.awaitFirstTimeWheels();
         TestNode next = cluster.start("b");
+        // Otherwise, the Controller could rightly write them after the test has begun to record.
+        Await.until(
+                "the Followers are chosen",
+                () ->
+                        cluster.timeWheels().values().stream()
+                                .allMatch(timeWheel -> "b".equals(timeWheel.follower())));
         CountDownLatch writing = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         List<String> written = new CopyOnWriteArrayList<>();
@@ -165,14 +171,21 @@ class ControllerTest {
         cluster.etcd.expire(EtcdKeys.node("a"));
         Await.until("elected", next::active);
         cluster.awaitRunning();
-        Map<String, TimeWheelRecord> before = cluster.timeWheels();
+        Map<String, TimeWheelRecord> before = withoutFollowers();
         cluster.setConnected(former, true);
         Await.until("connected", former.module.membership()::connected);
         release.countDown();
         Await.until("no longer the Controller", () -> !former.active());
         Await.until("registered", () -> written.contains(EtcdKeys.node("a")));
-        assertEquals(before, cluster.timeWheels());
+        assertEquals(before, withoutFollowers());
         assertFalse(written.contains(EtcdKeys.timeWheel("1")));
+    }
+
+    /** The current Controller chooses them as soon as there is another node. */
+    private Map<String, TimeWheelRecord> withoutFollowers() {
+        Map<String, TimeWheelRecord> all = cluster.timeWheels();
+        all.replaceAll((twId, timeWheel) -> timeWheel.withFollower(null));
+        return all;
     }
 
     /** One conflict after another must not keep the other time wheels waiting. */
@@ -181,12 +194,23 @@ class ControllerTest {
         TestNode node = cluster.start("a");
         cluster.awaitFirstTimeWheels();
         TimeWheelRecord last = cluster.timeWheels().get("4");
+        CountDownLatch repairing = new CountDownLatch(1);
+        CountDownLatch mayRepair = new CountDownLatch(1);
+        node.store.before =
+                keys -> {
+                    if (keys.contains(EtcdKeys.timeWheel("1"))) {
+                        repairing.countDown();
+                        awaitWithoutLimit(mayRepair);
+                    }
+                };
         unassign("1");
+        Await.until("repairing", () -> repairing.getCount() == 0);
         // The node keeps the content from before, whose revision is not the current one any more.
         cluster.etcd.put(EtcdKeys.timeWheel("1"), "not JSON");
-        Await.until("lost", () -> node.events.contains("-1@1"));
         cluster.put("4", last.withoutLeader(1));
+        mayRepair.countDown();
         Await.until("time wheel 4 works again", () -> node.events.contains("+4@2"));
+        assertEquals("not JSON", cluster.value(EtcdKeys.timeWheel("1")));
     }
 
     @Test
@@ -194,6 +218,7 @@ class ControllerTest {
         TestNode first = cluster.start("a");
         cluster.awaitFirstTimeWheels();
         TestNode second = cluster.start("b");
+        cluster.awaitUpToDate();
         assertEquals(4, first.metrics.value(Gauge.TIMEWHEELS, "active"));
         assertEquals(0, first.metrics.value(Gauge.TIMEWHEELS, "creating"));
         assertEquals(-1, second.metrics.value(Gauge.TIMEWHEELS, "active"));

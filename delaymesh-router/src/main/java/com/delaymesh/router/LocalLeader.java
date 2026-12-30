@@ -80,10 +80,14 @@ final class LocalLeader implements LeaderOperations {
     }
 
     private void checkLifecycle(CreateCommand command) {
+        String twId = command.ref().twId();
+        // Without a known Leader, for example while this node is not registered, the lifecycle is
+        // not known either. The time wheel may be about to be closed, and then nobody would deliver
+        // the message.
         TimeWheelLifecycle lifecycle =
-                cluster.leaderOf(command.ref().twId())
+                cluster.leaderOf(twId)
                         .map(Leadership::lifecycle)
-                        .orElse(TimeWheelLifecycle.ACTIVE);
+                        .orElseThrow(() -> notLeader(twId));
         if (lifecycle == TimeWheelLifecycle.DELETING) {
             throw rejection(Reason.DELETING);
         }

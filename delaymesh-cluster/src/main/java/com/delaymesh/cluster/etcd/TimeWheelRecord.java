@@ -111,6 +111,24 @@ public record TimeWheelRecord(
                 unknown);
     }
 
+    /**
+     * Returns the record with another Follower.
+     *
+     * @param node null for none
+     */
+    public TimeWheelRecord withFollower(String node) {
+        return new TimeWheelRecord(
+                leader,
+                leaderInstance,
+                node,
+                hashTag,
+                epoch,
+                status,
+                switchReason,
+                lifecycle,
+                unknown);
+    }
+
     /** Returns the record in another stage of its life. */
     public TimeWheelRecord withLifecycle(TimeWheelLifecycle stage) {
         return new TimeWheelRecord(

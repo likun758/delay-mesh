@@ -12,8 +12,9 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Decides what the Controller has to do now, from the state and from what it knows about the time
- * before. All returned changes are independent of each other. Without side effects.
+ * Decides which time wheels are created and which ones need another Leader, from the state and from
+ * what the Controller knows about the time before. All returned changes are independent of each
+ * other. Without side effects.
  */
 final class ControllerPlanner {
     private final int timeWheelsPerNode;
@@ -34,13 +35,16 @@ final class ControllerPlanner {
                     !state.readyNodes().isEmpty()
                             && !metadata.skipsNextNumber()
                             && !metadata.skipsRing();
-            return possible ? List.of(createFirst(state, metadata)) : List.of();
+            return possible
+                    ? List.of(
+                            create(
+                                    timeWheelsPerNode,
+                                    "the cluster has no time wheels",
+                                    state,
+                                    metadata))
+                    : List.of();
         }
-        List<Change> changes = new ArrayList<>(new LeaderPlanner(state, metadata, progress).plan());
-        if (!metadata.skipsRing()) {
-            completeCreation(state, metadata).ifPresent(changes::add);
-        }
-        return changes;
+        return new LeaderPlanner(state, metadata, progress).plan();
     }
 
     /** What is unreadable, lost, or only known to the storage is still there. */
@@ -51,15 +55,20 @@ final class ControllerPlanner {
                 && metadata.lost(state).isEmpty();
     }
 
-    private Change createFirst(ClusterState state, TermMetadata metadata) {
+    /**
+     * Creates time wheels, which get their Leaders and are published by later changes.
+     *
+     * @param count at most {@link ChangeBuilder#MAX_TIME_WHEELS}
+     */
+    Change create(int count, String reason, ClusterState state, TermMetadata metadata) {
         List<String> hashTags = new ArrayList<>();
         state.timeWheels().values().forEach(known -> hashTags.add(known.value().hashTag()));
         ChangeBuilder change = new ChangeBuilder(state, metadata);
         long number = state.nextNumberOrFirst();
-        for (int i = 0; i < timeWheelsPerNode; i++) {
+        for (int i = 0; i < count; i++) {
             String hashTag = HashTags.choose(number, hashTags);
             hashTags.add(hashTag);
-            change.put(Long.toString(number), created(hashTag), "the cluster has no time wheels");
+            change.put(Long.toString(number), created(hashTag), reason);
             number++;
         }
         return change.putNextNumber(number).build();
@@ -79,7 +88,10 @@ final class ControllerPlanner {
     }
 
     /** Publishes the new time wheels as soon as all of them are running. */
-    private static Optional<Change> completeCreation(ClusterState state, TermMetadata metadata) {
+    Optional<Change> complete(ClusterState state, TermMetadata metadata) {
+        if (metadata.skipsRing()) {
+            return Optional.empty();
+        }
         ChangeBuilder change = new ChangeBuilder(state, metadata);
         for (Map.Entry<String, Versioned<TimeWheelRecord>> entry : state.timeWheels().entrySet()) {
             TimeWheelRecord timeWheel = entry.getValue().value();

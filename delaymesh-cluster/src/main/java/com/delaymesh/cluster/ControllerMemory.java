@@ -3,8 +3,12 @@
 
 package com.delaymesh.cluster;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.OptionalLong;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 import java.util.stream.Stream;
 
@@ -20,6 +24,8 @@ final class ControllerMemory {
     private final ConnectedTime time;
     private final Absences absences = new Absences();
     private final Switchovers switchovers = new Switchovers();
+    private final OwnWrites ownWrites = new OwnWrites();
+    private final BalancingHistory balancing = new BalancingHistory();
 
     /**
      * @param nanoTime like {@link System#nanoTime}
@@ -39,11 +45,15 @@ final class ControllerMemory {
             absences.interrupted(time.nanos());
         }
         absences.observe(state, switchovers.formerLeaders(), time.nanos());
+        ownWrites.observe(state, time.nanos());
+        balancing.observe(state, time.nanos());
     }
 
-    /** Forgets the changes of Leaders, which belong to a single term. */
+    /** Forgets what this node has changed, which belongs to a single term. */
     void beginTerm() {
         switchovers.clear();
+        ownWrites.clear();
+        balancing.beginTerm(time.nanos());
     }
 
     /** Returns the time wheels that are running since the last call. */
@@ -62,8 +72,35 @@ final class ControllerMemory {
                 nanoTime.getAsLong());
     }
 
-    /** The change has been written. */
-    void written(Change change) {
+    /** Returns what limits the distribution for a state that has been observed. */
+    Pace pace(ClusterState state) {
+        long now = time.nanos();
+        Map<String, Long> moves = new HashMap<>();
+        balancing.lastMoves(state).forEach((twId, at) -> moves.put(twId, toMillis(at)));
+        return new Pace(
+                !absences.awaited(now).isEmpty(),
+                ownWrites.unseen(),
+                toMillis(now),
+                toMillis(balancing.stableSince(now)),
+                moves);
+    }
+
+    private static long toMillis(long nanos) {
+        return TimeUnit.NANOSECONDS.toMillis(nanos);
+    }
+
+    /** Returns the keys that have been written, but whose result the state did not show. */
+    Set<String> unseen() {
+        return ownWrites.unseen();
+    }
+
+    /**
+     * The change has been written.
+     *
+     * @param state what it is based on
+     */
+    void written(Change change, ClusterState state) {
+        remember(change, state);
         change.switchovers().forEach(switchovers::started);
     }
 
@@ -73,10 +110,16 @@ final class ControllerMemory {
      * @param state what it is based on
      */
     void possiblyWritten(Change change, ClusterState state) {
+        remember(change, state);
         change.switchovers()
                 .forEach((twId, switchover) ->
                         switchovers.possiblyStarted(
                                 twId, switchover, state.timeWheels().get(twId).modRevision()));
+    }
+
+    private void remember(Change change, ClusterState state) {
+        ownWrites.add(change, state, time.nanos());
+        balancing.add(change, state, switchovers.current(), time.nanos());
     }
 
     /**
@@ -85,7 +128,10 @@ final class ControllerMemory {
      */
     OptionalLong untilNextDeadline() {
         long now = time.nanos();
-        return Stream.of(switchovers.nextDeadline(now), absences.nextDeadline(now))
+        return Stream.of(
+                        switchovers.nextDeadline(now),
+                        absences.nextDeadline(now),
+                        ownWrites.nextDeadline())
                 .flatMapToLong(OptionalLong::stream)
                 .map(deadline -> deadline - now)
                 .min();

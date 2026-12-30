@@ -7,9 +7,11 @@ import com.delaymesh.cluster.etcd.NodeStatus;
 import com.delaymesh.cluster.etcd.TimeWheelRecord;
 import com.delaymesh.cluster.etcd.TimeWheelStatus;
 import com.delaymesh.common.SwitchReason;
+import com.delaymesh.common.TimeWheelLifecycle;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -31,6 +33,9 @@ final class LeaderPlanner {
     /** How many Leaders each ready node has, sorted by the node ID. */
     private final Map<String, Integer> leaders = new TreeMap<>();
 
+    /** How many of them receive new messages, or will do so soon. */
+    private final Map<String, Integer> activeLeaders = new HashMap<>();
+
     LeaderPlanner(ClusterState state, TermMetadata metadata, Progress progress) {
         this.state = state;
         this.metadata = metadata;
@@ -41,14 +46,18 @@ final class LeaderPlanner {
 
     private void countLeader(String twId, TimeWheelRecord timeWheel) {
         if (progress.unseen().contains(twId)) {
-            addLeader(progress.switchovers().get(twId).leader(), 1);
+            addLeader(progress.switchovers().get(twId).leader(), timeWheel, 1);
         } else if (!metadata.skipsTimeWheel(twId) && state.hasValidLeader(timeWheel)) {
-            addLeader(timeWheel.leader(), 1);
+            addLeader(timeWheel.leader(), timeWheel, 1);
         }
     }
 
-    private void addLeader(String nodeId, int count) {
+    private void addLeader(String nodeId, TimeWheelRecord timeWheel, int count) {
         leaders.computeIfPresent(nodeId, (id, former) -> former + count);
+        if (timeWheel.lifecycle() == TimeWheelLifecycle.ACTIVE
+                || timeWheel.lifecycle() == TimeWheelLifecycle.CREATING) {
+            activeLeaders.merge(nodeId, count, Integer::sum);
+        }
     }
 
     /**
@@ -66,14 +75,7 @@ final class LeaderPlanner {
     }
 
     private boolean mayBeChanged(String twId, TimeWheelRecord timeWheel) {
-        StoredTimeWheels stored = metadata.stored();
-        // The Leader reads the hash tag from the storage. An old epoch has to be raised first,
-        // because the next one may have been used already.
-        return !progress.unseen().contains(twId)
-                && !metadata.skipsTimeWheel(twId)
-                && stored.contains(twId)
-                && !stored.isClosed(twId)
-                && timeWheel.epoch() >= metadata.epoch(twId);
+        return !progress.unseen().contains(twId) && metadata.allowsLeader(twId, timeWheel);
     }
 
     /**
@@ -216,8 +218,9 @@ final class LeaderPlanner {
     }
 
     /**
-     * Chooses the preferred node, otherwise the one with the fewest Leaders. Those that have failed
-     * come last: two of them with the fewest Leaders would otherwise be chosen in turns for ever.
+     * Chooses the preferred node, otherwise the one with the fewest Leaders, and among those the
+     * one with the fewest active ones. Those that have failed come last: two of them with the
+     * fewest Leaders would otherwise be chosen in turns for ever.
      *
      * @param ready the nodes to choose from, sorted
      * @param preferred nullable, only chosen if it is ready and has not failed
@@ -231,7 +234,11 @@ final class LeaderPlanner {
         }
         // Of those with the same number, this is the first one.
         return (untried.isEmpty() ? ready : untried)
-                .stream().min(Comparator.comparingInt(leaders::get));
+                .stream()
+                        .min(
+                                Comparator.<String>comparingInt(leaders::get)
+                                        .thenComparingInt(
+                                                nodeId -> activeLeaders.getOrDefault(nodeId, 0)));
     }
 
     private String instanceOf(String nodeId) {
@@ -241,9 +248,9 @@ final class LeaderPlanner {
     private Change switchTo(String node, Subject subject, SwitchReason reason, String why) {
         TimeWheelRecord timeWheel = subject.timeWheel();
         if (state.hasValidLeader(timeWheel)) {
-            addLeader(timeWheel.leader(), -1);
+            addLeader(timeWheel.leader(), timeWheel, -1);
         }
-        addLeader(node, 1);
+        addLeader(node, timeWheel, 1);
         String instance = instanceOf(node);
         return new ChangeBuilder(state, metadata)
                 .switchLeader(

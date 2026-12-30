@@ -69,6 +69,7 @@ class HandoverTest {
     private void report(TestNode node, String id, NodeStatus status) {
         node.module.membership().updateStatus(status);
         Await.until("reported", () -> cluster.state().nodes().get(id).value().status() == status);
+        cluster.awaitUpToDate();
     }
 
     private TestNode first() {
@@ -113,7 +114,9 @@ class HandoverTest {
     void doesNotWaitWhenNobodyCanTakeOver() {
         TestNode first = first();
         assertFalse(drain(first, LONG).join());
-        TestNode second = cluster.start("b");
+        // It must never be ready, or it could take over everything at once.
+        TestNode second = cluster.node("b");
+        second.module.membership().start();
         report(second, "b", NodeStatus.NOT_READY);
         assertFalse(drain(first, LONG).join());
     }

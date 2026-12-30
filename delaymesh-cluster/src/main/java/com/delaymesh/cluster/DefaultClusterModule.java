@@ -6,6 +6,7 @@ package com.delaymesh.cluster;
 import com.delaymesh.cluster.etcd.EtcdConfig;
 import com.delaymesh.cluster.etcd.EtcdMirror;
 import com.delaymesh.cluster.etcd.EtcdStore;
+import com.delaymesh.common.ClusterAdmin;
 import com.delaymesh.common.ClusterView;
 import com.delaymesh.common.LeadershipListener;
 import com.delaymesh.common.NodeEndpoint;
@@ -22,6 +23,7 @@ final class DefaultClusterModule implements ClusterModule {
     private final ClusterView view;
     private final ClusterMembership membership;
     private final ClusterController controller;
+    private final ClusterAdmin admin;
     private final DelayMeshMetrics.Registration connected;
 
     /** Guarded by this. */
@@ -63,11 +65,19 @@ final class DefaultClusterModule implements ClusterModule {
         StateReader reader = new StateReader(mirror);
         Registration registration =
                 new Registration(identity, endpoint, mirror, reader, store, renewals, clock);
-        LocalRoles roles = new LocalRoles(identity, endpoint, reader, store, listeners);
+        LocalRoles roles =
+                new LocalRoles(
+                        identity,
+                        endpoint,
+                        reader,
+                        store,
+                        listeners,
+                        new TimeWheelCloser(storage, clock),
+                        nanoTime);
         view = new MirroredClusterView(reader, registration::localNode);
         Handover handover = new Handover(identity, mirror, reader, nanoTime);
         membership = new DefaultClusterMembership(mirror, registration, roles, handover);
-        controller =
+        DefaultClusterController elected =
                 new DefaultClusterController(
                         identity,
                         registration,
@@ -75,9 +85,12 @@ final class DefaultClusterModule implements ClusterModule {
                         reader,
                         store,
                         storage,
-                        new ControllerPlanner(config.timeWheelsPerNode()),
+                        config.timeWheelsPerNode(),
                         metrics,
+                        clock,
                         nanoTime);
+        controller = elected;
+        admin = new DefaultClusterAdmin(mirror, reader, elected, clock);
         connected =
                 metrics.gauge(
                         DelayMeshMetrics.Gauge.ETCD_CONNECTED,
@@ -117,6 +130,11 @@ final class DefaultClusterModule implements ClusterModule {
     @Override
     public ClusterController controller() {
         return controller;
+    }
+
+    @Override
+    public ClusterAdmin admin() {
+        return admin;
     }
 
     /** A second call waits for the first one, which still uses the connections. */

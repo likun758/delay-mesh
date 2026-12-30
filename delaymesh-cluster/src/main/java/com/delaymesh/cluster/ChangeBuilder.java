@@ -9,6 +9,7 @@ import com.delaymesh.cluster.etcd.EtcdValues;
 import com.delaymesh.cluster.etcd.RingRecord;
 import com.delaymesh.cluster.etcd.TimeWheelRecord;
 import com.delaymesh.cluster.etcd.Write;
+import com.delaymesh.common.SwitchReason;
 import com.delaymesh.common.TimeWheelLifecycle;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -30,7 +31,12 @@ final class ChangeBuilder {
     private final List<Condition> conditions = new ArrayList<>();
     private final List<Write> writes = new ArrayList<>();
     private final Map<String, Switchover> switchovers = new HashMap<>();
-    private final Set<String> activated = new HashSet<>();
+    private final Set<String> handovers = new HashSet<>();
+
+    /** The time wheels that join the hash ring, and those that leave it. */
+    private final Set<String> joining = new HashSet<>();
+
+    private final Set<String> leaving = new HashSet<>();
     private int timeWheels;
 
     /**
@@ -55,7 +61,7 @@ final class ChangeBuilder {
         return MAX_TIME_WHEELS - timeWheels;
     }
 
-    /** Creates or updates a time wheel. One that becomes active also joins the hash ring. */
+    /** Creates or updates a time wheel. The hash ring contains it exactly while it is active. */
     ChangeBuilder put(String twId, TimeWheelRecord timeWheel, String reason) {
         Versioned<TimeWheelRecord> former = state.timeWheels().get(twId);
         put(EtcdKeys.timeWheel(twId), former, timeWheel.toJson());
@@ -69,9 +75,27 @@ final class ChangeBuilder {
                         + timeWheel.leader()
                         + ", reason: "
                         + reason);
-        if (timeWheel.lifecycle() == TimeWheelLifecycle.ACTIVE
-                && (former == null || former.value().lifecycle() != TimeWheelLifecycle.ACTIVE)) {
-            activated.add(twId);
+        boolean active = timeWheel.lifecycle() == TimeWheelLifecycle.ACTIVE;
+        boolean wasActive =
+                former != null && former.value().lifecycle() == TimeWheelLifecycle.ACTIVE;
+        if (active && !wasActive) {
+            joining.add(twId);
+        } else if (wasActive && !active) {
+            leaving.add(twId);
+        }
+        return this;
+    }
+
+    /** Deletes an existing time wheel, which also leaves the hash ring. */
+    ChangeBuilder remove(String twId, String reason) {
+        Versioned<TimeWheelRecord> former = state.timeWheels().get(twId);
+        String key = EtcdKeys.timeWheel(twId);
+        conditions.add(Versioned.unchanged(key, former));
+        writes.add(new Write.Delete(key));
+        timeWheels++;
+        descriptions.add("time wheel " + twId + ": deleted, reason: " + reason);
+        if (state.ring() != null && state.ring().value().twIds().contains(twId)) {
+            leaving.add(twId);
         }
         return this;
     }
@@ -80,6 +104,9 @@ final class ChangeBuilder {
     ChangeBuilder switchLeader(
             String twId, TimeWheelRecord timeWheel, Switchover switchover, String reason) {
         switchovers.put(twId, switchover);
+        if (timeWheel.switchReason() == SwitchReason.PLANNED) {
+            handovers.add(twId);
+        }
         return put(twId, timeWheel, reason);
     }
 
@@ -95,15 +122,15 @@ final class ChangeBuilder {
     }
 
     Change build() {
-        if (!activated.isEmpty()) {
+        if (!joining.isEmpty() || !leaving.isEmpty()) {
             putRing();
         }
-        return new Change(descriptions, conditions, writes, switchovers);
+        return new Change(descriptions, conditions, writes, switchovers, handovers);
     }
 
     private void putRing() {
         SortedSet<String> active = new TreeSet<>(ClusterState.BY_NUMBER);
-        active.addAll(activated);
+        active.addAll(joining);
         state.timeWheels()
                 .forEach((twId, known) -> {
                     if (!metadata.skipsTimeWheel(twId)
@@ -117,6 +144,7 @@ final class ChangeBuilder {
                     .filter(twId -> staysInRing(twId, lost))
                     .forEach(active::add);
         }
+        active.removeAll(leaving);
         long version = state.ring() == null ? 1 : state.ring().value().version() + 1;
         put(EtcdKeys.RING, state.ring(), new RingRecord(version, List.copyOf(active)).toJson());
         descriptions.add("hash ring " + version + " with " + active.size() + " time wheels");

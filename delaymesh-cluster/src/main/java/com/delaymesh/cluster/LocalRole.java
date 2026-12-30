@@ -11,12 +11,16 @@ import com.delaymesh.cluster.etcd.TimeWheelStatus;
 import com.delaymesh.cluster.etcd.Write;
 import com.delaymesh.common.Leadership;
 import com.delaymesh.common.NodeEndpoint;
+import com.delaymesh.common.TimeWheelLifecycle;
 import java.time.Duration;
 import java.util.List;
+import java.util.OptionalLong;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.LongSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -30,12 +34,23 @@ final class LocalRole {
     /** No Leader has this epoch: the first one has epoch 1. */
     private static final long NONE = 0;
 
+    /**
+     * How long a time wheel that is being deleted stays open at least. A request that began before
+     * may still create a message, which nobody would deliver after the time wheel was closed.
+     */
+    private static final Duration CLOSING_DELAY = Duration.ofSeconds(10);
+
+    /** When to look again whether it is still used. */
+    private static final Duration CLOSING_INTERVAL = Duration.ofMinutes(1);
+
     private final String twId;
     private final LocalIdentity identity;
     private final NodeEndpoint endpoint;
     private final StateReader reader;
     private final EtcdStore store;
     private final RoleListeners listeners;
+    private final TimeWheelCloser closer;
+    private final LongSupplier nanoTime;
     private final ScheduledThreadPoolExecutor pool;
     private final SerialTask check;
     private final CountDownLatch ended = new CountDownLatch(1);
@@ -49,6 +64,15 @@ final class LocalRole {
     private long heldEpoch = NONE;
     private long confirmedRevision;
 
+    /** When to try to close the time wheel, empty while it is not being deleted. */
+    private OptionalLong closeAt = OptionalLong.empty();
+
+    /** Requests a check at that time, or null. */
+    private Future<?> closeTimer;
+
+    /** Nobody can take it over any more. The Controller will delete it. */
+    private boolean closedForever;
+
     LocalRole(
             String twId,
             LocalIdentity identity,
@@ -56,13 +80,17 @@ final class LocalRole {
             StateReader reader,
             EtcdStore store,
             RoleListeners listeners,
-            ScheduledThreadPoolExecutor pool) {
+            TimeWheelCloser closer,
+            ScheduledThreadPoolExecutor pool,
+            LongSupplier nanoTime) {
         this.twId = twId;
         this.identity = identity;
         this.endpoint = endpoint;
         this.reader = reader;
         this.store = store;
         this.listeners = listeners;
+        this.closer = closer;
+        this.nanoTime = nanoTime;
         this.pool = pool;
         this.check = new SerialTask(pool, this::check);
     }
@@ -84,9 +112,13 @@ final class LocalRole {
             ended.countDown();
             return true;
         }
+        if (closedForever) {
+            return true;
+        }
         ClusterState state = reader.current();
         Versioned<TimeWheelRecord> assigned = assignedIn(state);
         if (assigned == null) {
+            closeAt = OptionalLong.empty();
             release("another Leader", state.term());
             return true;
         }
@@ -97,7 +129,42 @@ final class LocalRole {
         if (epoch > heldEpoch && !takeOver(assigned.value(), state.term())) {
             return true;
         }
-        return confirm();
+        boolean confirmed = confirm();
+        closeIfDeleted(assigned.value(), state.term());
+        return confirmed;
+    }
+
+    /** Closes the time wheel forever once it is being deleted and has not been used for a while. */
+    private void closeIfDeleted(TimeWheelRecord timeWheel, long term) {
+        if (timeWheel.lifecycle() != TimeWheelLifecycle.DELETING) {
+            closeAt = OptionalLong.empty();
+            return;
+        }
+        long now = nanoTime.getAsLong();
+        if (closeAt.isEmpty()) {
+            closeAt = OptionalLong.of(now + CLOSING_DELAY.toNanos());
+        } else if (now - closeAt.getAsLong() >= 0) {
+            if (tryToClose()) {
+                closedForever = true;
+                release("closed forever", term);
+                return;
+            }
+            closeAt = OptionalLong.of(nanoTime.getAsLong() + CLOSING_INTERVAL.toNanos());
+        }
+        if (closeTimer != null) {
+            closeTimer.cancel(false);
+        }
+        long left = Math.max(0, closeAt.getAsLong() - nanoTime.getAsLong());
+        closeTimer = pool.schedule(check::request, left, TimeUnit.NANOSECONDS);
+    }
+
+    private boolean tryToClose() {
+        try {
+            return closer.closeIfUnused(twId, heldEpoch);
+        } catch (RuntimeException e) {
+            LOG.warn("Time wheel {}: not known to be closed, tried again later", twId, e);
+            return false;
+        }
     }
 
     /** Returns the record if this process is the Leader, otherwise null. */
@@ -135,10 +202,25 @@ final class LocalRole {
         }
         // The listeners have also given up an earlier epoch.
         heldEpoch = NONE;
+        if (isClosed()) {
+            LOG.info("Time wheel {}: closed forever, so nobody takes it over", twId);
+            closedForever = true;
+            return false;
+        }
         failedEpoch.set(epoch);
         pool.schedule(
                 () -> tryAgain(epoch), SerialTask.RETRY_DELAY.toMillis(), TimeUnit.MILLISECONDS);
         return false;
+    }
+
+    /** Returns false if it is not known, because then the takeover has to be tried again anyway. */
+    private boolean isClosed() {
+        try {
+            return closer.isClosed(twId);
+        } catch (RuntimeException e) {
+            LOG.debug("Time wheel {}: not known whether it is closed", twId, e);
+            return false;
+        }
     }
 
     private void tryAgain(long epoch) {

@@ -6,16 +6,21 @@ package com.delaymesh.server;
 import static com.delaymesh.server.TestNode.field;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.delaymesh.common.ClusterSnapshot;
+import com.delaymesh.common.NodeCountMismatchException;
+import com.delaymesh.common.NotControllerException;
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.http.HttpResponse;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -24,7 +29,10 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 
-/** Two nodes: the first one leads all time wheels, so the second one has to forward everything. */
+/**
+ * Two nodes: the first one leads all time wheels until they are balanced after 30 seconds, so the
+ * second one has to forward everything.
+ */
 class TwoNodesIT {
     private static TestServices services;
     private static TestNode leader;
@@ -60,6 +68,23 @@ class TwoNodesIT {
             assertEquals("cancelled", field(nodes.get(1).cancel(path), "status"));
             assertEquals(409, nodes.get(0).cancel(path).statusCode());
         }
+    }
+
+    @Test
+    void administratorsSeeTheClusterOnEveryNode() {
+        for (TestNode node : List.of(leader, other)) {
+            TestNode.await(() -> node.admin().snapshot().nodes().size() == 2);
+            ClusterSnapshot snapshot = node.admin().snapshot();
+            assertTrue(snapshot.connected());
+            assertEquals(Optional.of("node-1"), snapshot.controller());
+            assertFalse(snapshot.timeWheels().isEmpty());
+        }
+        NotControllerException e =
+                assertThrows(NotControllerException.class, () -> other.admin().shrink(2));
+        assertEquals("node-1", e.controller().orElseThrow().nodeId());
+        NodeCountMismatchException wrong =
+                assertThrows(NodeCountMismatchException.class, () -> leader.admin().shrink(1));
+        assertEquals(2, wrong.actual());
     }
 
     @Test

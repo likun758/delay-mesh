@@ -17,7 +17,8 @@ import java.util.function.BooleanSupplier;
  * saves itself.
  *
  * @param hashTags by the ID of the time wheel
- * @param epochs by the ID of the time wheel, when they were read
+ * @param epochs by the ID of the time wheel, when they were read. Also contains closed time wheels
+ *     that have been deleted
  * @param nextNumber the number of the next time wheel
  */
 record StoredTimeWheels(Map<String, String> hashTags, Map<String, Long> epochs, long nextNumber) {
@@ -40,6 +41,10 @@ record StoredTimeWheels(Map<String, String> hashTags, Map<String, Long> epochs, 
         ClusterMeta meta = storage.loadMeta();
         Map<String, String> newTags = new HashMap<>();
         Map<String, Long> newEpochs = new HashMap<>();
+        // Also those that have been deleted since: they must not be taken for lost ones.
+        epochs.keySet().stream()
+                .filter(this::isClosed)
+                .forEach(twId -> newEpochs.put(twId, StoragePlugin.CLOSED_EPOCH));
         for (TimeWheelMeta timeWheel : meta.timeWheels()) {
             if (cancelled.getAsBoolean()) {
                 throw new CancellationException("the Controller is closed");
@@ -71,12 +76,26 @@ record StoredTimeWheels(Map<String, String> hashTags, Map<String, Long> epochs, 
         return hashTags.keySet().stream().allMatch(this::isClosed);
     }
 
-    /** Returns the content after a time wheel has been saved. */
-    StoredTimeWheels with(TimeWheelMeta saved, long number) {
+    /** Returns the content after a time wheel has been saved, and its epoch has been read. */
+    StoredTimeWheels with(TimeWheelMeta saved, long number, long epoch) {
         Map<String, String> all = new HashMap<>(hashTags);
         all.putIfAbsent(saved.twId(), saved.hashTag());
         Map<String, Long> allEpochs = new HashMap<>(epochs);
-        allEpochs.putIfAbsent(saved.twId(), 0L);
+        allEpochs.put(saved.twId(), epoch);
         return new StoredTimeWheels(all, allEpochs, Math.max(nextNumber, number));
+    }
+
+    /** Returns the content after a time wheel has been found to be closed forever. */
+    StoredTimeWheels withClosed(String twId) {
+        Map<String, Long> allEpochs = new HashMap<>(epochs);
+        allEpochs.put(twId, StoragePlugin.CLOSED_EPOCH);
+        return new StoredTimeWheels(hashTags, allEpochs, nextNumber);
+    }
+
+    /** Returns the content after a closed time wheel has been deleted. Remembers its epoch. */
+    StoredTimeWheels without(String twId) {
+        Map<String, String> remaining = new HashMap<>(hashTags);
+        remaining.remove(twId);
+        return new StoredTimeWheels(remaining, epochs, nextNumber);
     }
 }

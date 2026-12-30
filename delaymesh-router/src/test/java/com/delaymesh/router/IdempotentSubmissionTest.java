@@ -17,6 +17,7 @@ import com.delaymesh.spi.MessageStatus;
 import com.delaymesh.spi.storage.CreateCommand;
 import com.delaymesh.spi.storage.CreateResult;
 import com.delaymesh.spi.storage.IdempotencyRecord;
+import com.delaymesh.spi.storage.TimeWheelMeta;
 import com.delaymesh.testsupport.InMemoryStoragePlugin.Fault;
 import com.delaymesh.testsupport.InMemoryStoragePlugin.Operation;
 import java.time.Duration;
@@ -208,6 +209,29 @@ class IdempotentSubmissionTest {
         assertFails(expected, 1);
         assertEquals(before, registered());
         assertEquals(0, fixture.nodes.cancellations.size());
+    }
+
+    /** Only the number tells the difference: the storage does not remember deleted time wheels. */
+    @Test
+    void replacesAnIdWhoseTimeWheelHasBeenDeleted() {
+        IdempotencyRecord before = register(Fixture.NOW + 5_000);
+        fixture.storage.saveTimeWheel(new TimeWheelMeta("2", "tag"), 3);
+        fixture.nodes.onCreate(TestNodes.reject(Reason.NOT_LEADER)).onCreate(Fixture::created);
+        SubmitResult result = submit();
+        assertTrue(result.created());
+        assertNotEquals(before.messageId(), result.messageId());
+        assertEquals(Fixture.NOW + 5_000, result.deliverAt());
+        assertEquals("2", fixture.nodes.creations.get(1).ref().twId());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1, 2", "2, 1"})
+    void aTimeWheelWithoutALeaderIsNotAlwaysDeleted(String saved, long nextNumber) {
+        IdempotencyRecord before = register(Fixture.NOW + 5_000);
+        fixture.storage.saveTimeWheel(new TimeWheelMeta(saved, "tag"), nextNumber);
+        fixture.nodes.onCreate(TestNodes.reject(Reason.NOT_LEADER));
+        assertFails(ErrorCode.LEADER_UNAVAILABLE, 1);
+        assertEquals(before, registered());
     }
 
     @Test

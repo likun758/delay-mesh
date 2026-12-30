@@ -30,6 +30,7 @@ final class MetadataPlanner {
             change.putNextNumber(stored.nextNumber());
         }
         raiseEpochs(state, metadata, change);
+        removeClosed(state, metadata, change);
         if (!metadata.skipsRing()) {
             restoreMissing(state, metadata, change);
         }
@@ -49,6 +50,24 @@ final class MetadataPlanner {
                                 twId,
                                 known.value().withoutLeader(epoch),
                                 "there was a greater epoch than " + known.value().epoch());
+                    }
+                });
+    }
+
+    /**
+     * Nobody can take them over any more. Usually they are being deleted, but after ETCD has been
+     * restored from an old backup, they may be in any stage.
+     */
+    private static void removeClosed(
+            ClusterState state, TermMetadata metadata, ChangeBuilder change) {
+        state.timeWheels()
+                .forEach((twId, known) -> {
+                    boolean leavesRing = known.value().lifecycle() == TimeWheelLifecycle.ACTIVE;
+                    if (!change.isFull()
+                            && !metadata.skipsTimeWheel(twId)
+                            && metadata.stored().isClosed(twId)
+                            && !(leavesRing && metadata.skipsRing())) {
+                        change.remove(twId, "it is closed forever");
                     }
                 });
     }

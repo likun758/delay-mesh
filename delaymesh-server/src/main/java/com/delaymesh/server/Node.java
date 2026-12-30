@@ -6,6 +6,7 @@ package com.delaymesh.server;
 import com.delaymesh.cluster.ClusterMembership;
 import com.delaymesh.cluster.ClusterModule;
 import com.delaymesh.cluster.etcd.NodeStatus;
+import com.delaymesh.common.ClusterAdmin;
 import com.delaymesh.common.MessageService;
 import com.delaymesh.delivery.DeliveryEngine;
 import com.delaymesh.delivery.RetryPolicy;
@@ -148,6 +149,10 @@ final class Node {
         target.registerBean(Readiness.class, () -> readiness);
         target.registerBean(
                 PortFilter.class, () -> new PortFilter(settings.managementPort(), gate));
+    }
+
+    ClusterAdmin admin() {
+        return cluster.admin();
     }
 
     /**

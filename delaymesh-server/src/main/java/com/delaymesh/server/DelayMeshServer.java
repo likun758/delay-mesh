@@ -3,6 +3,7 @@
 
 package com.delaymesh.server;
 
+import com.delaymesh.common.ClusterAdmin;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,6 +27,9 @@ public final class DelayMeshServer implements AutoCloseable {
 
     private final Readiness readiness = new Readiness();
     private final Map<String, String> settings;
+
+    /** Null until the start is complete. */
+    private volatile ClusterAdmin admin;
 
     private DelayMeshServer(Map<String, String> settings) {
         this.settings = Map.copyOf(settings);
@@ -68,21 +72,36 @@ public final class DelayMeshServer implements AutoCloseable {
 
     /** Starts the node, see {@link #start}. Must be called only once. */
     void run() {
+        Node node;
         try {
             SpringApplication application = new SpringApplication(ServerConfiguration.class);
             // The order in which a node stops matters, see close().
             application.setRegisterShutdownHook(false);
             application.addInitializers(this::initialize);
             // Starts the management port as its last step.
-            Node node = application.run().getBean(Node.class);
+            node = application.run().getBean(Node.class);
             node.join(resources);
         } catch (RuntimeException | Error e) {
             // Not a shutdown that somebody has asked for, so the readiness is left alone.
             resources.close();
             throw e;
         }
+        admin = node.admin();
         readiness.setJoined();
         LOG.info("The node accepts requests");
+    }
+
+    /**
+     * Returns what administrators can see and change in the cluster.
+     *
+     * @throws IllegalStateException if the start is not complete
+     */
+    public ClusterAdmin admin() {
+        ClusterAdmin current = admin;
+        if (current == null) {
+            throw new IllegalStateException("the node has not been started");
+        }
+        return current;
     }
 
     /** Creates everything that does not need a port. */
