@@ -19,11 +19,11 @@ milestones:
     spec: docs/specs/m1-core/README.md
     acceptance: acceptance/m1-core/e2e/run.sh
   - id: m2-high-availability
-    status: ready
+    status: done
     spec: docs/specs/m2-high-availability/README.md
     acceptance: acceptance/m2-high-availability/e2e/run.sh
   - id: m3-delivery-and-operations
-    status: draft
+    status: ready
     spec: docs/specs/m3-delivery-and-operations/README.md
     acceptance: acceptance/m3-delivery-and-operations/e2e/run.sh
   - id: m4-release
@@ -181,7 +181,7 @@ iterations:
   - id: "12"
     name: sinks
     milestone: m3-delivery-and-operations
-    status: draft
+    status: ready
     execution: loop
     spec: docs/specs/m3-delivery-and-operations/12-sinks.md
     depends_on: ["11"]
