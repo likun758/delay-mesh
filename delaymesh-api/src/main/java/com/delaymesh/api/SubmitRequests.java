@@ -6,7 +6,11 @@ package com.delaymesh.api;
 import com.delaymesh.api.generated.model.SubmitMessageRequest;
 import com.delaymesh.common.DelayMeshException;
 import com.delaymesh.common.SubmitRequest;
+import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator;
+import io.opentelemetry.context.Context;
 import java.util.Base64;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 /** Checks the fields of a submission that do not depend on the sink or on the current time. */
@@ -43,7 +47,14 @@ final class SubmitRequests {
                 decode(body.getPayload()),
                 body.getBusinessTag(),
                 idempotencyKey,
-                null);
+                currentTraceParent());
+    }
+
+    /** Returns the context of the running request for the deliveries, or null if there is none. */
+    private static String currentTraceParent() {
+        Map<String, String> headers = new HashMap<>();
+        W3CTraceContextPropagator.getInstance().inject(Context.current(), headers, Map::put);
+        return headers.get("traceparent");
     }
 
     private static void checkSinkType(String sinkType) {

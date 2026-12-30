@@ -62,7 +62,14 @@ final class DefaultMessageService implements MessageService {
         String sinkType = request.sinkType();
         try {
             SubmitResult result = guarded(() -> process(request));
-            metrics.submitted(sinkType, result.created() ? "created" : "duplicate");
+            String label = result.created() ? "created" : "duplicate";
+            metrics.submitted(sinkType, label);
+            LOG.atInfo()
+                    .addKeyValue("event", "message.submitted")
+                    .addKeyValue("message_id", result.messageId())
+                    .addKeyValue("sink_type", sinkType)
+                    .addKeyValue("result", label)
+                    .log("A message has been submitted");
             return result;
         } catch (UnsupportedSinkException e) {
             metrics.submitted(UNKNOWN_SINK, label(ErrorCode.INVALID_ARGUMENT));

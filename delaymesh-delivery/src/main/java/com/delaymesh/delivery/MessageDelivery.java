@@ -23,6 +23,7 @@ import java.util.HexFormat;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.spi.LoggingEventBuilder;
 
 /**
  * Delivers one message that has got its permits: claims it, calls the sink, records the result and
@@ -84,7 +85,7 @@ final class MessageDelivery {
         try {
             claimed = storage.claim(ref, lease, epoch);
         } catch (StaleEpochException e) {
-            LOG.info("Time wheel {} has another Leader, epoch {} is over", ref.twId(), epoch);
+            LOG.debug("Time wheel {} has another Leader, epoch {} is over", ref.twId(), epoch);
             timeWheels.fence(ref.twId(), epoch);
             // If this node leads again already, the new time wheel may have triggered the message
             // in vain while it was still registered.
@@ -93,7 +94,10 @@ final class MessageDelivery {
             failures.report(e);
             return true;
         }
-        claimed.ifPresent(content -> deliver(message, content, lease));
+        claimed.ifPresent(content -> {
+            DeliveryTrace trace = DeliveryTrace.start(content.state());
+            trace.run(() -> deliver(message, content, lease, trace));
+        });
         return false;
     }
 
@@ -103,17 +107,18 @@ final class MessageDelivery {
         return HexFormat.of().formatHex(bytes);
     }
 
-    private void deliver(DueMessage message, ClaimedMessage content, DeliveryLease lease) {
+    private void deliver(
+            DueMessage message, ClaimedMessage content, DeliveryLease lease, DeliveryTrace trace) {
         long startedAt = clock.millis();
         MessageState state = content.state();
         if (state.attempt() == 1) {
             metrics.deliveryStarted(
                     state.sinkType(), Duration.ofMillis(startedAt - state.deliverAt()));
         }
-        DeliveryResult result = sinks.deliver(content);
+        DeliveryResult result = sinks.deliver(content, trace.traceParent());
         DeliveryOutcome outcome = outcome(state, lease.attemptId(), startedAt, result);
         Written written = results.write(outcome, lease.leaseUntil());
-        report(state, outcome, written);
+        report(state, outcome, written, trace);
 
         // First removed, then scheduled: the time wheel may trigger the message at once.
         boolean current = dueMessages.remove(message);
@@ -164,11 +169,15 @@ final class MessageDelivery {
                 result.errorSummary());
     }
 
-    private void report(MessageState state, DeliveryOutcome outcome, Written written) {
+    private void report(
+            MessageState state, DeliveryOutcome outcome, Written written, DeliveryTrace trace) {
         String messageId = state.ref().messageId();
         String result =
                 switch (written) {
-                    case YES, PROBABLY -> resultOf(outcome.target());
+                    case YES, PROBABLY -> {
+                        log(state, outcome, trace);
+                        yield resultOf(outcome.target());
+                    }
                     case REJECTED -> {
                         LOG.info(
                                 "Message {}: the result of attempt {} is ignored, because the"
@@ -178,7 +187,8 @@ final class MessageDelivery {
                         yield "superseded";
                     }
                     case UNKNOWN, GIVEN_UP -> {
-                        LOG.warn(
+                        // At DEBUG: the storage has failed, which concerns many messages.
+                        LOG.debug(
                                 "Message {}: the result of attempt {} could not be recorded, so it"
                                         + " may be delivered again",
                                 messageId,
@@ -186,16 +196,44 @@ final class MessageDelivery {
                         yield "superseded";
                     }
                 };
-        LOG.debug(
-                "Message {}: attempt {} has ended: {}, {}",
-                messageId,
-                state.attempt(),
-                result,
-                outcome.errorCode());
+        trace.setResult(result, outcome.errorCode());
         metrics.deliveryFinished(
                 state.sinkType(),
                 result,
                 Duration.ofMillis(outcome.finishedAt() - outcome.startedAt()));
+    }
+
+    /** Logs what has become of the message. The error is only named by its code. */
+    private static void log(MessageState state, DeliveryOutcome outcome, DeliveryTrace trace) {
+        LoggingEventBuilder entry;
+        String text;
+        switch (outcome.target()) {
+            case DELIVERED -> {
+                entry = LOG.atInfo().addKeyValue("event", "delivery.succeeded");
+                text = "The message has been delivered";
+            }
+            case PENDING -> {
+                entry =
+                        LOG.atWarn()
+                                .addKeyValue("event", "delivery.retry_scheduled")
+                                .addKeyValue("next_attempt_at", outcome.nextAttemptAt());
+                text = "The delivery has failed and will be repeated";
+            }
+            default -> {
+                entry = LOG.atWarn().addKeyValue("event", "delivery.failed");
+                text = "The message could not be delivered";
+            }
+        }
+        if (outcome.errorCode() != null) {
+            entry = entry.addKeyValue("error_code", outcome.errorCode());
+        }
+        if (trace.originTraceId() != null) {
+            entry = entry.addKeyValue("origin_trace_id", trace.originTraceId());
+        }
+        entry.addKeyValue("message_id", state.ref().messageId())
+                .addKeyValue("attempt", state.attempt())
+                .addKeyValue("duration_ms", outcome.finishedAt() - outcome.startedAt())
+                .log(text);
     }
 
     private static String resultOf(MessageStatus target) {

@@ -36,6 +36,7 @@ final class GrpcRpcServer implements RpcServer {
                                 RpcLimits.MIN_KEEP_ALIVE_INTERVAL.toSeconds(), TimeUnit.SECONDS)
                         .permitKeepAliveWithoutCalls(true)
                         .maxInboundMessageSize(RpcLimits.MAX_MESSAGE_BYTES)
+                        .intercept(new RequestTracing.Receiver())
                         .addService(new LeaderService(operations, gate))
                         .build();
     }

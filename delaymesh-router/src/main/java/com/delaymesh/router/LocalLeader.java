@@ -59,6 +59,9 @@ final class LocalLeader implements LeaderOperations {
             }
             throw e;
         }
+        if (result.type() == CreateResult.Type.CREATED) {
+            log("message.created", command.ref(), "The message has been created");
+        }
         if (result.type() != CreateResult.Type.ID_CONFLICT) {
             scheduleIfPending(wheel, result.state());
         }
@@ -71,8 +74,17 @@ final class LocalLeader implements LeaderOperations {
         CancelResult result = access(wheel, () -> storage.cancel(ref, wheel.epoch()));
         if (result.type() == CancelResult.Type.CANCELLED) {
             wheel.remove(ref.messageId());
+            log("message.cancelled", ref, "The message has been cancelled");
         }
         return result;
+    }
+
+    private static void log(String event, MessageRef ref, String text) {
+        LOG.atInfo()
+                .addKeyValue("event", event)
+                .addKeyValue("message_id", ref.messageId())
+                .addKeyValue("tw_id", ref.twId())
+                .log(text);
     }
 
     private TimeWheel findTimeWheel(MessageRef ref) {

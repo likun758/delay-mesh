@@ -5,6 +5,7 @@ package com.delaymesh.router;
 
 import com.delaymesh.spi.MessageRef;
 import com.delaymesh.spi.storage.CancelResult;
+import io.opentelemetry.context.Context;
 import java.time.Duration;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -97,8 +98,9 @@ final class BackgroundCancellation implements AutoCloseable {
     /** Requires the lock. */
     private void schedule(MessageRef ref, int attempt, long failedAt) {
         long delay = failedAt + delays.get(attempt).toNanos() - System.nanoTime();
-        pending.put(
-                ref, pool.schedule(() -> run(ref, attempt, failedAt), delay, TimeUnit.NANOSECONDS));
+        // The attempts belong to the trace of the request that has failed.
+        Runnable task = Context.current().wrap(() -> run(ref, attempt, failedAt));
+        pending.put(ref, pool.schedule(task, delay, TimeUnit.NANOSECONDS));
     }
 
     private void run(MessageRef ref, int attempt, long failedAt) {
@@ -116,7 +118,9 @@ final class BackgroundCancellation implements AutoCloseable {
             pending.remove(ref);
         }
         if (!done) {
-            LOG.warn(
+            // At DEBUG: when the storage fails, this happens to every request. Each caller has been
+            // told that the message may exist.
+            LOG.debug(
                     "Message {} was not found or could not be cancelled. It may be delivered,"
                             + " although its request has failed",
                     ref.messageId());

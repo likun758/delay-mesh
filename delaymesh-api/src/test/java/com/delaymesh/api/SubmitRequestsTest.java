@@ -6,6 +6,7 @@ package com.delaymesh.api;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -13,6 +14,11 @@ import com.delaymesh.api.generated.model.SubmitMessageRequest;
 import com.delaymesh.common.DelayMeshException;
 import com.delaymesh.common.ErrorCode;
 import com.delaymesh.common.SubmitRequest;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanContext;
+import io.opentelemetry.api.trace.TraceFlags;
+import io.opentelemetry.api.trace.TraceState;
+import io.opentelemetry.context.Context;
 import java.util.Base64;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -40,6 +46,25 @@ class SubmitRequestsTest {
         assertArrayEquals(new byte[] {0, 1}, request.payload());
         assertEquals("!~", request.idempotencyKey());
         assertArrayEquals(new byte[0], SubmitRequests.from(body.payload(null), null).payload());
+    }
+
+    @Test
+    void containsTheCurrentTrace() {
+        SpanContext current =
+                SpanContext.create(
+                        "0af7651916cd43dd8448eb211c80319c",
+                        "b7ad6b7169203331",
+                        TraceFlags.getSampled(),
+                        TraceState.getDefault());
+        Context.root()
+                .with(Span.wrap(current))
+                .wrap(() ->
+                        assertEquals(
+                                "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+                                SubmitRequests.from(body, null).traceParent()))
+                .run();
+
+        assertNull(SubmitRequests.from(body, null).traceParent());
     }
 
     @Test
