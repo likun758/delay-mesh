@@ -38,7 +38,9 @@ final class Errors {
     static DelayMeshException nodeCountMismatch(int actual) {
         return new DelayMeshException(
                 ErrorCode.NODE_COUNT_MISMATCH,
-                "the number of nodes that are ready is " + actual + ", or some are not ready");
+                "the number of nodes that are ready is "
+                        + actual
+                        + "; node_count must be the same, and no other node may be registered");
     }
 
     static DelayMeshException capacityExceeded() {

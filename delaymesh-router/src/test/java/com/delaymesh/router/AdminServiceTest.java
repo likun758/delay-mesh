@@ -254,6 +254,22 @@ class AdminServiceTest {
     }
 
     @Test
+    void beginsNothingWhileTheNodeStops() {
+        fixture.lead("1");
+        String id = failed("1", 1);
+        AdminService service = service();
+        module.close();
+        assertEquals(
+                List.of(
+                        new RedeliverItem(id, ErrorCode.LEADER_UNAVAILABLE),
+                        new RedeliverItem("no ID", ErrorCode.LEADER_UNAVAILABLE)),
+                service.redeliver(List.of(id, "no ID")));
+        assertEquals(
+                MessageStatus.FAILED,
+                fixture.storage.findState(MessageRef.parse(id)).orElseThrow().status());
+    }
+
+    @Test
     void listsMessagesAndTheirAttempts() {
         fixture.lead("1");
         String id = failed("1", 1);
@@ -390,7 +406,10 @@ class AdminServiceTest {
         admin.failure = new NodeCountMismatchException(17);
         DelayMeshException e = assertThrows(DelayMeshException.class, () -> service.shrink(3));
         assertEquals(ErrorCode.NODE_COUNT_MISMATCH, e.code());
-        assertTrue(e.getMessage().contains("17"), e.getMessage());
+        assertEquals(
+                "the number of nodes that are ready is 17; node_count must be the same,"
+                        + " and no other node may be registered",
+                e.getMessage());
         admin.failure = new IllegalStateException("ETCD does not answer");
         assertFails(ErrorCode.LEADER_UNAVAILABLE, () -> service.shrink(3));
         assertEquals(List.of(), fixture.nodes.calls);

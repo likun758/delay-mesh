@@ -8,7 +8,6 @@ import com.delaymesh.spi.storage.StorageException;
 import io.opentelemetry.context.Context;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
@@ -21,12 +20,16 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Runs what administrators request. Not more than a fixed number of accesses to the storage run at
  * the same time, and a caller never waits longer than the limit, even if an access hangs.
  */
 final class AdminThreads implements AutoCloseable {
+    private static final Logger LOG = LoggerFactory.getLogger(AdminThreads.class);
+
     /** Includes the time that is spent waiting for others. */
     private static final Duration LIMIT = Duration.ofSeconds(5);
 
@@ -69,17 +72,30 @@ final class AdminThreads implements AutoCloseable {
         return results;
     }
 
-    /** Runs the same task in several threads, and waits until all of them have ended. */
+    /**
+     * Runs the same task in several threads, and waits until all of them have ended. There are
+     * fewer threads, or none, if this node is stopping.
+     */
     void runInParallel(int threads, Runnable task) {
-        Callable<Object> wrapped = Executors.callable(Context.current().wrap(task));
+        List<Future<?>> running = new ArrayList<>();
         try {
-            for (Future<Object> ended : executor.invokeAll(Collections.nCopies(threads, wrapped))) {
+            for (int i = 0; i < threads; i++) {
+                running.add(executor.submit(Context.current().wrap(task)));
+            }
+        } catch (RejectedExecutionException e) {
+            LOG.debug("The node is stopping: {} of {} threads run", running.size(), threads);
+        }
+        try {
+            for (Future<?> ended : running) {
                 ended.get();
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (ExecutionException e) {
             throw new IllegalStateException(e.getCause());
+        } finally {
+            // Has no effect on those that have ended.
+            running.forEach(future -> future.cancel(true));
         }
     }
 
