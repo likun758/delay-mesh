@@ -45,7 +45,9 @@ final class AdminCorsFilter extends OncePerRequestFilter {
         }
         String origin = request.getHeader(HttpHeaders.ORIGIN);
         boolean isKnown = origin != null && origins.contains(origin);
-        if (!origins.isEmpty()) {
+        // The header may still be there from the first dispatch, or have been set by others.
+        if (!origins.isEmpty()
+                && !response.getHeaders(HttpHeaders.VARY).contains(HttpHeaders.ORIGIN)) {
             response.addHeader(HttpHeaders.VARY, HttpHeaders.ORIGIN);
         }
         if (isKnown) {
@@ -72,7 +74,7 @@ final class AdminCorsFilter extends OncePerRequestFilter {
         return path == null ? request.getRequestURI() : path.toString();
     }
 
-    /** An error of the web server resets the response, so the headers are set again. */
+    /** An error can reset the response, so the headers are set again. */
     @Override
     protected boolean shouldNotFilterErrorDispatch() {
         return false;

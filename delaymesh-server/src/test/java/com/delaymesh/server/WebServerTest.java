@@ -513,6 +513,8 @@ class WebServerTest {
                         answer(managementPort, "PUT /admin/v1/cluster", known, token))) {
             assertTrue(error.startsWith("HTTP/1.1 4"), error);
             assertTrue(error.contains(allowed), error);
+            assertEquals(error.indexOf("\r\nVary: "), error.lastIndexOf("\r\nVary: "), error);
+            assertTrue(error.contains("\r\nVary: Origin\r\n"), error);
             assertEquals(error.indexOf("Allow-Origin"), error.lastIndexOf("Allow-Origin"), error);
         }
 
