@@ -18,10 +18,33 @@
   <name>DelayMesh :: sink-http</name>
   <description>Built-in HTTP sink</description>
 
+  <properties>
+    <delaymesh.coverage.skip>false</delaymesh.coverage.skip>
+  </properties>
+
   <dependencies>
     <dependency>
       <groupId>com.delaymesh</groupId>
       <artifactId>delaymesh-spi</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.squareup.okhttp3</groupId>
+      <artifactId>okhttp-jvm</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-api</artifactId>
+    </dependency>
+
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-jdk14</artifactId>
+      <scope>test</scope>
     </dependency>
   </dependencies>
 </project>
