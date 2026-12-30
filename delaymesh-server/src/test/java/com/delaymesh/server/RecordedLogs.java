@@ -30,9 +30,15 @@ final class RecordedLogs implements AutoCloseable {
             };
 
     /**
+     * @param text the message with its arguments
      * @param traceId the current trace, all zeros if there is none
      */
-    record Entry(Level level, Map<String, Object> fields, String traceId, boolean hasException) {
+    record Entry(
+            Level level,
+            String text,
+            Map<String, Object> fields,
+            String traceId,
+            boolean hasException) {
         static Entry of(ILoggingEvent event) {
             Map<String, Object> fields = new HashMap<>();
             if (event.getKeyValuePairs() != null) {
@@ -40,6 +46,7 @@ final class RecordedLogs implements AutoCloseable {
             }
             return new Entry(
                     event.getLevel(),
+                    event.getFormattedMessage(),
                     fields,
                     Span.current().getSpanContext().getTraceId(),
                     event.getThrowableProxy() != null);
@@ -58,6 +65,11 @@ final class RecordedLogs implements AutoCloseable {
     /** Returns the entries with this event, in their order. */
     List<Entry> of(String event) {
         return entries.stream().filter(entry -> event.equals(entry.field("event"))).toList();
+    }
+
+    /** Returns the entries whose text contains this, in their order. */
+    List<Entry> containing(String text) {
+        return entries.stream().filter(entry -> entry.text().contains(text)).toList();
     }
 
     @Override

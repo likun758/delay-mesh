@@ -63,6 +63,10 @@ final class LocalRole {
 
     // Only used by the task.
     private long heldEpoch = NONE;
+
+    /** The last epoch that this node has tried to take over. */
+    private long attemptedEpoch = NONE;
+
     private long confirmedRevision;
 
     /** When to try to close the time wheel, empty while it is not being deleted. */
@@ -191,12 +195,15 @@ final class LocalRole {
 
     private boolean takeOver(TimeWheelRecord timeWheel, long term) {
         long epoch = timeWheel.epoch();
-        LOG.info(
-                "Time wheel {}: becoming the Leader in epoch {}, reason: {}, term {}",
-                twId,
-                epoch,
-                timeWheel.switchReason(),
-                term);
+        // The attempts are repeated every second, as long as the storage does not work.
+        LOG.atLevel(epoch == attemptedEpoch ? Level.DEBUG : Level.INFO)
+                .log(
+                        "Time wheel {}: becoming the Leader in epoch {}, reason: {}, term {}",
+                        twId,
+                        epoch,
+                        timeWheel.switchReason(),
+                        term);
+        attemptedEpoch = epoch;
         Leadership leadership = new Leadership(twId, endpoint, epoch, timeWheel.lifecycle());
         if (listeners.acquired(leadership, timeWheel.switchReason())) {
             heldEpoch = epoch;
