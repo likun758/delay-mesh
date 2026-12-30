@@ -1,0 +1,370 @@
+/*
+ * Copyright The DelayMesh Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/* The default colors of Element Plus are too light for small text. */
+:root {
+  --el-color-primary: #1f5fa8;
+  --el-color-primary-light-3: #174a85;
+  --el-color-primary-light-5: #6a8fbd;
+  --el-color-primary-light-7: #b3c9e2;
+  --el-color-primary-light-8: #cfdeee;
+  --el-color-primary-light-9: #e9f0f8;
+  --el-color-primary-dark-2: #174a85;
+  --el-text-color-placeholder: #6b7078;
+  --muted: #5b616b;
+  --line: #d9dde3;
+  --good: #1d6b3a;
+  --bad: #a92a2a;
+  --unclear: #855000;
+}
+
+body {
+  margin: 0;
+  background: #f5f6f8;
+  color: #23272e;
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+}
+
+p {
+  margin: 8px 0;
+}
+
+a {
+  color: var(--el-color-primary);
+}
+
+h1 {
+  margin: 8px 0 16px;
+  font-size: 22px;
+}
+
+h2 {
+  margin: 24px 0 8px;
+  font-size: 17px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 1px;
+}
+
+/* Header */
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 32px;
+  padding: 0 24px;
+  background: #1b2736;
+  color: #fff;
+}
+
+.brand {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.header nav {
+  display: flex;
+}
+
+.header a {
+  padding: 12px 16px;
+  border-bottom: 3px solid transparent;
+  color: #d5dbe3;
+  text-decoration: none;
+}
+
+.header a:hover,
+.header a.current {
+  border-color: #7fb2ea;
+  color: #fff;
+}
+
+.header a:focus-visible {
+  outline-color: #fff;
+  outline-offset: -3px;
+}
+
+main {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 16px 24px 48px;
+}
+
+/* Forms */
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 16px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+}
+
+.filters .wide {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.filters .wide:empty {
+  display: none;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field .time-input {
+  width: 190px;
+}
+
+.field .status-input {
+  width: 130px;
+}
+
+.field .short-input {
+  width: 110px;
+}
+
+.field .limit-input {
+  width: 80px;
+}
+
+.open-message {
+  max-width: 420px;
+  margin: 16px 0;
+}
+
+.buttons {
+  text-align: right;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 12px 0;
+}
+
+/* Hints and results. A result has the color of its outcome, several together have none. */
+
+.hint,
+.empty,
+.details {
+  color: var(--muted);
+}
+
+.empty {
+  padding: 32px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  text-align: center;
+}
+
+.details {
+  font-size: 13px;
+}
+
+.invalid {
+  color: var(--bad);
+}
+
+.warning,
+.error,
+.notice {
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--unclear);
+  border-radius: 4px;
+  background: #fff;
+}
+
+.error {
+  margin: 12px 0;
+  border-left-color: var(--bad);
+}
+
+.error,
+.notice,
+.warning,
+.el-dialog {
+  overflow-wrap: anywhere;
+}
+
+.notice {
+  display: flex;
+  align-items: start;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.notice-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.notice ul {
+  max-height: 240px;
+  margin: 8px 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.notice li {
+  margin: 4px 0;
+  padding-left: 12px;
+  border-left: 4px solid var(--unclear);
+}
+
+.notice:has(ul) {
+  border-left-color: var(--line);
+}
+
+.notice.outcome-done,
+.notice.outcome-nothing-to-shrink,
+.notice li.outcome-done {
+  border-left-color: var(--good);
+}
+
+.notice.outcome-error,
+.notice.outcome-not-executed,
+.notice li.outcome-error,
+.notice li.outcome-not-executed {
+  border-left-color: var(--bad);
+}
+
+/* Data */
+
+.table {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+th {
+  background: #eef1f5;
+  white-space: nowrap;
+}
+
+thead td {
+  background: #eef1f5;
+}
+
+.time,
+.number {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.id {
+  font-family: ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+
+td .id {
+  display: inline-block;
+  min-width: 170px;
+}
+
+.text {
+  min-width: 80px;
+  overflow-wrap: anywhere;
+}
+
+/* The whole text is in the tooltip and on the page of the message. */
+.short {
+  display: -webkit-box;
+  max-width: 320px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 24px;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+}
+
+dt {
+  color: var(--muted);
+}
+
+dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.tag {
+  display: inline-block;
+  padding: 0 8px;
+  border: 1px solid currentcolor;
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.tag[data-value="pending"],
+.tag[data-value="delivering"] {
+  color: var(--el-color-primary);
+}
+
+.tag[data-value="delivered"],
+.tag[data-value="running"],
+.tag[data-value="active"],
+.tag[data-value="ready"] {
+  color: var(--good);
+}
+
+.tag[data-value="switching"],
+.tag[data-value="creating"],
+.tag[data-value="retiring"],
+.tag[data-value="starting"],
+.tag[data-value="draining"] {
+  color: var(--unclear);
+}
+
+.tag[data-value="failed"],
+.tag[data-value="unassigned"],
+.tag[data-value="not_ready"] {
+  color: var(--bad);
+}
