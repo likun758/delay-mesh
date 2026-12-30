@@ -167,6 +167,11 @@ class ActionTest {
         console.at("page-next").click();
         console.page.waitForCondition(() -> waiting.size() == 2);
         assertThat(console.at("redeliver-selected")).isDisabled();
+        Locator select = console.at("select-1-1");
+        if (select.isVisible() && select.isEnabled()) {
+            select.setChecked(false);
+            select.setChecked(true);
+        }
         waiting.getLast().ok(Api.list(Api.message("1-2", "failed")));
         console.showsRows("1-2");
         assertThat(console.at("redeliver-selected")).isDisabled();
