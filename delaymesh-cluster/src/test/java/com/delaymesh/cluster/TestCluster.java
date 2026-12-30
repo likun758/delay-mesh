@@ -28,6 +28,9 @@ final class TestCluster implements AutoCloseable {
     /** Makes the time that the nodes measure pass faster. */
     final AtomicLong skippedNanos = new AtomicLong();
 
+    /** Called each time that a node reads the time it measures, which may wait. */
+    volatile Runnable readingTime = () -> {};
+
     private final InMemoryEtcdStore reader = etcd.open();
     private final List<TestNode> nodes = new ArrayList<>();
     private final Map<TestNode, List<InMemoryEtcdStore>> connections = new HashMap<>();
@@ -42,7 +45,10 @@ final class TestCluster implements AutoCloseable {
                         renewals,
                         storage,
                         clock,
-                        () -> System.nanoTime() + skippedNanos.get());
+                        () -> {
+                            readingTime.run();
+                            return System.nanoTime() + skippedNanos.get();
+                        });
         nodes.add(node);
         connections.put(node, List.of(store, renewals));
         return node;

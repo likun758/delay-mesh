@@ -16,7 +16,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.LongSupplier;
 
 /**
- * Waits until other nodes run the time wheels of this node, which has reported before that it is
+ * Waits until other nodes run the time wheels of this node, which reports in between that it is
  * leaving. The Controller does the work, this only watches the mirror. Thread-safe.
  */
 final class Handover {
@@ -32,12 +32,13 @@ final class Handover {
 
     // Guarded by the lock.
     private boolean started;
+    private boolean leaving;
     private boolean closed;
     private boolean connected;
     private long connections;
     private long disconnectedAt;
 
-    /** The time wheels that this node led when it began to leave, or later. */
+    /** The time wheels that this node led when it began to leave, or at any time after. */
     private final Set<String> timeWheels = new HashSet<>();
 
     /**
@@ -72,6 +73,9 @@ final class Handover {
             }
             connected = connectedNow;
             connections = connectionsNow;
+            if (leaving) {
+                addTimeWheels(reader.current());
+            }
             updated.signalAll();
         } finally {
             lock.unlock();
@@ -79,7 +83,21 @@ final class Handover {
     }
 
     /**
-     * Waits for the other nodes.
+     * To be called before this node reports that it is leaving. The others may take over so fast
+     * that {@link #await} would not see any more what this node has led.
+     */
+    void begin() {
+        lock.lock();
+        try {
+            leaving = true;
+            addTimeWheels(reader.current());
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * Waits for the other nodes, after {@link #begin}.
      *
      * @return whether they run all time wheels. False if there is no other node that is ready,
      *     without a connection for 3 seconds, at the end of the time, and before the start

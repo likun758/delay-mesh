@@ -58,6 +58,7 @@ final class DefaultClusterMembership implements ClusterMembership {
 
     @Override
     public boolean drain(Duration timeout) throws InterruptedException {
+        handover.begin();
         registration.updateStatus(NodeStatus.DRAINING);
         return handover.await(timeout);
     }
