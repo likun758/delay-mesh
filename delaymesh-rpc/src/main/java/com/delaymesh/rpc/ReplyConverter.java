@@ -7,8 +7,11 @@ import com.delaymesh.rpc.proto.CancelReply;
 import com.delaymesh.rpc.proto.Cancelled;
 import com.delaymesh.rpc.proto.CreateReply;
 import com.delaymesh.rpc.proto.Created;
+import com.delaymesh.rpc.proto.RedeliverReply;
+import com.delaymesh.rpc.proto.Redelivered;
 import com.delaymesh.spi.storage.CancelResult;
 import com.delaymesh.spi.storage.CreateResult;
+import com.delaymesh.spi.storage.RedeliverResult;
 
 /**
  * Converts replies. Converting a received one throws {@link LeaderRejectedException} if it is a
@@ -93,6 +96,48 @@ final class ReplyConverter {
                 };
         return new CancelResult(
                 type, cancelled.hasState() ? StateConverter.toState(cancelled.getState()) : null);
+    }
+
+    static RedeliverReply toRedeliverReply(RedeliverResult result) {
+        Redelivered.Builder redelivered =
+                Redelivered.newBuilder()
+                        .setType(
+                                switch (result.type()) {
+                                    case REDELIVERED -> Redelivered.Type.REDELIVERED;
+                                    case STATE_CONFLICT -> Redelivered.Type.STATE_CONFLICT;
+                                    case NOT_FOUND -> Redelivered.Type.NOT_FOUND;
+                                });
+        if (result.state() != null) {
+            redelivered.setState(StateConverter.toProto(result.state()));
+        }
+        return RedeliverReply.newBuilder().setRedelivered(redelivered).build();
+    }
+
+    static RedeliverReply toRedeliverReply(LeaderRejectedException rejection) {
+        return RedeliverReply.newBuilder()
+                .setRejection(RejectionConverter.toProto(rejection))
+                .build();
+    }
+
+    static RedeliverResult toResult(RedeliverReply reply) {
+        return switch (reply.getOutcomeCase()) {
+            case REDELIVERED -> toResult(reply.getRedelivered());
+            case REJECTION -> throw RejectionConverter.toException(reply.getRejection());
+            case OUTCOME_NOT_SET -> throw new IllegalArgumentException("unknown outcome");
+        };
+    }
+
+    private static RedeliverResult toResult(Redelivered redelivered) {
+        RedeliverResult.Type type =
+                switch (redelivered.getType()) {
+                    case REDELIVERED -> RedeliverResult.Type.REDELIVERED;
+                    case STATE_CONFLICT -> RedeliverResult.Type.STATE_CONFLICT;
+                    case NOT_FOUND -> RedeliverResult.Type.NOT_FOUND;
+                    case TYPE_UNSPECIFIED, UNRECOGNIZED -> throw unknownType();
+                };
+        return new RedeliverResult(
+                type,
+                redelivered.hasState() ? StateConverter.toState(redelivered.getState()) : null);
     }
 
     private static IllegalArgumentException unknownType() {

@@ -3,6 +3,8 @@
 
 package com.delaymesh.router;
 
+import com.delaymesh.common.AdminService;
+import com.delaymesh.common.ClusterAdmin;
 import com.delaymesh.common.ClusterView;
 import com.delaymesh.common.MessageService;
 import com.delaymesh.common.Router;
@@ -34,10 +36,21 @@ public interface RouterModule extends AutoCloseable {
     /** Returns the use cases. They run in the thread of the caller, and end within 10 seconds. */
     MessageService messageService();
 
+    /**
+     * Returns what administrators can do. Its calls run in the thread of the caller, or are awaited
+     * by it. Those that read the storage end within about 5 seconds, the others within about 20.
+     *
+     * @param admin the view of the cluster and its Controller
+     */
+    AdminService adminService(ClusterAdmin admin);
+
     /** Returns what this node executes as a Leader, for itself and for other nodes. */
     LeaderOperations localOperations();
 
-    /** Gives up the cancellations in the background. May be called repeatedly. */
+    /**
+     * Gives up the cancellations in the background, and what administrators have requested. May be
+     * called repeatedly.
+     */
     @Override
     void close();
 }

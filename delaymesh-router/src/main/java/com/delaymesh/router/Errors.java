@@ -29,6 +29,18 @@ final class Errors {
                 "the node responsible for the message is not available at the moment");
     }
 
+    static DelayMeshException controllerUnavailable() {
+        return new DelayMeshException(
+                ErrorCode.LEADER_UNAVAILABLE,
+                "the Controller has not answered, or there is none: try again");
+    }
+
+    static DelayMeshException nodeCountMismatch(int actual) {
+        return new DelayMeshException(
+                ErrorCode.NODE_COUNT_MISMATCH,
+                "the number of nodes that are ready is " + actual + ", or some are not ready");
+    }
+
     static DelayMeshException capacityExceeded() {
         return new DelayMeshException(
                 ErrorCode.CAPACITY_EXCEEDED, "too many messages are waiting for their delivery");

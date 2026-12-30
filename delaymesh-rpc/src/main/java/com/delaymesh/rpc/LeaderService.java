@@ -8,26 +8,21 @@ import com.delaymesh.rpc.proto.CancelRequest;
 import com.delaymesh.rpc.proto.CreateReply;
 import com.delaymesh.rpc.proto.CreateRequest;
 import com.delaymesh.rpc.proto.LeaderServiceGrpc;
+import com.delaymesh.rpc.proto.RedeliverReply;
+import com.delaymesh.rpc.proto.RedeliverRequest;
 import com.delaymesh.spi.MessageRef;
 import com.delaymesh.spi.storage.CreateCommand;
-import io.grpc.Context;
-import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
-import java.lang.System.Logger;
-import java.lang.System.Logger.Level;
-import java.util.function.Function;
 import java.util.function.Supplier;
 
 /** Executes the requests of other nodes. */
 final class LeaderService extends LeaderServiceGrpc.LeaderServiceImplBase {
-    private static final Logger LOGGER = System.getLogger(LeaderService.class.getName());
-
     private final LeaderOperations operations;
-    private final RequestGate gate;
+    private final RequestHandler handler;
 
-    LeaderService(LeaderOperations operations, RequestGate gate) {
+    LeaderService(LeaderOperations operations, RequestHandler handler) {
         this.operations = operations;
-        this.gate = gate;
+        this.handler = handler;
     }
 
     @Override
@@ -39,7 +34,7 @@ final class LeaderService extends LeaderServiceGrpc.LeaderServiceImplBase {
                     return command;
                 };
         RequestTracing.inSpan(
-                "LeaderService/Create", () -> handle(conversion, this::create, observer));
+                "LeaderService/Create", () -> handler.handle(conversion, this::create, observer));
     }
 
     private CreateReply create(CreateCommand command) {
@@ -60,7 +55,7 @@ final class LeaderService extends LeaderServiceGrpc.LeaderServiceImplBase {
                     return ref;
                 };
         RequestTracing.inSpan(
-                "LeaderService/Cancel", () -> handle(conversion, this::cancel, observer));
+                "LeaderService/Cancel", () -> handler.handle(conversion, this::cancel, observer));
     }
 
     private CancelReply cancel(MessageRef ref) {
@@ -72,57 +67,25 @@ final class LeaderService extends LeaderServiceGrpc.LeaderServiceImplBase {
         }
     }
 
-    private <C, P> void handle(
-            Supplier<C> conversion, Function<C, P> operation, StreamObserver<P> observer) {
-        C command;
-        try {
-            command = conversion.get();
-        } catch (IllegalArgumentException e) {
-            RequestTracing.setError("INVALID_ARGUMENT");
-            observer.onError(
-                    NotExecuted.mark(Status.INVALID_ARGUMENT.withDescription(e.getMessage())));
-            return;
-        }
-        if (!gate.tryEnter()) {
-            RequestTracing.setError("NODE_NOT_READY");
-            observer.onError(
-                    NotExecuted.mark(
-                            Status.UNAVAILABLE.withDescription("stopping or too many requests")));
-            return;
-        }
-        try {
-            execute(command, operation, observer);
-        } finally {
-            gate.leave();
-        }
+    @Override
+    public void redeliver(RedeliverRequest request, StreamObserver<RedeliverReply> observer) {
+        Supplier<MessageRef> conversion =
+                () -> {
+                    MessageRef ref = RequestConverter.toRef(request);
+                    RequestTracing.setMessage(ref);
+                    return ref;
+                };
+        RequestTracing.inSpan(
+                "LeaderService/Redeliver",
+                () -> handler.handle(conversion, this::redeliver, observer));
     }
 
-    private static <C, P> void execute(
-            C command, Function<C, P> operation, StreamObserver<P> observer) {
-        P reply = null;
+    private RedeliverReply redeliver(MessageRef ref) {
         try {
-            reply = operation.apply(command);
-        } catch (Throwable e) {
-            // Also errors: otherwise the thread would print them, and the caller would wait.
-            RequestTracing.setError("INTERNAL_ERROR");
-            LOGGER.log(Level.ERROR, "An operation of the leader has failed", withoutMessage(e));
+            return ReplyConverter.toRedeliverReply(operations.redeliver(ref));
+        } catch (LeaderRejectedException e) {
+            RequestTracing.setError(e.reason().name());
+            return ReplyConverter.toRedeliverReply(e);
         }
-        if (Context.current().isCancelled()) {
-            // The caller has given up or the server was stopped by force: nobody gets the reply.
-            return;
-        }
-        if (reply == null) {
-            observer.onError(Status.INTERNAL.asRuntimeException());
-            return;
-        }
-        observer.onNext(reply);
-        observer.onCompleted();
-    }
-
-    /** The message of an unexpected exception could contain the payload or the sink_config. */
-    private static Throwable withoutMessage(Throwable failure) {
-        Throwable copy = new IllegalStateException(failure.getClass().getName());
-        copy.setStackTrace(failure.getStackTrace());
-        return copy;
     }
 }

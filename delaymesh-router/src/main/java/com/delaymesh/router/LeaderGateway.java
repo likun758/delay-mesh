@@ -16,6 +16,7 @@ import com.delaymesh.spi.MessageRef;
 import com.delaymesh.spi.storage.CancelResult;
 import com.delaymesh.spi.storage.CreateCommand;
 import com.delaymesh.spi.storage.CreateResult;
+import com.delaymesh.spi.storage.RedeliverResult;
 import java.util.Optional;
 import java.util.function.Function;
 import org.slf4j.Logger;
@@ -60,6 +61,15 @@ final class LeaderGateway {
      */
     CancelResult cancel(MessageRef ref, Deadline deadline) {
         return execute(ref, leader -> leader.cancel(ref), deadline);
+    }
+
+    /**
+     * Returns a failed message to {@code pending}.
+     *
+     * @throws HandoverException if there is no result
+     */
+    RedeliverResult redeliver(MessageRef ref, Deadline deadline) {
+        return execute(ref, leader -> leader.redeliver(ref), deadline);
     }
 
     private <R> R execute(

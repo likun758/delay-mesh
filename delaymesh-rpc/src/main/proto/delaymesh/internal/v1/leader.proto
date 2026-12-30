@@ -11,6 +11,11 @@ option java_multiple_files = true;
 service LeaderService {
   rpc Create(CreateRequest) returns (CreateReply);
   rpc Cancel(CancelRequest) returns (CancelReply);
+  rpc Redeliver(RedeliverRequest) returns (RedeliverReply);
+}
+
+service ControllerService {
+  rpc Shrink(ShrinkRequest) returns (ShrinkReply);
 }
 
 message CreateRequest {
@@ -65,6 +70,62 @@ message Cancelled {
   Type type = 1;
   optional MessageState state = 2;
 }
+
+message RedeliverRequest {
+  string message_id = 1;
+}
+
+message RedeliverReply {
+  oneof outcome {
+    Redelivered redelivered = 1;
+    Rejection rejection = 2;
+  }
+}
+
+message Redelivered {
+  enum Type {
+    TYPE_UNSPECIFIED = 0;
+    REDELIVERED = 1;
+    STATE_CONFLICT = 2;
+    NOT_FOUND = 3;
+  }
+  Type type = 1;
+  optional MessageState state = 2;
+}
+
+message ShrinkRequest {
+  int32 node_count = 1;
+}
+
+message ShrinkReply {
+  oneof outcome {
+    Shrunk shrunk = 1;
+    NotController not_controller = 2;
+    NodeCountMismatch node_count_mismatch = 3;
+    ShrinkFailure failure = 4;
+  }
+}
+
+message Shrunk {
+  repeated string tw_ids = 1;
+}
+
+message NotController {
+  optional Node controller = 1;
+}
+
+message Node {
+  string node_id = 1;
+  string host = 2;
+  int32 grpc_port = 3;
+}
+
+message NodeCountMismatch {
+  int32 actual = 1;
+}
+
+// It may have been executed nevertheless.
+message ShrinkFailure {}
 
 message MessageState {
   string message_id = 1;
