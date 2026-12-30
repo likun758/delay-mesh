@@ -95,6 +95,14 @@ final class Site implements AutoCloseable {
         return origin() + prefix;
     }
 
+    /** The policy of the spec. */
+    static String policy(String connect) {
+        return "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;"
+                + " font-src 'self'; connect-src "
+                + connect
+                + "; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+    }
+
     static Path dist() {
         try (Site site = new Site("/")) {
             return site.files;
@@ -111,13 +119,7 @@ final class Site implements AutoCloseable {
         String type = path.endsWith("/") ? "html" : path.substring(path.lastIndexOf('.') + 1);
         exchange.getResponseHeaders()
                 .set("Content-Type", TYPES.getOrDefault(type, "application/octet-stream"));
-        exchange.getResponseHeaders()
-                .set(
-                        "Content-Security-Policy",
-                        "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;"
-                                + " font-src 'self'; connect-src "
-                                + connect
-                                + "; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+        exchange.getResponseHeaders().set("Content-Security-Policy", policy(connect));
         exchange.sendResponseHeaders(
                 content == null ? 404 : 200,
                 content == null || content.length == 0 ? -1 : content.length);

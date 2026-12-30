@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.assertions.LocatorAssertions.IsVisibleOptions;
 import java.util.ArrayList;
 import java.util.List;
@@ -391,6 +392,63 @@ class ListTest {
             assertThat(console.at("error")).isHidden();
             assertThat(console.at(shown)).isVisible();
         }
+    }
+
+    /** They do not match what the page says about them. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void theMessagesOfOldFiltersDisappear(boolean failure) {
+        api.on(LIST, call -> Api.list(Api.message("1-1", "pending")));
+        console.open("/messages");
+        console.showsRows("1-1");
+        List<Api.Call> waiting = new ArrayList<>();
+        api.handle(LIST, waiting::add);
+        console.at("filter-business-tag").fill("x");
+        console.at("filter-search").click();
+        console.page.waitForCondition(() -> waiting.size() == 1);
+        if (failure) {
+            waiting.getFirst().error(503, "STORAGE_UNAVAILABLE", "no Redis");
+            assertThat(console.at("error")).isVisible();
+        }
+        console.showsRows();
+        assertThat(console.at("empty")).isHidden();
+    }
+
+    /** Neither two clicks nor a failure may lose the way back. */
+    @Test
+    void eachPageIsTurnedOnce() {
+        Consumer<Api.Call> pages =
+                call -> {
+                    String cursor = call.query().getOrDefault("cursor", "1");
+                    int page = Integer.parseInt(cursor);
+                    call.ok(
+                            Api.list(
+                                    "" + (page + 1), List.of(Api.message(page + "-1", "pending"))));
+                };
+        api.handle(LIST, pages);
+        console.open("/messages");
+        console.showsRows("1-1");
+        List<Api.Call> waiting = new ArrayList<>();
+        api.handle(LIST, waiting::add);
+        console.at("page-next").dblclick(new Locator.DblclickOptions().setForce(true));
+        console.page.waitForCondition(() -> !waiting.isEmpty());
+        console.pause();
+        assertEquals(1, waiting.size());
+        api.handle(LIST, pages);
+        pages.accept(waiting.getFirst());
+        console.showsRows("2-1");
+        console.at("page-previous").click();
+        console.showsRows("1-1");
+
+        api.handle(LIST, call -> call.error(503, "STORAGE_UNAVAILABLE", "no Redis"));
+        console.at("page-next").click();
+        assertThat(console.at("error")).isVisible();
+        api.handle(LIST, pages);
+        console.at("page-next").click();
+        console.showsRows("2-1");
+        console.at("page-previous").click();
+        console.showsRows("1-1");
+        assertThat(console.at("page-previous")).isDisabled();
     }
 
     @Test

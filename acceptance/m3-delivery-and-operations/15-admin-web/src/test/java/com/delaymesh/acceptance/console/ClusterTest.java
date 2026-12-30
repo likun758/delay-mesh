@@ -191,6 +191,16 @@ class ClusterTest {
     }
 
     @Test
+    void aReductionWithoutATokenIsNotExecuted() {
+        openDialog();
+        api.handle(SHRINK, call -> call.error(401, "UNAUTHORIZED", "token"));
+        console.at("shrink-node-count").fill("2");
+        console.at("confirm").click();
+        assertThat(console.at("token-input")).isVisible();
+        console.notices("not-executed");
+    }
+
+    @Test
     void anUnknownResultOfTheReductionIsNotAFailure() {
         openDialog();
         List<Api.Call> waiting = new ArrayList<>();

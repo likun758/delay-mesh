@@ -15,6 +15,10 @@ import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.GenericContainer;
@@ -45,6 +49,13 @@ class NginxTest {
                             .build(),
                     BodyHandlers.ofString());
         }
+    }
+
+    private static Set<String> directives(String policy) {
+        return Stream.of(policy.split(";"))
+                .map(String::strip)
+                .filter(directive -> !directive.isEmpty())
+                .collect(Collectors.toSet());
     }
 
     private static String header(HttpResponse<?> response, String name) {
@@ -82,18 +93,25 @@ class NginxTest {
                                 .findFirst()
                                 .orElseThrow();
             }
-            for (String path : List.of("/", "/index.html", "/config.js", asset)) {
+            for (String path : List.of("/", "/index.html", "/config.js", "/licenses.txt", asset)) {
                 HttpResponse<String> response = get(nginx, path);
                 assertEquals(200, response.statusCode(), path);
-                String policy = header(response, "Content-Security-Policy");
-                assertTrue(policy.contains("default-src 'none'"), path + ": " + policy);
-                assertTrue(policy.contains("frame-ancestors 'none'"), path + ": " + policy);
+                assertEquals(
+                        directives(Site.policy("'self'")),
+                        directives(header(response, "Content-Security-Policy")),
+                        path);
                 String caching = header(response, "Cache-Control");
                 if (path.equals(asset)) {
                     assertTrue(caching.matches(".*max-age=\\d{7,}.*"), path + ": " + caching);
                 } else {
                     assertTrue(caching.matches(".*(no-cache|no-store).*"), path + ": " + caching);
                 }
+            }
+            String all = nginx.execInContainer("nginx", "-T").getStdout();
+            Matcher limit = Pattern.compile("proxy_read_timeout\\s+(\\d+)s").matcher(all);
+            // The default is 60 seconds.
+            while (limit.find()) {
+                assertTrue(Integer.parseInt(limit.group(1)) >= 30, limit.group());
             }
             String request = "/admin/v1/messages/a%2Fb%3Fc?limit=20";
             assertEquals("GET " + request + " Bearer abc", get(nginx, request).body());

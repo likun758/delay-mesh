@@ -115,7 +115,8 @@ class ActionTest {
         place.getByTestId("cancel").click();
         console.at("confirm").click();
         console.showsStatus(place.getByTestId("status"), "cancelled");
-        assertThat(console.at("notice")).isVisible();
+        console.notices("done");
+        assertThat(console.at("notice")).containsText("1-1");
         assertThat(console.at("confirm")).isHidden();
         assertEquals(1, api.of(CANCEL).size());
     }
@@ -154,7 +155,10 @@ class ActionTest {
                         Api.message("1-3", "failed"),
                         Api.message("1-4", "failed"),
                         Api.message("1-5", "failed"),
-                        Api.message("1-6", "delivered"));
+                        Api.message("1-6", "delivered"),
+                        Api.message("1-7", "failed"),
+                        Api.message("1-8", "failed"),
+                        Api.message("1-9", "failed"));
         api.on(LIST, call -> Api.list("two", before));
         api.on(
                 REDELIVER,
@@ -178,11 +182,18 @@ class ActionTest {
                             "1-3",
                             "MESSAGE_STATE_CONFLICT",
                             "1-4",
-                            "MESSAGE_NOT_FOUND");
+                            "MESSAGE_NOT_FOUND",
+                            "1-7",
+                            "LEADER_UNAVAILABLE",
+                            "1-8",
+                            "INTERNAL_ERROR",
+                            "1-9",
+                            "CAPACITY_EXCEEDED");
                 });
+        Set<String> chosen = Set.of("1-1", "1-2", "1-3", "1-4", "1-7", "1-8", "1-9");
         console.open("/messages");
         assertThat(console.at("redeliver-selected")).isDisabled();
-        for (String id : List.of("1-1", "1-2", "1-3", "1-4")) {
+        for (String id : chosen) {
             console.at("select-" + id).check();
         }
         console.at("redeliver-selected").click();
@@ -190,14 +201,17 @@ class ActionTest {
         assertEquals(0, api.of(REDELIVER).size());
         console.at("confirm").click();
         console.showsStatus(console.status("1-1"), "pending");
-        assertEquals(Set.of("1-1", "1-2", "1-3", "1-4"), ids(api.last(REDELIVER)));
+        assertEquals(chosen, ids(api.last(REDELIVER)));
 
-        assertThat(console.page.locator("[data-testid^=result-]")).hasCount(4);
+        assertThat(console.page.locator("[data-testid^=result-]")).hasCount(7);
         console.notices("done");
         console.showsStatus(console.at("result-1-1"), "done");
         console.showsStatus(console.at("result-1-2"), "unknown");
         console.showsStatus(console.at("result-1-3"), "conflict");
         console.showsStatus(console.at("result-1-4"), "not-found");
+        console.showsStatus(console.at("result-1-7"), "not-executed");
+        console.showsStatus(console.at("result-1-8"), "unknown");
+        console.showsStatus(console.at("result-1-9"), "error");
         assertThat(console.at("select-1-1")).not().isChecked();
         assertThat(console.at("select-1-2")).isChecked();
         assertThat(console.at("select-1-3")).not().isChecked();
@@ -294,6 +308,8 @@ class ActionTest {
         "redeliver, item",
         "redeliver, 502",
         "redeliver, 500",
+        "redeliver, unreadable",
+        "cancel, unreadable",
         "batch, lost",
         "batch, 503",
         "cancel, lost",
@@ -315,6 +331,7 @@ class ActionTest {
                         case "502" -> call.badGateway();
                         case "503" -> call.error(503, "STORAGE_UNAVAILABLE", "no Redis");
                         case "lost" -> call.lose();
+                        case "unreadable" -> call.unreadable();
                         default -> call.ok(Api.results("1-1", "STORAGE_UNAVAILABLE"));
                     }
                 };
@@ -427,6 +444,16 @@ class ActionTest {
                         .replace("2026-12-30 13:59:52", "")
                         .replaceFirst("1", "");
         assertFalse(known.matches("(?s).*(\\d|NaN).*"), known);
+    }
+
+    @Test
+    void aMessageThatHasGoneIsNotCancelled() {
+        api.on(LIST, call -> Api.list(Api.message("1-1", "pending")));
+        api.handle(CANCEL, call -> call.error(404, "MESSAGE_NOT_FOUND", "no such message"));
+        console.open("/messages");
+        console.row("1-1").getByTestId("cancel").click();
+        console.at("confirm").click();
+        console.notices("not-found");
     }
 
     @Test

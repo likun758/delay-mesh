@@ -62,6 +62,15 @@ final class Api {
                             .setBody("<html><body><h1>502 Bad Gateway</h1></body></html>"));
         }
 
+        /** Reports success without the promised content. */
+        void unreadable() {
+            route.fulfill(
+                    new Route.FulfillOptions()
+                            .setStatus(200)
+                            .setContentType("application/json")
+                            .setBody("{\"mess"));
+        }
+
         /** Cuts the connection. */
         void lose() {
             route.abort("connectionreset");
