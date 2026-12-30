@@ -24,7 +24,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -177,13 +180,23 @@ final class Node implements AutoCloseable {
         return HttpRequest.newBuilder(uri(httpPort, path));
     }
 
+    /**
+     * On a very busy computer the client has been seen to forget requests with their timeout, so
+     * there is a second limit. Without it, a test would not fail but never end.
+     */
     static HttpResponse<String> send(HttpRequest.Builder request) {
+        Future<HttpResponse<String>> response =
+                HTTP.sendAsync(
+                        request.timeout(Duration.ofSeconds(12)).build(), BodyHandlers.ofString());
         try {
-            return HTTP.send(
-                    request.timeout(Duration.ofSeconds(12)).build(), BodyHandlers.ofString());
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
+            return response.get(20, TimeUnit.SECONDS);
+        } catch (ExecutionException e) {
+            throw new UncheckedIOException(new IOException(e.getCause()));
+        } catch (TimeoutException e) {
+            response.cancel(true);
+            throw new UncheckedIOException(new IOException(e));
         } catch (InterruptedException e) {
+            response.cancel(true);
             throw new IllegalStateException(e);
         }
     }

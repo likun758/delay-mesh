@@ -113,10 +113,15 @@ class ShrinkTest {
                         a.admin().snapshot().nodes().stream()
                                 .anyMatch(node -> node.status().equals("not_ready")),
                 () -> "" + a.admin().snapshot());
-        // It might be back soon, whatever number is given.
-        assertEquals(
-                1,
-                assertThrows(NodeCountMismatchException.class, () -> a.admin().shrink(1)).actual());
+        // It might be back soon, whatever number is given. A check that has already begun may still
+        // compare with the state before.
+        Waiting.until(
+                Cluster.LIMIT,
+                () ->
+                        assertThrows(NodeCountMismatchException.class, () -> a.admin().shrink(1))
+                                        .actual()
+                                == 1,
+                () -> "" + a.admin().snapshot());
         assertThrows(NodeCountMismatchException.class, () -> a.admin().shrink(2));
         assertEquals(12, cluster.in(TimeWheelLifecycle.ACTIVE).size());
         assertEquals(1, cluster.ring().version());
