@@ -13,6 +13,7 @@ import io.etcd.jetcd.KeyValue;
 import io.etcd.jetcd.Watch;
 import io.etcd.jetcd.options.DeleteOption;
 import io.etcd.jetcd.options.GetOption;
+import io.etcd.jetcd.options.PutOption;
 import io.etcd.jetcd.options.WatchOption;
 import io.etcd.jetcd.watch.WatchResponse;
 import java.util.List;
@@ -85,6 +86,15 @@ final class Etcd {
 
     static void put(String key, String value) {
         get(CLIENT.getKVClient().put(bytes(key), bytes(value)));
+    }
+
+    /** Returns what this has overwritten, which others may have changed just before. */
+    static String replace(String key, String value) {
+        PutOption option = PutOption.builder().withPrevKV().build();
+        return get(CLIENT.getKVClient().put(bytes(key), bytes(value), option))
+                .getPrevKv()
+                .getValue()
+                .toString(UTF_8);
     }
 
     static void deleteAll(String prefix) {
