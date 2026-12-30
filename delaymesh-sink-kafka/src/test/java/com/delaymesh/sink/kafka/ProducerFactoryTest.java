@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.MockProducer;
 import org.apache.kafka.clients.producer.Producer;
 import org.junit.jupiter.api.Test;
@@ -83,6 +84,27 @@ class ProducerFactoryTest {
         assertSame(KafkaResults.UNAVAILABLE, failure(factory(null), "unknown:1,unknown:2"));
         assertSame(KafkaResults.UNAVAILABLE, failure(factory(null), "none:1"));
         assertEquals(List.of(), created);
+    }
+
+    /**
+     * With the real client, which looks up the name once more. DNS cannot even ask for a name with
+     * a part this long. Others are not safe: some networks have an address for every name.
+     */
+    @Test
+    void aNameMayDisappearBeforeTheClientLooksItUp() {
+        ProducerFactory factory =
+                new ProducerFactory(
+                        ProducerSettings.read(null, false),
+                        new ServerPolicy(null),
+                        name -> new InetAddress[] {Addresses.parse("10.0.0.1")},
+                        KafkaProducer::new);
+        String name = "a".repeat(64);
+        BootstrapServers servers =
+                new BootstrapServers(
+                        List.of(new BootstrapServers.Server(name + ":1", new Host(name, null))));
+        SendFailedException e =
+                assertThrows(SendFailedException.class, () -> factory.create(servers));
+        assertSame(KafkaResults.UNAVAILABLE, e.result());
     }
 
     @Test

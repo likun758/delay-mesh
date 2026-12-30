@@ -20,6 +20,7 @@ import com.delaymesh.spi.PluginContext;
 import com.delaymesh.spi.Sink;
 import com.delaymesh.spi.TargetNotAllowedException;
 import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -145,6 +146,29 @@ class KafkaSinkTest {
         KafkaSink listed = create(Map.of("allowed-bootstrap", " 127.0.0.1:1 , b:1"));
         assertDoesNotThrow(() -> listed.validate(config));
         assertThrows(TargetNotAllowedException.class, () -> listed.validate(config("c:1", "t")));
+    }
+
+    /** Nobody listens at the port of the proxy, so that using it would fail. */
+    @Test
+    void theProxyOfTheSystemIsNotUsed() throws Exception {
+        try (ServerSocket server = new ServerSocket(0, 10, InetAddress.getByName("127.0.0.1"))) {
+            System.setProperty("socksProxyHost", "127.0.0.1");
+            System.setProperty("socksProxyPort", "1");
+            // An empty list also sends connections to this computer to the proxy.
+            System.setProperty("socksNonProxyHosts", "");
+            server.setSoTimeout(60_000);
+            String address = "127.0.0.1:" + server.getLocalPort();
+            KafkaSink listed = create(Map.of("allowed-bootstrap", address));
+            Thread delivery =
+                    Thread.ofVirtual()
+                            .start(() -> listed.deliver(request(null), config(address, "t")));
+            assertDoesNotThrow(() -> server.accept().close());
+            delivery.join();
+        } finally {
+            System.clearProperty("socksProxyHost");
+            System.clearProperty("socksProxyPort");
+            System.clearProperty("socksNonProxyHosts");
+        }
     }
 
     @Test

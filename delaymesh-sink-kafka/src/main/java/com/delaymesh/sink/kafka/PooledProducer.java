@@ -24,6 +24,17 @@ import org.slf4j.LoggerFactory;
  * With common threads, a cluster that does not respond would hold up all others.
  */
 final class PooledProducer {
+    /** A producer that is created by the first thread that needs it. The others wait for it. */
+    private static final class Shared {
+        final CompletableFuture<Producer<byte[], byte[]>> producer = new CompletableFuture<>();
+
+        /**
+         * Why it was closed, or null. Set before it is closed, because threads that already have it
+         * then get an exception that does not tell.
+         */
+        final AtomicReference<DeliveryResult> closedBecause = new AtomicReference<>();
+    }
+
     static final int THREADS = 4;
     static final int MAX_WAITING = 200;
 
@@ -40,12 +51,8 @@ final class PooledProducer {
                     new ArrayBlockingQueue<>(MAX_WAITING),
                     Thread.ofPlatform().daemon().name("dm-kafka-send-", 0).factory());
 
-    /**
-     * The producer, which may still be being created. Null if the next record has to create one.
-     * The other threads wait for it without a lock.
-     */
-    private final AtomicReference<CompletableFuture<Producer<byte[], byte[]>>> current =
-            new AtomicReference<>();
+    /** Null if the next record has to create a producer. */
+    private final AtomicReference<Shared> current = new AtomicReference<>();
 
     // Guarded by the pool.
     private int uses;
@@ -102,9 +109,9 @@ final class PooledProducer {
             ProducerRecord<byte[], byte[]> record,
             BooleanSupplier isTooLate,
             Consumer<DeliveryResult> done) {
-        CompletableFuture<Producer<byte[], byte[]>> used = obtain();
+        Shared used = obtain();
         try {
-            Producer<byte[], byte[]> producer = used.join();
+            Producer<byte[], byte[]> producer = used.producer.join();
             if (isTooLate.getAsBoolean()) {
                 done.accept(KafkaResults.TIMEOUT);
                 return;
@@ -118,50 +125,54 @@ final class PooledProducer {
     }
 
     /** Returns the current producer, and creates it in this thread if there is none. */
-    private CompletableFuture<Producer<byte[], byte[]>> obtain() {
-        CompletableFuture<Producer<byte[], byte[]>> created = new CompletableFuture<>();
-        CompletableFuture<Producer<byte[], byte[]>> other =
-                current.compareAndExchange(null, created);
+    private Shared obtain() {
+        Shared created = new Shared();
+        Shared other = current.compareAndExchange(null, created);
         if (other != null) {
             return other;
         }
         try {
-            created.complete(factory.create(servers));
+            created.producer.complete(factory.create(servers));
         } catch (RuntimeException | Error e) {
             // Removed first, so that the next record tries it again.
             current.compareAndSet(created, null);
-            created.completeExceptionally(e);
+            created.producer.completeExceptionally(e);
         }
         return created;
     }
 
-    private DeliveryResult resultOf(
-            CompletableFuture<Producer<byte[], byte[]>> used, Throwable failure) {
+    private DeliveryResult resultOf(Shared used, Throwable failure) {
         if (failure == null) {
             return DeliveryResult.success();
         }
         DeliveryResult result = KafkaResults.of(failure);
         if (result == KafkaResults.ERROR) {
+            DeliveryResult reason = used.closedBecause.get();
+            if (reason != null) {
+                return reason;
+            }
             LOG.warn("Writing to Kafka has failed: {}", KafkaResults.typesOf(failure));
         }
         if (KafkaResults.breaksProducer(failure) && current.compareAndSet(used, null)) {
-            closeWhenCreated(used);
+            close(used, result);
         }
         return result;
     }
 
-    private void closeWhenCreated(CompletableFuture<Producer<byte[], byte[]>> producer) {
-        producer.thenAccept(factory::close);
+    /** Closes the producer in the background, as soon as it is created. */
+    private void close(Shared shared, DeliveryResult reason) {
+        shared.closedBecause.set(reason);
+        shared.producer.thenAccept(factory::close);
     }
 
-    /** Closes the producer in the background. No other can be created afterwards. */
+    /** Closes the producer. No other can be created afterwards. */
     void close() {
-        CompletableFuture<Producer<byte[], byte[]>> last =
-                current.getAndSet(
-                        CompletableFuture.failedFuture(new SendFailedException(KafkaResults.BUSY)));
+        Shared none = new Shared();
+        none.producer.completeExceptionally(new SendFailedException(KafkaResults.BUSY));
+        Shared last = current.getAndSet(none);
         threads.shutdown();
         if (last != null) {
-            closeWhenCreated(last);
+            close(last, KafkaResults.BUSY);
         }
     }
 }

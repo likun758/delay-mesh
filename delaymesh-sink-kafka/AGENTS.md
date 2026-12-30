@@ -7,7 +7,8 @@ In addition to the [rules of the repository](../AGENTS.md). The design is in the
 - Callbacks run in the I/O thread of the producer. They never wait and never close it.
 - Never create, call or close a producer while holding a lock. `ProducerPool` only counts and chooses under its lock.
 - **A producer is in use until the result of its last record is known**, also if nobody waits for it any more. Otherwise it could be closed while it is sending.
-- After a failed login, a producer stays broken. `KafkaResults.breaksProducer` decides when to replace one.
+- `KafkaResults.breaksProducer` decides when a producer has to be replaced. Replacing it can cost other records an attempt, so an error of a single record is no reason. After an update of the client, read `TransactionManager.maybeTransitionToErrorState` and the message in `Sender.failBatch` again.
+- The client connects with `SocketChannel`, which uses no proxy of the system.
 - The fixed parameters in `ProducerSettings` keep a delivery below 10 seconds. A parameter that can prolong it, or that weakens idempotence, belongs there as well.
 - The client looks up names again, and connects to all addresses that a cluster names. Only the list of allowed servers protects against this.
 - Exceptions of Kafka contain servers, topics and the values of parameters. Log only their types, and never attach them to an exception.

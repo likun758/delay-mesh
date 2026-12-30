@@ -15,6 +15,8 @@ import java.util.function.Function;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.clients.producer.ProducerConfig;
+import org.apache.kafka.common.KafkaException;
+import org.apache.kafka.common.config.ConfigException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -81,11 +83,32 @@ class ProducerFactory {
             Producer<byte[], byte[]> producer = constructor.apply(complete);
             isCreated = true;
             return producer;
+        } catch (KafkaException e) {
+            if (hasNoServer(e)) {
+                throw new SendFailedException(KafkaResults.UNAVAILABLE);
+            }
+            throw e;
         } finally {
             if (!isCreated) {
                 open.release();
             }
         }
+    }
+
+    /**
+     * Returns whether the producer has not found the address of any server, although there was one
+     * a moment ago. The parameters are checked when the node starts and the servers have been
+     * parsed, so that nothing else can be wrong with them.
+     */
+    private static boolean hasNoServer(KafkaException failure) {
+        for (Throwable e = failure; e != null; e = e.getCause()) {
+            if (e instanceof ConfigException
+                    && String.valueOf(e.getMessage())
+                            .contains(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void checkAddresses(BootstrapServers servers) {

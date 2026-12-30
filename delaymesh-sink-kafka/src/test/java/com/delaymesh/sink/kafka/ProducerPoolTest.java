@@ -33,6 +33,7 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.errors.SaslAuthenticationException;
 import org.apache.kafka.common.errors.TopicAuthorizationException;
+import org.apache.kafka.common.errors.UnknownServerException;
 import org.apache.kafka.common.serialization.ByteArraySerializer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -52,6 +53,10 @@ class ProducerPoolTest {
             started.incrementAndGet();
             if (record.topic().equals("blocked")) {
                 awaitRelease();
+            }
+            if (record.topic().equals("until closed")) {
+                until(this::closed);
+                throw new IllegalStateException("the producer was closed");
             }
             if (failure != null) {
                 callback.onCompletion(null, failure);
@@ -295,6 +300,31 @@ class ProducerPoolTest {
         failure = null;
         assertEquals(DeliveryResult.success(), send("a", "t"));
         assertEquals(2, created.size());
+    }
+
+    /** They already have the producer, and only learn that somebody has closed it. */
+    @Test
+    void othersGetTheReasonForWhichTheProducerWasClosed() throws Exception {
+        List<Future<DeliveryResult>> others = new ArrayList<>();
+        for (int i = 1; i < PooledProducer.THREADS; i++) {
+            others.add(sendLater("a", "until closed"));
+        }
+        until(() -> started.get() == others.size());
+        failure = new SaslAuthenticationException("refused");
+        assertSame(KafkaResults.AUTH_FAILED, send("a", "t"));
+        for (Future<DeliveryResult> other : others) {
+            assertSame(KafkaResults.AUTH_FAILED, get(other));
+        }
+        assertEquals(1, created.size());
+    }
+
+    @Test
+    void aProducerIsKeptAfterAnErrorOfOneRecord() {
+        failure = new UnknownServerException("refused");
+        assertSame(KafkaResults.ERROR, send("a", "t"));
+        failure = null;
+        assertEquals(DeliveryResult.success(), send("a", "t"));
+        assertEquals(1, created.size());
     }
 
     @Test

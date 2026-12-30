@@ -8,15 +8,20 @@ import com.delaymesh.spi.InvalidConfigException;
 import com.delaymesh.spi.TargetNotAllowedException;
 import java.util.ArrayList;
 import java.util.List;
+import org.apache.kafka.common.KafkaException;
+import org.apache.kafka.common.errors.ApiException;
 import org.apache.kafka.common.errors.AuthenticationException;
 import org.apache.kafka.common.errors.AuthorizationException;
+import org.apache.kafka.common.errors.InvalidPidMappingException;
 import org.apache.kafka.common.errors.InvalidTopicException;
+import org.apache.kafka.common.errors.ProducerFencedException;
 import org.apache.kafka.common.errors.RecordBatchTooLargeException;
 import org.apache.kafka.common.errors.RecordTooLargeException;
 import org.apache.kafka.common.errors.RetriableException;
 import org.apache.kafka.common.errors.SerializationException;
 import org.apache.kafka.common.errors.TimeoutException;
 import org.apache.kafka.common.errors.TopicAuthorizationException;
+import org.apache.kafka.common.errors.UnsupportedVersionException;
 
 /**
  * The results of deliveries. Their summaries are fixed texts, because exceptions of Kafka contain
@@ -74,13 +79,35 @@ final class KafkaResults {
     }
 
     /**
-     * Returns whether the producer may be of no use after this failure. This is certain after a
-     * login that has failed. After an unknown failure, a new producer does no harm.
+     * Returns whether the producer cannot be used any more after a record has failed.
+     *
+     * <p>Errors that a cluster reports only concern the record, except for those that {@code
+     * TransactionManager} of the client regards as fatal. Everything else comes from a client that
+     * refuses all records, in most cases as a {@code KafkaException} without a more specific type.
      */
     static boolean breaksProducer(Throwable failure) {
         DeliveryResult result = of(failure);
-        return result == ERROR
-                || (result == AUTH_FAILED && !(failure instanceof TopicAuthorizationException));
+        if (result == AUTH_FAILED) {
+            return !(failure instanceof TopicAuthorizationException);
+        }
+        if (result != ERROR || isNeighbourOfInvalidRecord(failure)) {
+            return false;
+        }
+        return !(failure instanceof ApiException)
+                || failure instanceof UnsupportedVersionException
+                || failure instanceof ProducerFencedException
+                || failure instanceof InvalidPidMappingException;
+    }
+
+    /**
+     * Returns whether the record is valid, but was sent together with one that is not. Only the
+     * message of the exception tells. If it changes, a producer is replaced without need.
+     */
+    private static boolean isNeighbourOfInvalidRecord(Throwable failure) {
+        return failure.getClass() == KafkaException.class
+                && failure.getMessage() != null
+                && failure.getMessage()
+                        .startsWith("Failed to append record because it was part of a batch");
     }
 
     /** Returns the types of an exception and its causes, without their messages. */
