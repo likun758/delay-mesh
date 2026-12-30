@@ -10,6 +10,7 @@ import com.delaymesh.spi.MessageRef;
 import com.delaymesh.spi.storage.CancelResult;
 import com.delaymesh.spi.storage.CreateCommand;
 import com.delaymesh.spi.storage.CreateResult;
+import com.delaymesh.spi.storage.RedeliverResult;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiFunction;
@@ -28,10 +29,20 @@ final class Clients implements LeaderClients {
     volatile BiFunction<String, CreateCommand, CreateResult> onCreate;
     volatile BiFunction<String, MessageRef, CancelResult> onCancel;
 
+    // Belongs to the interface since iteration 14.
+    public List<String> shrink(NodeEndpoint controller, int nodeCount) {
+        throw new UnsupportedOperationException();
+    }
+
     @Override
     public LeaderOperations forNode(NodeEndpoint endpoint) {
         String node = endpoint.nodeId();
         return new LeaderOperations() {
+            // Belongs to the interface since iteration 14.
+            public RedeliverResult redeliver(MessageRef ref) {
+                throw new UnsupportedOperationException();
+            }
+
             @Override
             public CreateResult create(CreateCommand command) {
                 creates.add(new Call(node, command.ref().messageId(), command));
