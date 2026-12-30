@@ -417,7 +417,8 @@ class ScenariosTest {
     }
 
     /**
-     * Submits 200 messages per second, which are due 3 seconds later. Returns when they are due.
+     * Submits 200 messages per second, which are due 3 seconds later. Returns when all of them have
+     * been answered.
      *
      * @param warmUp the JVMs have to compile their code first, which can take longer than a request
      *     may. Then a result may be unknown, and the request is repeated with its key
@@ -523,17 +524,25 @@ class ScenariosTest {
     void e7TheConsoleShowsWhatTheApiReturns() {
         // They are at the top of the list, and all others have been delivered by now.
         long due = System.currentTimeMillis() + 3_600_000;
+        List<String> ids = new ArrayList<>();
         for (int i = 0; i < 6; i++) {
-            submitHttp(NODES.get(i % 3), "", due + i);
+            ids.add(submitHttp(NODES.get(i % 3), "", due + i));
         }
-        submit(NODES.getFirst(), "kafka", kafka(), payload(), due + 10);
+        ids.add(submit(NODES.getFirst(), "kafka", kafka(), payload(), due + 10).id());
         String cancelled = submitHttp(NODES.getFirst(), "", due + 11);
         assertEquals(
                 200,
                 NODES.getFirst()
                         .admin("DELETE", "/messages/" + cancelled, null, AS_ADMIN)
                         .status());
-        Waiting.until(20, () -> admin("/messages").get("items").toString().contains(cancelled));
+        ids.add(cancelled);
+        // Each Leader adds its own messages to the list.
+        Waiting.until(
+                20,
+                () -> {
+                    String listed = admin("/messages").get("items").toString();
+                    return ids.stream().allMatch(listed::contains);
+                });
         try (Console console = signedIn()) {
             JsonNode items = admin("/messages").get("items");
             Locator rows = console.page.locator("[data-testid^=message-]");
@@ -601,6 +610,8 @@ class ScenariosTest {
                     Locator row = console.at("timewheel-" + Node.text(wheel, "tw_id"));
                     assertThat(row).containsText(Node.text(wheel, "leader"));
                     console.showsStatus(row.getByTestId("status"), Node.text(wheel, "status"));
+                    console.showsStatus(
+                            row.getByTestId("lifecycle"), Node.text(wheel, "lifecycle"));
                     assertThat(row.getByTestId("pending")).hasText(Node.text(wheel, "pending"));
                 }
                 return;

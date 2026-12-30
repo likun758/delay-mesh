@@ -349,7 +349,9 @@ class PerformanceCheck {
                                     percentile(late, 0.99),
                                     percentile(late, 1)),
                     "1,000/s for each of three nodes, 5 minutes, none lost, 99% within 1 s",
-                    late.size() == count && percentile(late, 0.99) <= 1_000);
+                    reached >= rate * 0.98
+                            && late.size() == count
+                            && percentile(late, 0.99) <= 1_000);
         } finally {
             nodes.forEach(Node::close);
         }
@@ -493,19 +495,26 @@ class PerformanceCheck {
 
     /** The number of messages in the time wheels that a node leads. */
     private static long pending(Node asked, String leader) {
-        return asked.get("/timewheels")
-                .get("items")
-                .valueStream()
-                .filter(wheel -> leader.equals(Node.text(wheel, "leader")))
+        return timeWheels(asked, leader).stream()
                 .mapToLong(wheel -> wheel.get("pending").longValue())
                 .sum();
     }
 
+    private static List<JsonNode> timeWheels(Node asked, String leader) {
+        return asked.get("/timewheels")
+                .get("items")
+                .valueStream()
+                .filter(wheel -> leader.equals(Node.text(wheel, "leader")))
+                .toList();
+    }
+
     /**
-     * Counts what the index of the list contains for the next ten minutes after a time, and deletes
-     * it if wanted.
+     * Counts what the index of the list contains for the next ten minutes after a time.
+     *
+     * @param action "count", "delete" to delete it as well, or the start of the message IDs to
+     *     count only these, which takes Redis longer
      */
-    private static long index(String cluster, long from, boolean delete) {
+    private static long index(String cluster, long from, String action) {
         String script =
                 """
                 local found = 0
@@ -515,15 +524,21 @@ class PerformanceCheck {
                     while true do
                       local key = 'delaymesh:' .. ARGV[1] .. ':adm:{' .. ARGV[i] .. ':' .. shard .. '}:' .. part
                       if redis.call('EXISTS', key) == 0 then break end
-                      found = found + redis.call('ZCARD', key)
-                      if ARGV[2] == 'true' then redis.call('UNLINK', key) end
+                      if ARGV[2] == 'count' or ARGV[2] == 'delete' then
+                        found = found + redis.call('ZCARD', key)
+                      else
+                        for _, id in ipairs(redis.call('ZRANGE', key, 0, -1)) do
+                          if string.sub(id, 1, #ARGV[2]) == ARGV[2] then found = found + 1 end
+                        end
+                      end
+                      if ARGV[2] == 'delete' then redis.call('UNLINK', key) end
                       part = part + 1
                     end
                   end
                 end
                 return found
                 """;
-        List<String> command = new ArrayList<>(List.of("EVAL", script, "0", cluster, "" + delete));
+        List<String> command = new ArrayList<>(List.of("EVAL", script, "0", cluster, action));
         DateTimeFormatter hour = DateTimeFormatter.ofPattern("yyyyMMddHH").withZone(ZoneOffset.UTC);
         LongStream.of(from, from + 600_000)
                 .mapToObj(time -> hour.format(Instant.ofEpochMilli(time)))
@@ -559,6 +574,7 @@ class PerformanceCheck {
             // The index leaves out what comes much faster, and would then be repaired anyway.
             atRate(3_000, 2 * entries, i -> submit(a, http(), later + i % 600_000, "usual"));
             long missing = pending(a, "b");
+            String moved = timeWheels(a, "b").getFirst().get("tw_id").asString() + "-";
             assertTrue(missing > entries * 0.8, () -> "b has only " + missing);
             int rate = 1_000;
             int count = rate * 90;
@@ -566,10 +582,10 @@ class PerformanceCheck {
             FutureTask<Long> repair =
                     new FutureTask<>(() -> {
                         Waiting.sleep(15_000);
-                        index(cluster, later, true);
+                        index(cluster, later, "delete");
                         long start = System.nanoTime();
                         b.stop();
-                        Waiting.until(70, () -> index(cluster, later, false) >= missing);
+                        Waiting.until(70, () -> index(cluster, later, "count") >= missing);
                         return (System.nanoTime() - start) / 1_000_000_000;
                     });
             Thread.ofPlatform().daemon().start(repair);
@@ -582,7 +598,8 @@ class PerformanceCheck {
                     });
             assertTrue(repair.isDone(), "the index was not written during the load");
             long seconds = repair.get();
-            assertEquals(0, pending(a, "b"), "a does not lead all time wheels");
+            assertEquals(List.of(), timeWheels(a, "b"), "a does not lead all time wheels");
+            assertTrue(index(cluster, later, moved) >= missing, "other messages were indexed");
             Waiting.until(60, () -> arrived.size() >= count);
             List<Long> late = new ArrayList<>();
             due.forEach((id, time) -> late.add(arrived.get(id) - time));
