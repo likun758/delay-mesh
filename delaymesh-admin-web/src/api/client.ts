@@ -54,6 +54,20 @@ export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+type Kind = "string" | "number" | "boolean";
+
+/** Whether the value has all of these fields. Those with a question mark can be null. */
+export function hasFields(value: unknown, fields: Record<string, Kind | `${Kind}?`>): boolean {
+  return (
+    isObject(value) &&
+    Object.entries(fields).every(([name, kind]) =>
+      kind.endsWith("?") && value[name] === null
+        ? true
+        : typeof value[name] === kind.replace("?", ""),
+    )
+  );
+}
+
 function isErrorResponse(value: unknown): value is components["schemas"]["ErrorResponse"] {
   return isObject(value) && typeof value.code === "string" && typeof value.message === "string";
 }

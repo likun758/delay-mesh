@@ -3,7 +3,7 @@
 
 import type { components } from "../generated/api";
 import type { Filters } from "../filters";
-import { call, client, isObject, type Reply } from "./client";
+import { call, client, hasFields, isObject, type Reply } from "./client";
 
 type Schemas = components["schemas"];
 export type Attempt = Schemas["Attempt"];
@@ -21,6 +21,58 @@ export type TimeWheelList = Schemas["TimeWheelList"];
 export const QUERY_TIMEOUT = 15_000;
 export const OPERATION_TIMEOUT = 30_000;
 
+/** The fields without which a page cannot show an item. */
+function isMessage(value: unknown): boolean {
+  return hasFields(value, {
+    message_id: "string",
+    status: "string",
+    sink_type: "string",
+    business_tag: "string?",
+    created_at: "number",
+    deliver_at: "number",
+    next_attempt_at: "number",
+    delivered_at: "number?",
+    retry_count: "number",
+    last_error: "string?",
+  });
+}
+
+function isAttempt(value: unknown): boolean {
+  return hasFields(value, {
+    attempt: "number",
+    started_at: "number?",
+    finished_at: "number",
+    result: "string",
+    error_code: "string?",
+    error_summary: "string?",
+  });
+}
+
+function isTimeWheel(value: unknown): boolean {
+  return hasFields(value, {
+    tw_id: "string",
+    leader: "string?",
+    follower: "string?",
+    status: "string",
+    lifecycle: "string",
+    pending: "number?",
+    inflight: "number?",
+  });
+}
+
+function isNode(value: unknown): boolean {
+  return hasFields(value, {
+    node_id: "string",
+    host: "string",
+    status: "string",
+    started_at: "number",
+    leaders: "number",
+    followers: "number",
+  });
+}
+
+const SNAPSHOT = { updated_at: "number", connected: "boolean" } as const;
+
 export function listMessages(
   filters: Filters,
   cursor: string | undefined,
@@ -29,7 +81,8 @@ export function listMessages(
   const query = cursor === undefined ? filters : { ...filters, cursor };
   return call({
     send: (options) => client.GET("/admin/v1/messages", { params: { query }, ...options }),
-    accepts: (data): data is MessageList => isObject(data) && Array.isArray(data.items),
+    accepts: (data): data is MessageList =>
+      isObject(data) && Array.isArray(data.items) && data.items.every(isMessage),
     timeout: QUERY_TIMEOUT,
     signal,
   });
@@ -43,7 +96,10 @@ export function getMessage(id: string, signal: AbortSignal): Promise<Reply<Messa
         ...options,
       }),
     accepts: (data): data is MessageDetail =>
-      isObject(data) && isObject(data.message) && Array.isArray(data.attempts),
+      isObject(data) &&
+      isMessage(data.message) &&
+      Array.isArray(data.attempts) &&
+      data.attempts.every(isAttempt),
     timeout: QUERY_TIMEOUT,
     signal,
   });
@@ -52,7 +108,11 @@ export function getMessage(id: string, signal: AbortSignal): Promise<Reply<Messa
 export function listTimeWheels(signal: AbortSignal): Promise<Reply<TimeWheelList>> {
   return call({
     send: (options) => client.GET("/admin/v1/timewheels", options),
-    accepts: (data): data is TimeWheelList => isObject(data) && Array.isArray(data.items),
+    accepts: (data): data is TimeWheelList =>
+      isObject(data) &&
+      hasFields(data, SNAPSHOT) &&
+      Array.isArray(data.items) &&
+      data.items.every(isTimeWheel),
     timeout: QUERY_TIMEOUT,
     signal,
   });
@@ -61,7 +121,11 @@ export function listTimeWheels(signal: AbortSignal): Promise<Reply<TimeWheelList
 export function getCluster(signal: AbortSignal): Promise<Reply<Cluster>> {
   return call({
     send: (options) => client.GET("/admin/v1/cluster", options),
-    accepts: (data): data is Cluster => isObject(data) && Array.isArray(data.nodes),
+    accepts: (data): data is Cluster =>
+      isObject(data) &&
+      hasFields(data, { ...SNAPSHOT, controller: "string?" }) &&
+      Array.isArray(data.nodes) &&
+      data.nodes.every(isNode),
     timeout: QUERY_TIMEOUT,
     signal,
   });

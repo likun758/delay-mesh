@@ -14,6 +14,13 @@ import {
 const fetch = vi.hoisted(() => {
   const mock = vi.fn<(request: Request) => Promise<Response>>();
   globalThis.fetch = mock as typeof globalThis.fetch;
+  // The Request of happy-dom does not know about caching.
+  globalThis.Request = class extends Request {
+    constructor(input: RequestInfo | URL, init?: RequestInit) {
+      super(input, init);
+      Object.defineProperty(this, "cache", { value: init?.cache });
+    }
+  };
   window.DELAYMESH_CONFIG = { apiBaseUrl: "http://api.test/base//" };
   return mock;
 });
@@ -59,6 +66,7 @@ test("sends the token to the configured address, without following it elsewhere"
   expect(request?.url).toBe("http://api.test/base/admin/v1/cluster");
   expect(request?.headers.get("Authorization")).toBe("Bearer secret");
   expect(request?.redirect).toBe("error");
+  expect(request?.cache).toBe("no-store");
 });
 
 test("sends no header without a token", async () => {
@@ -103,6 +111,7 @@ test.each([
   [200, "null"],
   [200, "{}"],
   [200, ""],
+  [200, JSON.stringify({ ...CLUSTER, nodes: [{ node_id: "a" }] })],
 ])("does not trust the answer %i %j", async (status, body) => {
   respond(status, body);
   expect(await getCluster(signal)).toEqual({
@@ -124,6 +133,16 @@ test("asks for a token after 401, whatever its content is", async () => {
   expect(tokenRequired.value).toBe(true);
 });
 
+test("asks for a token after 401, even if the rest of the answer is lost", async () => {
+  saveToken("old");
+  const body = new ReadableStream({
+    start: (controller) => controller.error(new TypeError("network error")),
+  });
+  fetch.mockResolvedValue(new Response(body, { status: 401 }));
+  expect(await getCluster(signal)).toEqual({ type: "unauthorized" });
+  expect(tokenRequired.value).toBe(true);
+});
+
 test("a late 401 does not remove a newer token", async () => {
   saveToken("old");
   const waiting: ((response: Response) => void)[] = [];
@@ -137,6 +156,7 @@ test("a late 401 does not remove a newer token", async () => {
 });
 
 test("waits longer for an operation than for a query", async () => {
+  expect([QUERY_TIMEOUT, OPERATION_TIMEOUT]).toEqual([15_000, 30_000]);
   vi.useFakeTimers();
   hang();
   const settled: string[] = [];
