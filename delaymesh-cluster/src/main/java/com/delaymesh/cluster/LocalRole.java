@@ -23,6 +23,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
 
 /**
  * What this node does for one time wheel. Compares the latest state with what has been taken over,
@@ -162,7 +163,8 @@ final class LocalRole {
         try {
             return closer.closeIfUnused(twId, heldEpoch);
         } catch (RuntimeException e) {
-            LOG.warn("Time wheel {}: not known to be closed, tried again later", twId, e);
+            LOG.atLevel(DependencyFailures.levelOf(e, Level.WARN))
+                    .log("Time wheel {}: not known to be closed, tried again later", twId, e);
             return false;
         }
     }
@@ -258,7 +260,7 @@ final class LocalRole {
             }
             return written;
         } catch (EtcdException e) {
-            LOG.warn("Time wheel {}: not reported as running: {}", twId, e.getMessage());
+            LOG.debug("Time wheel {}: not reported as running: {}", twId, e.getMessage());
             return false;
         }
     }

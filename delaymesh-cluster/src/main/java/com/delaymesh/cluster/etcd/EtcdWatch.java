@@ -169,7 +169,7 @@ final class EtcdWatch implements AutoCloseable, Watch.Listener {
 
     private void end(String reason) {
         if (finish()) {
-            LOG.info("A watch has ended: {}", reason);
+            LOG.debug("A watch has ended: {}", reason);
             calls.finishWith(this::reportEnd);
         }
     }

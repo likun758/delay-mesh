@@ -99,7 +99,7 @@ final class WatchingMirror implements EtcdMirror {
             return System.nanoTime() - start >= EtcdLimits.MAX_RECONNECT_DELAY.toNanos();
         } catch (EtcdException e) {
             if (!isClosed()) {
-                LOG.warn("ETCD cannot be read and will be tried again: {}", e.getMessage());
+                LOG.debug("ETCD cannot be read and will be tried again: {}", e.getMessage());
             }
         } catch (RuntimeException | Error e) {
             // Nobody would notice if this thread ended.
@@ -141,7 +141,7 @@ final class WatchingMirror implements EtcdMirror {
         try {
             watch.close();
         } catch (Exception e) {
-            LOG.warn("A watch cannot be closed", e);
+            LOG.debug("A watch cannot be closed", e);
         }
     }
 

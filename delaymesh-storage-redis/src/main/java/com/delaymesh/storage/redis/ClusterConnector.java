@@ -112,7 +112,7 @@ final class ClusterConnector implements RedisConnector {
                         connection
                                 .getConnectionAsync(uri.getHost(), uri.getPort())
                                 .exceptionally(e -> {
-                                    log.warn("Cannot connect to a master of the cluster", e);
+                                    log.debug("Cannot connect to a master of the cluster", e);
                                     return null;
                                 }));
             }

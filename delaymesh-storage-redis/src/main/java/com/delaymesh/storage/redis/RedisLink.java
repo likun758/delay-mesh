@@ -73,7 +73,7 @@ final class RedisLink {
         try {
             firstAttempt.get(START_LIMIT.toMillis(), TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
-            log.warn("Redis has not answered yet, still trying in the background");
+            log.debug("Redis has not answered yet, still trying in the background");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (ExecutionException e) {
@@ -89,7 +89,7 @@ final class RedisLink {
             check.run(opened.masters());
             session = opened;
             if (failedAttempts > 0) {
-                log.info("Connected to Redis after {} failed attempts", failedAttempts);
+                log.debug("Connected to Redis after {} failed attempts", failedAttempts);
             }
             failedAttempts = 0;
         } catch (UnsupportedRedisException e) {
@@ -105,12 +105,12 @@ final class RedisLink {
             failedAttempts++;
             if (opened != null && failedAttempts == 1 && !executor.isShutdown()) {
                 // Redis can be reached, and this may be over at once. The start still waits.
-                log.warn("The check of the new connection to Redis has failed, trying again", e);
+                log.debug("The check of the new connection to Redis has failed, trying again", e);
                 connect();
                 return;
             }
             if (failedAttempts == 1 && !executor.isShutdown()) {
-                log.warn("Cannot connect to Redis, trying again in the background", e);
+                log.debug("Cannot connect to Redis, trying again in the background", e);
             }
             connectAfter(reconnectDelay.createDelay(failedAttempts));
         }

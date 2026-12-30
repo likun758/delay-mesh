@@ -11,9 +11,11 @@ import com.delaymesh.common.ClusterView;
 import com.delaymesh.common.LeadershipListener;
 import com.delaymesh.common.NodeEndpoint;
 import com.delaymesh.observability.DelayMeshMetrics;
+import com.delaymesh.observability.DependencyObserver;
 import com.delaymesh.spi.storage.StoragePlugin;
 import java.time.Clock;
 import java.util.List;
+import java.util.Set;
 import java.util.function.LongSupplier;
 
 /** Puts the objects of this module together, and closes them in the right order. */
@@ -107,14 +109,24 @@ final class DefaultClusterModule implements ClusterModule {
             DelayMeshMetrics metrics,
             Clock clock) {
         config.requireValid();
+        // One for both, because they are connected to the same ETCD.
+        DependencyObserver observer =
+                new DependencyObserver("etcd", DependencyFailures::isOfEtcd, metrics);
         return new DefaultClusterModule(
                 config,
-                EtcdStore.create(etcd, config.clusterName()),
-                EtcdStore.create(etcd, config.clusterName()),
+                connect(etcd, config.clusterName(), observer),
+                connect(etcd, config.clusterName(), observer),
                 storage,
                 listeners,
                 metrics,
                 clock);
+    }
+
+    private static EtcdStore connect(
+            EtcdConfig etcd, String clusterName, DependencyObserver observer) {
+        // A watch lasts as long as the connection, so it is no request.
+        return observer.observe(
+                EtcdStore.class, EtcdStore.create(etcd, clusterName), Set.of("watch", "close"));
     }
 
     @Override

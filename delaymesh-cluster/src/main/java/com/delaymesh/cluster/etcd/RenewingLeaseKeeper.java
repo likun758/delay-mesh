@@ -108,7 +108,7 @@ final class RenewingLeaseKeeper implements LeaseKeeper {
             }
         } catch (EtcdException e) {
             // The lease may still exist, so the next renewal may succeed.
-            LOG.warn("The lease was not renewed: {}", e.getMessage());
+            LOG.debug("The lease was not renewed: {}", e.getMessage());
             return;
         } catch (Throwable e) {
             // The executor would silently drop all further renewals.
@@ -160,7 +160,7 @@ final class RenewingLeaseKeeper implements LeaseKeeper {
         try {
             store.revoke(id);
         } catch (EtcdException | IllegalStateException e) {
-            LOG.info("The lease was not revoked and will expire: {}", e.getMessage());
+            LOG.debug("The lease was not revoked and will expire: {}", e.getMessage());
         }
     }
 }

@@ -100,7 +100,7 @@ final class ConnectionPool implements AutoCloseable {
             failures = connection.answered() ? 0 : failures + 1;
             replaced.add(connection);
         }
-        LOG.warn("The connection to ETCD does not work: {}", Failures.describe(reason));
+        LOG.debug("The connection to ETCD does not work: {}", Failures.describe(reason));
         // Other calls may still get their results.
         timer.schedule(
                 () -> closeReplaced(connection),

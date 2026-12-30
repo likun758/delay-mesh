@@ -49,7 +49,7 @@ final class ConnectionResetter {
         serverConnection(connection, request)
                 .ifPresent(server -> {
                     if (isDue(server, allowedTimeouts)) {
-                        log.warn("Connecting to Redis again, because it does not answer");
+                        log.debug("Connecting to Redis again, because it does not answer");
                         close(server);
                     }
                 });
@@ -73,7 +73,7 @@ final class ConnectionResetter {
         serverConnection(connection, request)
                 .ifPresent(server -> {
                     if (isDue(server, 1)) {
-                        log.warn("Connecting to Redis again, because this server is not a master");
+                        log.debug("Connecting to Redis again, because this server is not a master");
                         close(server);
                     }
                 });
