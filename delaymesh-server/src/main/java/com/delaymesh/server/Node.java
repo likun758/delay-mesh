@@ -83,6 +83,9 @@ final class Node {
             SettingsSource source,
             Readiness readiness,
             Resources resources) {
+        // Before a port is open, and before the node waits for others.
+        warnIfOpen(settings.access().business(), "The business API", ServerSettings.API_TOKENS);
+        warnIfOpen(settings.access().admin(), "The admin API", ServerSettings.ADMIN_TOKENS);
         Clock clock = Clock.systemUTC();
         // First, because the modules use it from their creation until they are closed.
         Tracing tracing =
@@ -246,8 +249,6 @@ final class Node {
         // Once more, so that it is closed first: this node keeps working until its time wheels run
         // on others. The first closing counts.
         resources.add("the handover of the time wheels", handover);
-        warnIfOpen(settings.access().business(), "The business API", ServerSettings.API_TOKENS);
-        warnIfOpen(settings.access().admin(), "The admin API", ServerSettings.ADMIN_TOKENS);
     }
 
     private static void warnIfOpen(AccessTokens tokens, String api, String setting) {
