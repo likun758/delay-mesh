@@ -953,7 +953,7 @@ Location: /api/v1/messages/12-7312094817263616
 
 ### 13.2 日志与链路追踪
 
-日志以 JSON 输出到标准输出，固定包含 `timestamp`、`level`、`node_id`、`event`、`message`，按需附带 `trace_id`、`message_id`、`tw_id` 和 `error_code`。
+日志以 JSON 输出到标准输出，固定包含 `timestamp`、`level`、`node_id`、`logger`、`message`，按需附带 `event`、`trace_id`、`message_id`、`tw_id` 和 `error_code`。
 
 链路追踪使用 OpenTelemetry，通过 OTLP 导出，节点之间传递 W3C Trace Context。提交与投递可能相隔 30 天，因此**分为两条链路**：
 
@@ -961,7 +961,7 @@ Location: /api/v1/messages/12-7312094817263616
 - 每次投递创建新的链路，并通过 Span Link 关联到提交链路；
 - 投递日志除了自身的 `trace_id`，还记录提交时的 `origin_trace_id`。用提交时的 `trace_id` 搜索，就能找到从提交到投递的全部日志。
 
-默认采样 10%，日志不受采样影响。导出在后台进行，失败时丢弃数据并计数，不阻塞业务。
+新链路默认采样 10%，请求已带有链路上下文时沿用它的采样标记。日志不受采样影响。导出在后台进行，失败时丢弃数据并计数，不阻塞业务。
 
 仓库的 `observability/` 目录提供 Grafana 面板和告警规则示例。
 
@@ -1037,7 +1037,8 @@ Location: /api/v1/messages/12-7312094817263616
 | `DELAYMESH_SINK_<TYPE>_<名称>` | — | 第三方 Sink 的配置，通过 `PluginContext` 提供给插件 |
 | `DELAYMESH_ADMIN_CORS_ORIGINS` | 空 | §12.5 |
 | `DELAYMESH_LOG_LEVEL` | `INFO` | |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | 空 | 为空时不导出链路数据 |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | 空 | 为空时不导出链路数据；使用 OTLP 的 HTTP 协议 |
+| `OTEL_TRACES_SAMPLER_ARG` | `0.1` | 新链路的采样比例，0 ~ 1 |
 
 ### 14.4 运行要求
 
