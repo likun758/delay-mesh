@@ -37,6 +37,7 @@ import java.util.Map;
 import java.util.ServiceLoader;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
@@ -184,6 +185,14 @@ class HttpSinkTest {
                         "WARNING Unexpected exception while sending an HTTP request:"
                                 + " [java.lang.IllegalArgumentException]"),
                 messages);
+    }
+
+    /** Otherwise it would stay open until the time limit of the request. */
+    @Test
+    void theConnectionIsClosedIfTheClientFails() throws InterruptedException {
+        receiver.reply = TestReceiver.text("HTTP/1.1 200 S\r\nContent-Length: -5\r\n\r\n");
+        assertDelivered(null);
+        assertTrue(receiver.ended.tryAcquire(5, TimeUnit.SECONDS));
     }
 
     @ParameterizedTest

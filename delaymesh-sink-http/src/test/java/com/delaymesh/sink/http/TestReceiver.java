@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /** An HTTP server that answers with any bytes, also with those that are not HTTP. */
@@ -38,6 +39,10 @@ final class TestReceiver implements AutoCloseable {
 
     final List<Request> requests = new CopyOnWriteArrayList<>();
     final AtomicInteger connections = new AtomicInteger();
+
+    /** Has a permit for each connection that has ended. */
+    final Semaphore ended = new Semaphore(0);
+
     volatile Reply reply = text("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
     private final List<Socket> sockets = new CopyOnWriteArrayList<>();
     private final ServerSocket server;
@@ -108,6 +113,8 @@ final class TestReceiver implements AutoCloseable {
             }
         } catch (Exception e) {
             // The client or the reply has closed the connection.
+        } finally {
+            ended.release();
         }
     }
 

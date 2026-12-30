@@ -242,6 +242,8 @@ public final class HttpSink implements Sink<HttpSinkConfig> {
             // length. As it can also be a defect, it is reported, but without its message, which
             // may contain parts of the response.
             LOG.warn("Unexpected exception while sending an HTTP request: {}", typesOf(e));
+            // OkHttp only releases the connection by itself after an IOException.
+            call.cancel();
         } finally {
             resolver.clearDeadline();
         }
