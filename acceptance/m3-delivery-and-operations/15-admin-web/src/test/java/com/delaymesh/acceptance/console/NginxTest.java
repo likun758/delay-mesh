@@ -107,6 +107,11 @@ class NginxTest {
                     assertTrue(caching.matches(".*(no-cache|no-store).*"), path + ": " + caching);
                 }
             }
+            HttpResponse<String> missing = get(nginx, "/missing.js");
+            assertEquals(404, missing.statusCode());
+            assertEquals(
+                    directives(Site.policy("'self'")),
+                    directives(header(missing, "Content-Security-Policy")));
             String all = nginx.execInContainer("nginx", "-T").getStdout();
             Matcher limit = Pattern.compile("proxy_read_timeout\\s+(\\d+)s").matcher(all);
             // The default is 60 seconds.

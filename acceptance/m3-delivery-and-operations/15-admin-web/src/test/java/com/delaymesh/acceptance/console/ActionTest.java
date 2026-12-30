@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Mouse;
 import com.microsoft.playwright.assertions.LocatorAssertions.IsVisibleOptions;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -144,6 +145,57 @@ class ActionTest {
         assertEquals(1, waiting.size());
         waiting.getFirst().ok(Map.of("message_id", "1-2", "status", "cancelled"));
         assertThat(console.at("confirm")).isHidden();
+    }
+
+    /** Until the list has been read again, it shows what was before. */
+    @Test
+    void nothingIsStartedFromOldRows() {
+        api.on(LIST, call -> Api.list("two", List.of(Api.message("1-1", "failed"))));
+        api.on(REDELIVER, call -> Api.results("1-1", null));
+        console.open("/messages");
+        console.at("select-1-1").check();
+        List<Api.Call> waiting = new ArrayList<>();
+        api.handle(LIST, waiting::add);
+        console.row("1-1").getByTestId("redeliver").click();
+        console.page.waitForCondition(() -> waiting.size() == 1);
+        console.notices("done");
+        assertThat(console.row("1-1").getByTestId("redeliver")).isDisabled();
+        waiting.getFirst().ok(Api.list("two", List.of(Api.message("1-1", "failed"))));
+        assertThat(console.row("1-1").getByTestId("redeliver")).isEnabled();
+
+        console.at("select-1-1").check();
+        console.at("page-next").click();
+        console.page.waitForCondition(() -> waiting.size() == 2);
+        assertThat(console.at("redeliver-selected")).isDisabled();
+        waiting.getLast().ok(Api.list(Api.message("1-2", "failed")));
+        console.showsRows("1-2");
+        assertThat(console.at("redeliver-selected")).isDisabled();
+        assertEquals(1, api.of(REDELIVER).size());
+    }
+
+    /** The notice can move the rows, so that the second click meets another message. */
+    @Test
+    void theSecondClickOfADoubleClickMeetsNothing() {
+        api.on(
+                LIST,
+                call ->
+                        Api.list(
+                                Api.message("1-1", "failed"),
+                                Api.message("1-2", "failed"),
+                                Api.message("1-3", "failed"),
+                                Api.message("1-4", "failed")));
+        api.handle(REDELIVER, call -> call.ok(Api.results(ids(call).iterator().next(), null)));
+        console.open("/messages");
+        console.row("1-3").getByTestId("redeliver").click();
+        console.notices("done");
+        assertThat(console.row("1-2").getByTestId("redeliver")).isEnabled();
+        var button = console.row("1-2").getByTestId("redeliver").boundingBox();
+        console.page.mouse().move(button.x + button.width / 2, button.y + button.height / 2);
+        console.page.mouse().down(new Mouse.DownOptions().setClickCount(2));
+        console.page.mouse().up(new Mouse.UpOptions().setClickCount(2));
+        console.pause();
+        assertEquals(1, api.of(REDELIVER).size());
+        assertEquals(Set.of("1-3"), ids(api.last(REDELIVER)));
     }
 
     @Test
