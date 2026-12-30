@@ -1,0 +1,5 @@
+# Generated from ../openapi/delaymesh-v1.yaml
+src/generated/
+
+# Results of the browser tests
+test-results/
