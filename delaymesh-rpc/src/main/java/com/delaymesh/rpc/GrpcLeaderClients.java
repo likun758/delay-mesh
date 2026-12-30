@@ -141,7 +141,7 @@ final class GrpcLeaderClients implements LeaderClients {
             Thread.currentThread().interrupt();
         }
         channels.forEach(ManagedChannel::shutdownNow);
-        // Without event loops gRPC cannot end a call, and its caller would wait forever.
+        // Without event loops gRPC cannot end a call, and its caller would wait for its limit.
         if (!ended) {
             Uninterruptible.await(
                     RpcLimits.FORCED_CLOSE_SECONDS, TimeUnit.SECONDS, calls::awaitEmpty);
