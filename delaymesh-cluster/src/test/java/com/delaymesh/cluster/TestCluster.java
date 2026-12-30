@@ -58,6 +58,16 @@ final class TestCluster implements AutoCloseable {
         connections.get(node).forEach(store -> store.setConnected(value));
     }
 
+    /** Waits until all nodes know what is in ETCD now, which they learn a moment later. */
+    void awaitUpToDate() {
+        Await.until(
+                "all nodes are up to date",
+                () ->
+                        connections.values().stream()
+                                .flatMap(List::stream)
+                                .allMatch(InMemoryEtcdStore::isUpToDate));
+    }
+
     /** Ends a node like a process that is killed: ETCD notices it when the lease expires. */
     void kill(TestNode node, String id) {
         setConnected(node, false);

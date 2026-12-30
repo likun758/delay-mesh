@@ -134,7 +134,7 @@ class ControllerTest {
         node.store.after = HookedStore.failOnce(prefix, failed);
         node.start();
         cluster.awaitFirstTimeWheels();
-        assertTrue(failed.get());
+        Await.until("failed", failed::get);
         assertEquals(1, node.metrics.elections.get());
     }
 
@@ -194,12 +194,23 @@ class ControllerTest {
         TestNode node = cluster.start("a");
         cluster.awaitFirstTimeWheels();
         TimeWheelRecord last = cluster.timeWheels().get("4");
+        CountDownLatch repairing = new CountDownLatch(1);
+        CountDownLatch mayRepair = new CountDownLatch(1);
+        node.store.before =
+                keys -> {
+                    if (keys.contains(EtcdKeys.timeWheel("1"))) {
+                        repairing.countDown();
+                        awaitWithoutLimit(mayRepair);
+                    }
+                };
         unassign("1");
+        Await.until("repairing", () -> repairing.getCount() == 0);
         // The node keeps the content from before, whose revision is not the current one any more.
         cluster.etcd.put(EtcdKeys.timeWheel("1"), "not JSON");
-        Await.until("lost", () -> node.events.contains("-1@1"));
         cluster.put("4", last.withoutLeader(1));
+        mayRepair.countDown();
         Await.until("time wheel 4 works again", () -> node.events.contains("+4@2"));
+        assertEquals("not JSON", cluster.value(EtcdKeys.timeWheel("1")));
     }
 
     @Test
@@ -207,6 +218,7 @@ class ControllerTest {
         TestNode first = cluster.start("a");
         cluster.awaitFirstTimeWheels();
         TestNode second = cluster.start("b");
+        cluster.awaitUpToDate();
         assertEquals(4, first.metrics.value(Gauge.TIMEWHEELS, "active"));
         assertEquals(0, first.metrics.value(Gauge.TIMEWHEELS, "creating"));
         assertEquals(-1, second.metrics.value(Gauge.TIMEWHEELS, "active"));

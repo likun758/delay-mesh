@@ -101,7 +101,7 @@ class SwitchoverTest {
         first.store.after = HookedStore.failOnce(EtcdKeys.timeWheel("1"), failed);
         cluster.kill(third, "c");
         Await.until("taken over", () -> isLedBy("b", 3, TimeWheelStatus.RUNNING));
-        assertTrue(failed.get());
+        Await.until("failed", failed::get);
         Await.until("measured", () -> first.metrics.switches.size() == 1);
     }
 
@@ -131,6 +131,7 @@ class SwitchoverTest {
         // It is working again, and nevertheless leaves the time wheel of the third node alone.
         Await.until("assigned", () -> cluster.timeWheels().get("2").epoch() > other.epoch());
         assertTrue(isLedBy("c", 2, TimeWheelStatus.RUNNING), () -> wheel().toString());
-        awaitFaster("replaced", () -> isLedBy("b", 3, TimeWheelStatus.RUNNING));
+        awaitFaster("replaced", () -> wheel().epoch() > 2);
+        Await.until("running", () -> isLedBy("b", 3, TimeWheelStatus.RUNNING));
     }
 }

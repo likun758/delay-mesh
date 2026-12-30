@@ -40,6 +40,14 @@ public final class InMemoryEtcdStore implements EtcdStore {
         }
     }
 
+    /**
+     * Returns whether this node has been told about all changes until now. Also true if nothing
+     * tells it about changes: without a connection, and until it watches again afterwards.
+     */
+    public synchronized boolean isUpToDate() {
+        return watches.stream().allMatch(InMemoryWatch::isUpToDate);
+    }
+
     /** Executes the next operation, but reports that its result is not known. */
     public synchronized void loseNextResponse() {
         losesNextResponse = true;
