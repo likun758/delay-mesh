@@ -225,7 +225,7 @@ iterations:
   - id: "15"
     name: admin-web
     milestone: m3-delivery-and-operations
-    status: ready
+    status: done
     execution: loop
     spec: docs/specs/m3-delivery-and-operations/15-admin-web.md
     depends_on: ["14"]
