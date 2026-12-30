@@ -17,6 +17,7 @@ readonly OUTPUT
 mkdir -p "$WORK"
 
 failures=0
+shown=false
 passed() { printf '  ok    %s\n' "$1"; }
 failed() {
   printf '  FAIL  %s\n' "$1"
@@ -27,16 +28,23 @@ failed() {
 expect() {
   local expected=$1 description=$2 code=0
   shift 2
+  shown=false
   "$@" >"$OUTPUT" 2>&1 </dev/null || code=$?
   if [[ $code -eq $expected ]]; then
     passed "$description"
   else
     failed "$description: exit code $code instead of $expected"
-    # Maven names the failed tests long before the end of its output.
-    { grep -E '^\[ERROR\]   |<<< (FAILURE|ERROR)!' "$OUTPUT" || true; } |
-      sed -n '1,20s/^/        /p'
-    tail -n 30 "$OUTPUT" | sed 's/^/        /'
+    show_output
   fi
+}
+
+# show_output: why the last command of expect has failed, once.
+show_output() {
+  # Maven names the failed tests long before the end of its output.
+  { grep -E '^\[ERROR\]   |<<< (FAILURE|ERROR)!' "$OUTPUT" || true; } |
+    sed -n '1,20s/^/        /p'
+  tail -n 30 "$OUTPUT" | sed 's/^/        /'
+  shown=true
 }
 
 # expect_output <text>: the output of the last expect contains the text.
@@ -45,6 +53,8 @@ expect_output() {
     passed "  reports: $1"
   else
     failed "  does not report: $1"
+    # Something else may have failed first.
+    [[ $shown == true ]] || show_output
   fi
 }
 
