@@ -20,11 +20,17 @@ import java.util.Map;
  */
 final class DeliveryTrace {
 
+    /** The result of a delivery that has no effect on the message. */
+    static final String SUPERSEDED = "superseded";
+
     private static final String TRACE_PARENT = "traceparent";
 
     private final MessageState state;
     private final SpanContext origin;
     private final Span span;
+
+    /** Only used by the thread of the delivery. */
+    private boolean hasResult;
 
     private DeliveryTrace(MessageState state, SpanContext origin, Span span) {
         this.state = state;
@@ -34,20 +40,23 @@ final class DeliveryTrace {
 
     static DeliveryTrace start(MessageState state) {
         SpanContext origin = parse(state.traceParent());
-        SpanBuilder span =
+        SpanBuilder builder =
                 GlobalOpenTelemetry.getOrNoop()
                         .getTracer("com.delaymesh.delivery")
                         .spanBuilder("delivery")
                         .setNoParent()
-                        .setSpanKind(SpanKind.CLIENT)
+                        .setSpanKind(SpanKind.CLIENT);
+        if (origin.isValid()) {
+            builder.addLink(origin);
+        }
+        // Set afterwards, because this costs nothing if the span is not sampled.
+        Span span =
+                builder.startSpan()
                         .setAttribute("message_id", state.ref().messageId())
                         .setAttribute("tw_id", state.ref().twId())
                         .setAttribute("attempt", state.attempt())
                         .setAttribute("sink_type", state.sinkType());
-        if (origin.isValid()) {
-            span.addLink(origin);
-        }
-        return new DeliveryTrace(state, origin, span.startSpan());
+        return new DeliveryTrace(state, origin, span);
     }
 
     /** Returns an invalid context if there is none or if it cannot be read. */
@@ -61,11 +70,17 @@ final class DeliveryTrace {
         return Span.fromContext(context).getSpanContext();
     }
 
-    /** Runs the delivery, and ends the trace afterwards. */
+    /**
+     * Runs the delivery, and ends the trace afterwards. If the delivery fails before it has a
+     * result, it is one that is not used: the message is delivered again.
+     */
     void run(Runnable delivery) {
         try {
             Context.root().with(span).wrap(delivery).run();
         } finally {
+            if (!hasResult) {
+                setResult(SUPERSEDED, null);
+            }
             span.end();
         }
     }
@@ -90,6 +105,7 @@ final class DeliveryTrace {
      * @param errorCode null if there was no error
      */
     void setResult(String result, String errorCode) {
+        hasResult = true;
         span.setAttribute("result", result);
         if (errorCode != null) {
             span.setAttribute("error_code", errorCode);

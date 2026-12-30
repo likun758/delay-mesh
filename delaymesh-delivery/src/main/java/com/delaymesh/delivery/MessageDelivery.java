@@ -184,7 +184,7 @@ final class MessageDelivery {
                                         + " message has been recovered meanwhile",
                                 messageId,
                                 state.attempt());
-                        yield "superseded";
+                        yield DeliveryTrace.SUPERSEDED;
                     }
                     case UNKNOWN, GIVEN_UP -> {
                         // At DEBUG: the storage has failed, which concerns many messages.
@@ -193,7 +193,7 @@ final class MessageDelivery {
                                         + " may be delivered again",
                                 messageId,
                                 state.attempt());
-                        yield "superseded";
+                        yield DeliveryTrace.SUPERSEDED;
                     }
                 };
         trace.setResult(result, outcome.errorCode());
