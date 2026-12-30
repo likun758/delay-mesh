@@ -77,8 +77,12 @@ final class TestCluster implements AutoCloseable {
         node.close();
     }
 
-    /** Lets the nodes measure more time than has passed. They notice it with the next change. */
+    /**
+     * Lets the nodes measure more time than has passed. They notice it with the next change. What
+     * is in ETCD now must not seem to arrive that much later.
+     */
     void skip(Duration duration) {
+        awaitUpToDate();
         skippedNanos.addAndGet(duration.toNanos());
     }
 
