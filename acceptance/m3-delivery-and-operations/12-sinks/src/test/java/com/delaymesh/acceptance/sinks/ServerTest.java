@@ -14,6 +14,7 @@ import com.example.FileSink;
 import com.example.SecondHttpSink;
 import com.example.WronglyNamedSink;
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -121,7 +122,7 @@ class ServerTest {
     void deliversWithTheSettingsOfTheServer() throws IOException {
         try (Server server = new Server(directory);
                 Receiver receiver = new Receiver(Receiver.status(200));
-                ServerSocket silent = new ServerSocket(0)) {
+                ServerSocket silent = new ServerSocket(0, 50, InetAddress.getLoopbackAddress())) {
             server.settings.put("DELAYMESH_SINK_HTTP_ALLOW_LOOPBACK", "true");
             server.settings.put("DELAYMESH_SINK_SIGNING_KEY", "secret-signing-key");
             Path file = directory.resolve("client.properties");

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.delaymesh.common.ClusterAdmin;
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -65,12 +66,19 @@ final class TestNode implements AutoCloseable {
     static int freePort() {
         while (true) {
             int port = NEXT_PORT.getAndIncrement();
-            try (ServerSocket socket = new ServerSocket(port)) {
-                return socket.getLocalPort();
+            try {
+                requireFree(port, null);
+                // Another program may use it on this address only.
+                requireFree(port, InetAddress.getLoopbackAddress());
+                return port;
             } catch (IOException e) {
                 assertTrue(port < LAST_PORT, "no port is free");
             }
         }
+    }
+
+    private static void requireFree(int port, InetAddress address) throws IOException {
+        new ServerSocket(port, 1, address).close();
     }
 
     TestNode start() {
