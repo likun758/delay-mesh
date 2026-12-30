@@ -114,9 +114,8 @@ public final class InMemoryEtcdStore implements EtcdStore {
         synchronized (this) {
             requireOpen();
             watches.add(watch);
-            if (connected) {
-                etcd.addWatch(watch, fromRevision);
-            } else {
+            // Like the real one, it ends if ETCD has gone back to an earlier revision.
+            if (!connected || !etcd.addWatch(watch, fromRevision)) {
                 watch.end();
             }
         }
