@@ -6,6 +6,7 @@ package com.delaymesh.server;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ch.qos.logback.classic.Level;
 import io.opentelemetry.api.trace.Tracer;
 import io.opentelemetry.sdk.common.CompletableResultCode;
 import io.opentelemetry.sdk.trace.SdkTracerProvider;
@@ -17,6 +18,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -159,5 +161,29 @@ class BackgroundExportTest {
         export.flush(LONG);
 
         assertTrue(System.nanoTime() - begin < Duration.ofSeconds(1).toNanos());
+    }
+
+    @Test
+    void warnsAboutLostSpansOnceInAMinute() throws InterruptedException {
+        AtomicLong now = new AtomicLong();
+        FakeExporter failing = new FakeExporter();
+        failing.answer = CompletableResultCode::ofFailure;
+        BackgroundExport watched = new BackgroundExport(failing, now::get);
+        Tracer spans = SdkTracerProvider.builder().addSpanProcessor(watched).build().get("test");
+        try (RecordedLogs logs = new RecordedLogs()) {
+            for (long seconds : new long[] {0, 1, 59, 60}) {
+                now.set(Duration.ofSeconds(seconds).toNanos());
+                spans.spanBuilder("span").startSpan().end();
+                watched.flush(LONG);
+            }
+
+            List<RecordedLogs.Entry> warnings = logs.containing("spans have not been exported");
+            assertEquals(
+                    List.of(
+                            "1 spans have not been exported and are lost",
+                            "3 spans have not been exported and are lost"),
+                    warnings.stream().map(RecordedLogs.Entry::text).toList());
+            assertEquals(Level.WARN, warnings.getFirst().level());
+        }
     }
 }

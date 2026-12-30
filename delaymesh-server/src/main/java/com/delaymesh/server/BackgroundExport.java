@@ -18,13 +18,15 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.LongSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
  * Exports the spans in batches, in a thread of its own. Nobody waits for it: a span that finds no
  * room is dropped, and so is a batch whose export fails or takes too long. Unlike the processor of
- * OpenTelemetry, this one tells how many spans were dropped. Thread-safe.
+ * OpenTelemetry, this one tells how many spans were dropped, and also logs it from time to time.
+ * Thread-safe.
  */
 final class BackgroundExport implements SpanProcessor {
 
@@ -39,7 +41,11 @@ final class BackgroundExport implements SpanProcessor {
     /** How long a span waits for others that are sent together with it. */
     private static final long MAX_DELAY_NANOS = Duration.ofSeconds(1).toNanos();
 
+    /** At most one warning in this time. */
+    private static final long WARNING_INTERVAL = Duration.ofMinutes(1).toNanos();
+
     private final SpanExporter exporter;
+    private final LongSupplier nanoTime;
     private final LongAdder dropped = new LongAdder();
 
     private final ReentrantLock lock = new ReentrantLock();
@@ -57,9 +63,22 @@ final class BackgroundExport implements SpanProcessor {
     /** So many of the accepted spans are exported without waiting for others. */
     private long urgent;
 
+    // Only used by the thread.
+    private boolean everWarned;
+    private long warnedAt;
+    private long droppedBefore;
+
     /** Starts the thread, which never ends, but does not keep the process alive. */
     BackgroundExport(SpanExporter exporter) {
+        this(exporter, System::nanoTime);
+    }
+
+    /**
+     * @param nanoTime decides when a warning is logged again
+     */
+    BackgroundExport(SpanExporter exporter, LongSupplier nanoTime) {
         this.exporter = exporter;
+        this.nanoTime = nanoTime;
         Thread.ofPlatform().daemon().name("dm-server-span-export").start(this::run);
     }
 
@@ -128,12 +147,26 @@ final class BackgroundExport implements SpanProcessor {
                 if (!export(batch)) {
                     dropped.add(batch.size());
                 }
+                warnIfDropped();
                 end(batch.size());
             }
         } catch (InterruptedException e) {
             // Nobody has a reason to do this.
             LOG.error("The export of traces has ended", e);
         }
+    }
+
+    /** Only with the number: the reason could contain the address or the response. */
+    private void warnIfDropped() {
+        long count = dropped() - droppedBefore;
+        long now = nanoTime.getAsLong();
+        if (count == 0 || (everWarned && now - warnedAt < WARNING_INTERVAL)) {
+            return;
+        }
+        LOG.warn("{} spans have not been exported and are lost", count);
+        everWarned = true;
+        warnedAt = now;
+        droppedBefore += count;
     }
 
     private List<ReadableSpan> nextBatch() throws InterruptedException {
@@ -165,7 +198,7 @@ final class BackgroundExport implements SpanProcessor {
                     .isSuccess();
         } catch (RuntimeException | Error e) {
             // The thread has to go on.
-            LOG.debug("Exporting traces has failed", e);
+            LOG.debug("Exporting traces has failed: {}", e.getClass().getName());
             return false;
         }
     }

@@ -25,6 +25,8 @@ import org.slf4j.Marker;
  *   <li>All output of the Kafka client. It logs the parameters of its producers at INFO, and
  *       servers and topics in warnings and errors. The Kafka sink itself reports why a delivery
  *       failed.
+ *   <li>All output of the exporter of OpenTelemetry. It logs the responses of the collector and its
+ *       address. {@link BackgroundExport} itself reports how many spans were dropped.
  *   <li>What the clients of Redis and ETCD log below ERROR while they connect again. It is repeated
  *       as long as the dependency does not work, which the nodes themselves log, and contains
  *       addresses.
@@ -39,15 +41,24 @@ final class QuietLoggers extends TurboFilter {
                     // Also io.grpc.netty.shaded
                     "io.grpc.netty", "io.lettuce", "org.apache.coyote", "org.apache.tomcat");
 
+    /**
+     * The loggers that write addresses or attempts to connect. In the case of ETCD, these are all
+     * that the client has: each of its classes logs with its own name, and only about attempts that
+     * are repeated or addresses that cannot be resolved.
+     */
     private static final List<String> CONNECTING =
             List.of(
                     "io.lettuce.core.protocol.ConnectionWatchdog",
                     "io.lettuce.core.protocol.ReconnectionHandler",
-                    "io.lettuce.core.cluster",
+                    "io.lettuce.core.cluster.ClusterTopologyRefreshScheduler",
+                    "io.lettuce.core.cluster.RedisClusterClient",
+                    "io.lettuce.core.cluster.topology.DefaultClusterTopologyRefresh",
                     "io.etcd.jetcd",
                     "io.grpc.internal.ManagedChannelImpl");
 
-    private static final String KAFKA = "org.apache.kafka";
+    /** Their errors contain addresses or the content of responses, too. */
+    private static final List<String> SILENT =
+            List.of("org.apache.kafka", "io.opentelemetry.exporter");
 
     private static final String ACCEPTOR = "org.apache.tomcat.util.net.Acceptor";
 
@@ -93,7 +104,7 @@ final class QuietLoggers extends TurboFilter {
         boolean isConnecting = !level.isGreaterOrEqual(Level.ERROR) && isOneOf(CONNECTING, name);
         return hasContent
                         || isConnecting
-                        || name.startsWith(KAFKA)
+                        || isOneOf(SILENT, name)
                         || isClosedOnPurpose(logger, failure)
                 ? FilterReply.DENY
                 : FilterReply.NEUTRAL;
