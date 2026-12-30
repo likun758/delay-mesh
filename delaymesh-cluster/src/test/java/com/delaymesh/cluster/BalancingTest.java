@@ -33,6 +33,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.AfterEach;
@@ -148,10 +150,47 @@ class BalancingTest {
         Await.until(
                 "not ready",
                 () -> a.module.admin().snapshot().nodes().getLast().status().equals("not_ready"));
-        // The check that is running may have taken its state just before.
-        Await.until("the Controller uses the new state", () -> readyNodes(a, 1) == 1);
+        assertEquals(1, readyNodes(a, 1));
         assertEquals(1, readyNodes(a, 2));
         assertEquals(1, ring().version());
+    }
+
+    /** An administrator who has just seen the number must not be told an earlier one. */
+    @Test
+    void aReductionIsNotJudgedByAnOlderState() throws Exception {
+        TestNode a = startFirst();
+        cluster.awaitUpToDate();
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch released = new CountDownLatch(1);
+        // The Controller reads the time right after the state.
+        cluster.readingTime =
+                () -> {
+                    if (Thread.currentThread().getName().contains("controller")) {
+                        entered.countDown();
+                        Await.until("the test goes on", () -> released.getCount() == 0);
+                    }
+                };
+        FutureTask<Integer> request = new FutureTask<>(() -> readyNodes(a, 3));
+        try {
+            cluster.put("1", cluster.timeWheels().get("1"));
+            Await.until("a check has begun", () -> entered.getCount() == 0);
+            a.module.membership().updateStatus(NodeStatus.NOT_READY);
+            Await.until(
+                    "not ready",
+                    () ->
+                            a.module
+                                    .admin()
+                                    .snapshot()
+                                    .nodes()
+                                    .getFirst()
+                                    .status()
+                                    .equals("not_ready"));
+            Thread waiting = Thread.ofPlatform().daemon().start(request);
+            Await.until("the request", () -> waiting.getState() == Thread.State.TIMED_WAITING);
+        } finally {
+            released.countDown();
+        }
+        assertEquals(0, request.get(10, TimeUnit.SECONDS));
     }
 
     /** Returns the number of ready nodes with which the Controller rejects the request. */

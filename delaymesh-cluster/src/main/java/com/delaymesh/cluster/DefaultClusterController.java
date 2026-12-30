@@ -168,6 +168,9 @@ final class DefaultClusterController implements ClusterController {
             return true;
         }
         runner = Thread.currentThread();
+        // Before the state: a request must not be judged by a state that is older than itself. A
+        // later one is executed by the next check, which it has asked for.
+        ShrinkRequest request = shrinkRequests.peek();
         ClusterState state = reader.current();
         // Read after the state: whoever sees that nodes are missing because of an interruption also
         // has to know about the interruption.
@@ -190,7 +193,7 @@ final class DefaultClusterController implements ClusterController {
             compare(state);
         }
         reportLosses(state);
-        boolean complete = compared && !closed.get() && work(state);
+        boolean complete = compared && !closed.get() && work(state, request);
         scheduleDeadline(complete);
         return true;
     }
@@ -199,14 +202,15 @@ final class DefaultClusterController implements ClusterController {
      * Does what is necessary now, the most important things first. Before the first comparison is
      * complete, nothing may be done: a cluster that cannot be read could be mistaken for a new one.
      *
+     * @param request the next one to reduce the number of time wheels, or null
      * @return whether nothing had to be left out because of a failure
      */
-    private boolean work(ClusterState state) {
+    private boolean work(ClusterState state, ShrinkRequest request) {
         saveMissing(state);
         retirement.begin(state, metadata);
         return repair(state)
                 && replaceLeaders(state)
-                && shrink(state)
+                && shrink(state, request)
                 && distribute(state)
                 && retire(state);
     }
@@ -557,12 +561,12 @@ final class DefaultClusterController implements ClusterController {
     }
 
     /**
-     * Executes the next request. The others wait until the state shows the result.
+     * Executes a request. The others wait until the state shows the result.
      *
+     * @param request may be null
      * @return whether to go on
      */
-    private boolean shrink(ClusterState state) {
-        ShrinkRequest request = shrinkRequests.peek();
+    private boolean shrink(ClusterState state, ShrinkRequest request) {
         if (request == null || !memory.unseen().isEmpty()) {
             return true;
         }
