@@ -161,9 +161,14 @@ public final class InMemoryEtcd {
         }
     }
 
-    synchronized void addWatch(InMemoryWatch watch, long fromRevision) {
+    /** Returns false if the revision before has not been reached yet. */
+    synchronized boolean addWatch(InMemoryWatch watch, long fromRevision) {
+        if (revision < fromRevision - 1) {
+            return false;
+        }
         history.stream().filter(change -> change.revision() >= fromRevision).forEach(watch::add);
         watches.add(watch);
+        return true;
     }
 
     synchronized void removeWatch(InMemoryWatch watch) {

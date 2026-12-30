@@ -152,6 +152,39 @@ class EtcdMirrorTest {
         restored.close();
     }
 
+    /** A watch from a later revision would wait until the older ETCD gets there. */
+    @Test
+    void acceptsAnOlderEtcdBetweenReadingAndWatching() throws Exception {
+        etcd.put("a", "1");
+        etcd.put("b", "1");
+        InMemoryEtcd backup = new InMemoryEtcd();
+        backup.put("a", "0");
+        InMemoryEtcdStore restored = backup.open();
+        EtcdStore switching =
+                new DelegatingStore(store) {
+                    private boolean read;
+
+                    @Override
+                    EtcdStore target() {
+                        return read ? restored : store;
+                    }
+
+                    @Override
+                    public EtcdSnapshot readAll() {
+                        EtcdSnapshot result = super.readAll();
+                        read = true;
+                        return result;
+                    }
+                };
+        try (EtcdMirror other = EtcdMirror.create(switching)) {
+            other.addListener(listener);
+            other.start();
+            listener.next(
+                    update -> update.connected() && update.current().equals(backup.snapshot()));
+        }
+        restored.close();
+    }
+
     @Test
     void keepsTheLastValidContent() throws Exception {
         long valid = etcd.put(EtcdKeys.RING, RING);
