@@ -144,6 +144,12 @@ class ControllerTest {
         TestNode former = cluster.start("a");
         cluster.awaitFirstTimeWheels();
         TestNode next = cluster.start("b");
+        // Otherwise, the Controller could rightly write them after the test has begun to record.
+        Await.until(
+                "the Followers are chosen",
+                () ->
+                        cluster.timeWheels().values().stream()
+                                .allMatch(timeWheel -> "b".equals(timeWheel.follower())));
         CountDownLatch writing = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         List<String> written = new CopyOnWriteArrayList<>();
