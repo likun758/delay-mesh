@@ -111,7 +111,11 @@ final class DefaultClusterModule implements ClusterModule {
         config.requireValid();
         // One for both, because they are connected to the same ETCD.
         DependencyObserver observer =
-                new DependencyObserver("etcd", DependencyFailures::isOfEtcd, metrics);
+                new DependencyObserver(
+                        "etcd",
+                        DependencyFailures::isOfEtcd,
+                        DependencyFailures::isAnswerOfEtcd,
+                        metrics);
         return new DefaultClusterModule(
                 config,
                 connect(etcd, config.clusterName(), observer),

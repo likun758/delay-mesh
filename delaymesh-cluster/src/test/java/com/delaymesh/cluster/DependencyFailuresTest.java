@@ -18,18 +18,27 @@ import org.slf4j.event.Level;
 class DependencyFailuresTest {
 
     @Test
-    void aMissingLeaseIsNoFailureOfEtcd() {
-        assertFalse(
-                DependencyFailures.isOfEtcd(
-                        new EtcdUnavailableException(
-                                "missing", Status.NOT_FOUND.asRuntimeException())));
+    void aMissingLeaseIsAnAnswerOfEtcd() {
+        EtcdUnavailableException missing =
+                new EtcdUnavailableException("missing", Status.NOT_FOUND.asRuntimeException());
+        assertTrue(DependencyFailures.isAnswerOfEtcd(missing));
+        assertFalse(DependencyFailures.isOfEtcd(missing));
 
-        assertTrue(DependencyFailures.isOfEtcd(new EtcdTimeoutException("no answer", null)));
-        assertTrue(
-                DependencyFailures.isOfEtcd(
-                        new EtcdUnavailableException(
-                                "closed", Status.UNAVAILABLE.asRuntimeException())));
-        assertFalse(DependencyFailures.isOfEtcd(new IllegalStateException("closed")));
+        for (RuntimeException failure :
+                new RuntimeException[] {
+                    new EtcdTimeoutException("no answer", null),
+                    new EtcdUnavailableException("closed", Status.UNAVAILABLE.asRuntimeException())
+                }) {
+            assertTrue(DependencyFailures.isOfEtcd(failure));
+            assertFalse(DependencyFailures.isAnswerOfEtcd(failure));
+        }
+    }
+
+    @Test
+    void aClosedStoreSaysNothingAboutEtcd() {
+        IllegalStateException closed = new IllegalStateException("the store is closed");
+        assertFalse(DependencyFailures.isOfEtcd(closed));
+        assertFalse(DependencyFailures.isAnswerOfEtcd(closed));
     }
 
     @Test

@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
@@ -51,6 +52,7 @@ class DependencyObserverTest {
             new DependencyObserver(
                     "redis",
                     Unavailable.class::isInstance,
+                    NoSuchElementException.class::isInstance,
                     metrics,
                     () -> Duration.ofSeconds(now).toNanos());
 
@@ -88,12 +90,24 @@ class DependencyObserverTest {
     void anAnswerIsNoFailure() {
         behavior =
                 () -> {
-                    throw new IllegalArgumentException("an answer");
+                    throw new NoSuchElementException("an answer");
                 };
 
-        assertThrows(IllegalArgumentException.class, () -> store.findState("1"));
+        assertThrows(NoSuchElementException.class, () -> store.findState("1"));
 
         assertEquals(List.of("redis find_state success 0"), calls);
+    }
+
+    @Test
+    void whatSaysNothingAboutTheDependencyIsNotMeasured() {
+        behavior =
+                () -> {
+                    throw new IllegalStateException("closed");
+                };
+
+        assertThrows(IllegalStateException.class, () -> store.findState("1"));
+
+        assertEquals(List.of(), calls);
     }
 
     @Test

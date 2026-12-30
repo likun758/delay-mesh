@@ -14,10 +14,15 @@ final class DependencyFailures {
 
     private DependencyFailures() {}
 
-    /** Returns whether ETCD does not work. That a lease does not exist is an answer of it. */
+    /** Returns whether ETCD does not work. */
     static boolean isOfEtcd(Throwable failure) {
+        return failure instanceof EtcdException && !isAnswerOfEtcd(failure);
+    }
+
+    /** Returns whether ETCD has answered that something does not exist, such as a lease. */
+    static boolean isAnswerOfEtcd(Throwable failure) {
         return failure instanceof EtcdException
-                && Status.fromThrowable(failure).getCode() != Status.Code.NOT_FOUND;
+                && Status.fromThrowable(failure).getCode() == Status.Code.NOT_FOUND;
     }
 
     /**

@@ -92,7 +92,11 @@ final class Node {
         DelayMeshMetrics metrics =
                 new InstalledSinkTypes(nodeMetrics.modules(), sinks::isInstalled);
         StoragePlugin storage =
-                new DependencyObserver(redis.type(), Node::isFailureOfStorage, metrics)
+                new DependencyObserver(
+                                redis.type(),
+                                Node::isFailureOfStorage,
+                                StaleEpochException.class::isInstance,
+                                metrics)
                         .observe(StoragePlugin.class, redis, Set.of("type", "init", "close"));
         // The time wheels and the delivery need each other. No message is due before this node has
         // become a Leader, which is long after both have been created.

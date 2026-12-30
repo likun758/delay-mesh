@@ -15,6 +15,7 @@ import com.delaymesh.common.TimeWheelLifecycle;
 import com.delaymesh.observability.DelayMeshMetrics;
 import com.delaymesh.observability.DependencyObserver;
 import com.delaymesh.server.RecordedLogs.Entry;
+import com.delaymesh.spi.storage.StaleEpochException;
 import com.delaymesh.spi.storage.StoragePlugin;
 import com.delaymesh.spi.storage.StorageUnavailableException;
 import com.delaymesh.spi.storage.TimeWheelMeta;
@@ -187,6 +188,7 @@ class EventLogTest {
                 new DependencyObserver(
                                 "redis",
                                 StorageUnavailableException.class::isInstance,
+                                StaleEpochException.class::isInstance,
                                 DelayMeshMetrics.NOOP)
                         .observe(StoragePlugin.class, storage, Set.of());
         storage.failNext(Operation.LOAD_META, Fault.UNAVAILABLE, 3);
@@ -216,5 +218,34 @@ class EventLogTest {
         assertEquals(1, recoveries.size());
         assertEquals(Level.WARN, recoveries.getFirst().level());
         assertEquals("redis", recoveries.getFirst().field("dependency"));
+    }
+
+    /** A closed store throws such an exception without asking the dependency. */
+    @Test
+    void onlyAnAnswerEndsAnOutage() {
+        AtomicReference<RuntimeException> next = new AtomicReference<>();
+        Runnable observed =
+                new DependencyObserver(
+                                "redis",
+                                StorageUnavailableException.class::isInstance,
+                                StaleEpochException.class::isInstance,
+                                DelayMeshMetrics.NOOP)
+                        .observe(
+                                Runnable.class,
+                                () -> {
+                                    throw next.get();
+                                },
+                                Set.of());
+
+        next.set(new StorageUnavailableException("a failure of the test", null));
+        assertThrows(StorageUnavailableException.class, observed::run);
+        next.set(new IllegalStateException("closed"));
+        assertThrows(IllegalStateException.class, observed::run);
+        assertEquals(1, logs.of("dependency.unavailable").size());
+        assertEquals(List.of(), logs.of("dependency.recovered"));
+
+        next.set(new StaleEpochException("1", 2, 3));
+        assertThrows(StaleEpochException.class, observed::run);
+        assertEquals(1, logs.of("dependency.recovered").size());
     }
 }
