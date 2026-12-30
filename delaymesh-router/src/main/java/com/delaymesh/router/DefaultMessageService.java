@@ -124,7 +124,7 @@ final class DefaultMessageService implements MessageService {
     }
 
     /** A malformed ID does not belong to any message. */
-    private static Optional<MessageRef> parse(String messageId) {
+    static Optional<MessageRef> parse(String messageId) {
         try {
             return Optional.of(MessageRef.parse(messageId));
         } catch (IllegalArgumentException e) {
@@ -132,7 +132,8 @@ final class DefaultMessageService implements MessageService {
         }
     }
 
-    private static <T> T guarded(Supplier<T> request) {
+    /** Converts exceptions that nobody expects, and logs them without their message. */
+    static <T> T guarded(Supplier<T> request) {
         try {
             return request.get();
         } catch (DelayMeshException | UnsupportedSinkException e) {

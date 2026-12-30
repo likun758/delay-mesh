@@ -3,6 +3,7 @@
 
 package com.delaymesh.rpc;
 
+import com.delaymesh.common.ClusterAdmin;
 import java.io.IOException;
 
 /** Executes the operations that other nodes send to this one. */
@@ -14,7 +15,16 @@ public interface RpcServer extends AutoCloseable {
      * @param operations executes the requests; called in virtual threads
      */
     static RpcServer create(int port, LeaderOperations operations) {
-        return new GrpcRpcServer(port, operations);
+        return new GrpcRpcServer(port, operations, null);
+    }
+
+    /**
+     * Creates a server that also accepts requests to the Controller.
+     *
+     * @param admin executes them; it rejects them while this node is not the Controller
+     */
+    static RpcServer create(int port, LeaderOperations operations, ClusterAdmin admin) {
+        return new GrpcRpcServer(port, operations, admin);
     }
 
     /**

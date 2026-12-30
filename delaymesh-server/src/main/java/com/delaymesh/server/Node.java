@@ -3,9 +3,12 @@
 
 package com.delaymesh.server;
 
+import com.delaymesh.api.AccessTokens;
+import com.delaymesh.api.ApiAccess;
 import com.delaymesh.cluster.ClusterMembership;
 import com.delaymesh.cluster.ClusterModule;
 import com.delaymesh.cluster.etcd.NodeStatus;
+import com.delaymesh.common.AdminService;
 import com.delaymesh.common.ClusterAdmin;
 import com.delaymesh.common.MessageService;
 import com.delaymesh.delivery.DeliveryEngine;
@@ -15,6 +18,7 @@ import com.delaymesh.observability.DependencyObserver;
 import com.delaymesh.router.RouterModule;
 import com.delaymesh.rpc.LeaderClients;
 import com.delaymesh.rpc.RpcServer;
+import com.delaymesh.spi.storage.MessageQueries;
 import com.delaymesh.spi.storage.StaleEpochException;
 import com.delaymesh.spi.storage.StorageException;
 import com.delaymesh.spi.storage.StoragePlugin;
@@ -47,6 +51,7 @@ final class Node {
     private final DeliveryEngine delivery;
     private final ClusterModule cluster;
     private final RouterModule router;
+    private final Clock clock;
     private final RequestGate gate = new RequestGate();
     private GenericApplicationContext context;
 
@@ -56,13 +61,15 @@ final class Node {
             Readiness readiness,
             DeliveryEngine delivery,
             ClusterModule cluster,
-            RouterModule router) {
+            RouterModule router,
+            Clock clock) {
         this.settings = settings;
         this.metrics = metrics;
         this.readiness = readiness;
         this.delivery = delivery;
         this.cluster = cluster;
         this.router = router;
+        this.clock = clock;
     }
 
     /**
@@ -76,6 +83,9 @@ final class Node {
             SettingsSource source,
             Readiness readiness,
             Resources resources) {
+        // Before a port is open, and before the node waits for others.
+        warnIfOpen(settings.access().business(), "The business API", ServerSettings.API_TOKENS);
+        warnIfOpen(settings.access().admin(), "The admin API", ServerSettings.ADMIN_TOKENS);
         Clock clock = Clock.systemUTC();
         // First, because the modules use it from their creation until they are closed.
         Tracing tracing =
@@ -91,13 +101,26 @@ final class Node {
         sinks.load(source, clusterName, clock);
         DelayMeshMetrics metrics =
                 new InstalledSinkTypes(nodeMetrics.modules(), sinks::isInstalled);
-        StoragePlugin storage =
+        DependencyObserver observer =
                 new DependencyObserver(
-                                redis.type(),
-                                Node::isFailureOfStorage,
-                                StaleEpochException.class::isInstance,
-                                metrics)
-                        .observe(StoragePlugin.class, redis, Set.of("type", "init", "close"));
+                        redis.type(),
+                        Node::isFailureOfStorage,
+                        StaleEpochException.class::isInstance,
+                        metrics);
+        StoragePlugin observed =
+                observer.observe(
+                        StoragePlugin.class, redis, Set.of("type", "init", "close", "queries"));
+        MessageQueries queries =
+                observer.observe(MessageQueries.class, redis.queries().orElseThrow(), Set.of());
+        ListIndexRepair indexRepair =
+                resources.add(
+                        "the repair of the list", new ListIndexRepair(observed, queries, clock));
+        indexRepair.start();
+        ListIndexQueue indexQueue =
+                resources.add(
+                        "the index of the list", new ListIndexQueue(queries, indexRepair::missing));
+        indexQueue.start();
+        StoragePlugin storage = IndexedStorage.of(observed, queries, indexQueue::offer);
         // The time wheels and the delivery need each other. No message is due before this node has
         // become a Leader, which is long after both have been created.
         AtomicReference<DeliveryEngine> handler = new AtomicReference<>();
@@ -129,7 +152,7 @@ final class Node {
                                 settings.cluster(),
                                 settings.etcd(),
                                 storage,
-                                List.of(timeWheels, delivery),
+                                List.of(timeWheels, delivery, indexRepair),
                                 metrics,
                                 clock));
         LeaderClients clients =
@@ -149,7 +172,7 @@ final class Node {
         resources
                 .add("the storage monitor", new StorageMonitor(storage))
                 .start(available -> reportStorage(available, readiness, cluster));
-        return new Node(settings, nodeMetrics, readiness, delivery, cluster, router);
+        return new Node(settings, nodeMetrics, readiness, delivery, cluster, router, clock);
     }
 
     /** That the epoch of a write is over is an answer of the storage. */
@@ -172,6 +195,9 @@ final class Node {
         context = target;
         target.registerBean(Node.class, () -> this);
         target.registerBean(MessageService.class, router::messageService);
+        target.registerBean(AdminService.class, () -> router.adminService(cluster.admin()));
+        target.registerBean(ApiAccess.class, settings::access);
+        target.registerBean(Clock.class, () -> clock);
         target.registerBean(Readiness.class, () -> readiness);
         target.registerBean(NodeMetrics.class, () -> metrics);
         target.registerBean(
@@ -195,7 +221,10 @@ final class Node {
         RpcServer rpc =
                 resources.add(
                         "the port for other nodes",
-                        RpcServer.create(settings.cluster().grpcPort(), router.localOperations()));
+                        RpcServer.create(
+                                settings.cluster().grpcPort(),
+                                router.localOperations(),
+                                cluster.admin()));
         try {
             rpc.start();
         } catch (IOException e) {
@@ -220,10 +249,11 @@ final class Node {
         // Once more, so that it is closed first: this node keeps working until its time wheels run
         // on others. The first closing counts.
         resources.add("the handover of the time wheels", handover);
-        if (settings.hasUnsupportedTokens()) {
-            LOG.warn(
-                    "{} has no effect yet: the API accepts all requests",
-                    ServerSettings.API_TOKENS);
+    }
+
+    private static void warnIfOpen(AccessTokens tokens, String api, String setting) {
+        if (!tokens.areRequired()) {
+            LOG.warn("{} accepts all requests, because {} is not set", api, setting);
         }
     }
 

@@ -105,7 +105,7 @@ final class Fixture implements TimeWheelRegistry, SinkRegistry {
     }
 
     LocalLeader localLeader() {
-        return new LocalLeader(storage, cluster, this);
+        return new LocalLeader(storage, cluster, this, clock);
     }
 
     LeaderGateway gateway() {

@@ -129,11 +129,81 @@ final class RedisLink {
     /** Reads values that may be many, in one round trip and without holding up other operations. */
     <T> List<T> scan(List<RedisRequest<T>> requests) {
         RedisSession current = session();
-        List<T> results = readAll(current, current.scan(), requests, SCAN_TIMEOUTS);
+        return readMany(current, current.scan(), requests);
+    }
+
+    /** Like {@link #scan}, for the queries of administrators. */
+    <T> List<T> query(List<RedisRequest<T>> requests) {
+        RedisSession current = session();
+        return readMany(current, current.queries(), requests);
+    }
+
+    private <T> List<T> readMany(
+            RedisSession current,
+            StatefulConnection<String, String> connection,
+            List<RedisRequest<T>> requests) {
+        List<T> results = readAll(current, connection, requests, SCAN_TIMEOUTS);
         if (!requests.isEmpty()) {
-            resetter.onAnswer(current.scan(), requests.getFirst());
+            resetter.onAnswer(connection, requests.getFirst());
         }
         return results;
+    }
+
+    /** The keys and the values for one run of a script. */
+    record ScriptCall(List<String> keys, List<String> values) {}
+
+    /**
+     * Runs a script several times in one round trip, on the connection for queries. The calls can
+     * have keys in different slots. If this fails, some of them may have been executed.
+     *
+     * @param readOnly whether the script changes nothing
+     */
+    List<ScriptReply> runQueries(RedisScript script, List<ScriptCall> calls, boolean readOnly) {
+        RedisSession current = session();
+        List<RedisRequest<List<Object>>> requests =
+                calls.stream()
+                        .map(call -> RedisRequest.evalsha(script, call.keys(), call.values()))
+                        .toList();
+        dispatch(current.queries(), requests);
+        long deadline = deadline();
+        List<ScriptReply> replies = new ArrayList<>(calls.size());
+        for (int i = 0; i < calls.size(); i++) {
+            RedisRequest<List<Object>> request = requests.get(i);
+            try {
+                replies.add(
+                        awaitOrLoad(current.queries(), script, calls.get(i), request, deadline));
+            } catch (InterruptedException | ExecutionException | TimeoutException e) {
+                requests.forEach(RedisRequest::cancel);
+                if (e instanceof TimeoutException) {
+                    resetter.onTimeout(current.queries(), request, SCAN_TIMEOUTS);
+                }
+                throw failure(current, request, e, readOnly);
+            }
+        }
+        if (!requests.isEmpty()) {
+            resetter.onAnswer(current.queries(), requests.getFirst());
+        }
+        return replies;
+    }
+
+    private static ScriptReply awaitOrLoad(
+            StatefulConnection<String, String> connection,
+            RedisScript script,
+            ScriptCall call,
+            RedisRequest<List<Object>> request,
+            long deadline)
+            throws InterruptedException, ExecutionException, TimeoutException {
+        try {
+            return new ScriptReply(await(request, deadline));
+        } catch (ExecutionException e) {
+            if (!(e.getCause() instanceof RedisNoScriptException)) {
+                throw e;
+            }
+            RedisRequest<List<Object>> withText =
+                    RedisRequest.eval(script, call.keys(), call.values());
+            dispatch(connection, List.of(withText));
+            return new ScriptReply(await(withText, deadline));
+        }
     }
 
     /** Executes a command that changes something. */
@@ -239,9 +309,10 @@ final class RedisLink {
         if (cause instanceof RedisCommandExecutionException) {
             ErrorReply error = ErrorReply.parse(cause.getMessage());
             if (error.code().equals("READONLY")) {
-                // The one for scans would return old data.
+                // Those that only read would return old data.
                 resetter.onReplica(current.main(), request);
                 resetter.onReplica(current.scan(), request);
+                resetter.onReplica(current.queries(), request);
             }
             // Without the cause: its message could contain arguments of the command.
             return newException(

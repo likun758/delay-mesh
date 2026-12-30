@@ -12,6 +12,10 @@ info:
     - Paths that do not exist, methods that are not allowed and content types that are not supported
       lead to 404, 405 and 415 with an `ErrorResponse` and the code `INVALID_ARGUMENT`.
     - Messages are delivered at least once.
+    - `/api/v1` and `/admin/v1` are on different ports. Each has its own tokens, which are only
+      required if the server has been configured with some. Without a valid one, every path of the
+      API leads to 401 with the code `UNAUTHORIZED`.
+    - Web pages of the configured origins can use `/admin/v1`.
   license:
     name: Apache-2.0
     url: https://www.apache.org/licenses/LICENSE-2.0.txt
@@ -20,11 +24,16 @@ servers:
 tags:
   - name: Messages
     description: Submit, find and cancel messages
+  - name: Admin
+    description: What administrators can see and change, on the management port
 paths:
   /api/v1/messages:
     post:
       tags: [Messages]
       operationId: submitMessage
+      security:
+        - {}
+        - BusinessToken: []
       summary: Submit a message
       description: |
         The message has been stored durably when this returns 201 or 200.
@@ -78,6 +87,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '413':
           description: 'The body or the payload is too large: `PAYLOAD_TOO_LARGE`.'
           headers:
@@ -114,6 +125,9 @@ paths:
     get:
       tags: [Messages]
       operationId: getMessage
+      security:
+        - {}
+        - BusinessToken: []
       summary: Find a message
       parameters:
         - $ref: '#/components/parameters/MessageId'
@@ -128,6 +142,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Message'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/MessageNotFound'
         '500':
@@ -137,6 +153,9 @@ paths:
     delete:
       tags: [Messages]
       operationId: cancelMessage
+      security:
+        - {}
+        - BusinessToken: []
       summary: Cancel a message
       description: Only a message with the status `pending` can be cancelled.
       parameters:
@@ -152,6 +171,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Message'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/MessageNotFound'
         '409':
@@ -169,7 +190,369 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/Unavailable'
+  /admin/v1/messages:
+    get:
+      tags: [Admin]
+      operationId: listMessages
+      security:
+        - {}
+        - AdminToken: []
+      summary: List messages
+      description: |
+        Returns messages in descending order of `deliver_at`. New messages can appear a moment
+        later, except in a list with the status `failed`, which is always complete.
+
+        A page can have fewer messages than `limit`, or none, although `has_more` is true: only a
+        limited number of messages is examined for each request. Continue with `next_cursor`.
+      parameters:
+        - name: from
+          in: query
+          required: false
+          description: |
+            The first `deliver_at`, inclusive. 24 hours ago by default, or that of the first page
+            if there is a `cursor`.
+          schema:
+            type: integer
+            format: int64
+        - name: to
+          in: query
+          required: false
+          description: |
+            The last `deliver_at`, exclusive, at most 7 days after `from`. In 24 hours by default,
+            or that of the first page if there is a `cursor`.
+          schema:
+            type: integer
+            format: int64
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/MessageStatus'
+        - name: sink_type
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: business_tag
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          description: How many messages to return at most, from 1 to 100. It can change between pages.
+          schema:
+            type: integer
+            format: int32
+            default: 20
+        - name: cursor
+          in: query
+          required: false
+          description: |
+            The `next_cursor` of the page before. `from` and `to` can be omitted then. All other
+            parameters except `limit` have to be the same as for the first page.
+          schema:
+            type: string
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: A page of the list.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            X-DelayMesh-Unsupported:
+              $ref: '#/components/headers/Unsupported'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageList'
+        '400':
+          description: 'A parameter is invalid: `INVALID_ARGUMENT` or `INVALID_CURSOR`.'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /admin/v1/messages/{message_id}:
+    get:
+      tags: [Admin]
+      operationId: getMessageDetail
+      security:
+        - {}
+        - AdminToken: []
+      summary: Find a message with its most recent deliveries
+      parameters:
+        - $ref: '#/components/parameters/MessageId'
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: The current state of the message.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            X-DelayMesh-Unsupported:
+              $ref: '#/components/headers/Unsupported'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/MessageNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    delete:
+      tags: [Admin]
+      operationId: cancelMessageByAdmin
+      security:
+        - {}
+        - AdminToken: []
+      summary: Cancel a message
+      description: Only a message with the status `pending` can be cancelled.
+      parameters:
+        - $ref: '#/components/parameters/MessageId'
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: The message has been cancelled. This is its new state.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/MessageNotFound'
+        '409':
+          description: |
+            The status does not allow it: `MESSAGE_STATE_CONFLICT`. The error message contains the
+            current status.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /admin/v1/messages/redeliver:
+    post:
+      tags: [Admin]
+      operationId: redeliverMessages
+      security:
+        - {}
+        - AdminToken: []
+      summary: Deliver failed messages again
+      description: |
+        Only messages with the status `failed` can be delivered again. Each one is processed
+        independently of the others.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        description: At most 16 KB.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RedeliverRequest'
+      responses:
+        '200':
+          description: What has happened to each message.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RedeliverResponse'
+        '400':
+          description: 'The request is invalid: `INVALID_ARGUMENT`.'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          description: 'The body is larger than 16 KB: `PAYLOAD_TOO_LARGE`.'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '415':
+          description: 'The content type is not `application/json`: `INVALID_ARGUMENT`.'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /admin/v1/timewheels:
+    get:
+      tags: [Admin]
+      operationId: listTimeWheels
+      security:
+        - {}
+        - AdminToken: []
+      summary: List the time wheels
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: All time wheels, as far as this node knows them.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeWheelList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /admin/v1/timewheels/shrink:
+    post:
+      tags: [Admin]
+      operationId: shrinkTimeWheels
+      security:
+        - {}
+        - AdminToken: []
+      summary: Reduce the number of time wheels
+      description: |
+        Takes surplus time wheels out of service after nodes have been removed for good. They are
+        deleted once all of their messages have been delivered or have expired. Repeating the
+        request is always safe.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        description: At most 16 KB.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShrinkRequest'
+      responses:
+        '200':
+          description: The time wheels that have been chosen.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShrinkResponse'
+        '400':
+          description: 'The request is invalid: `INVALID_ARGUMENT`.'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: |
+            The number of nodes that are ready is a different one: `NODE_COUNT_MISMATCH`. The error
+            message contains it. Nothing has been changed.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: 'The body is larger than 16 KB: `PAYLOAD_TOO_LARGE`.'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '415':
+          description: 'The content type is not `application/json`: `INVALID_ARGUMENT`.'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /admin/v1/cluster:
+    get:
+      tags: [Admin]
+      operationId: getCluster
+      security:
+        - {}
+        - AdminToken: []
+      summary: Show the nodes of the cluster
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: The cluster, as far as this node knows it.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cluster'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
 components:
+  securitySchemes:
+    BusinessToken:
+      type: http
+      scheme: bearer
+      description: One of the tokens in `DELAYMESH_API_TOKENS`.
+    AdminToken:
+      type: http
+      scheme: bearer
+      description: One of the tokens in `DELAYMESH_ADMIN_TOKENS`.
   parameters:
     IdempotencyKey:
       name: Idempotency-Key
@@ -206,12 +589,35 @@ components:
       required: true
       schema:
         type: string
+    Authenticate:
+      description: Always `Bearer`.
+      required: true
+      schema:
+        type: string
+    Unsupported:
+      description: |
+        `message-queries` if the storage plugin of the server does not support lists of messages
+        and of their deliveries. They are empty then.
+      required: false
+      schema:
+        type: string
     RetryAfter:
       description: After how many seconds to try again.
       required: true
       schema:
         type: integer
   responses:
+    Unauthorized:
+      description: 'The token is missing or wrong: `UNAUTHORIZED`.'
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        WWW-Authenticate:
+          $ref: '#/components/headers/Authenticate'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
     MessageNotFound:
       description: 'The message does not exist or has expired: `MESSAGE_NOT_FOUND`.'
       headers:
@@ -358,3 +764,199 @@ components:
         request_id:
           type: string
           description: The same as the header `X-Request-Id`.
+    MessageList:
+      type: object
+      required: [items, next_cursor, has_more]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Message'
+        next_cursor:
+          type: string
+          nullable: true
+          description: Leads to the next page. Do not interpret its content.
+        has_more:
+          type: boolean
+          description: Whether there is a `next_cursor`. The next page can be empty nevertheless.
+    MessageDetail:
+      type: object
+      required: [message, attempts]
+      properties:
+        message:
+          $ref: '#/components/schemas/Message'
+        attempts:
+          type: array
+          description: The most recent deliveries, at most 20, the newest first.
+          items:
+            $ref: '#/components/schemas/Attempt'
+    Attempt:
+      type: object
+      required: [attempt, started_at, finished_at, result, error_code, error_summary]
+      properties:
+        attempt:
+          type: integer
+          format: int32
+          description: The number of the delivery, starting at 1.
+        started_at:
+          type: integer
+          format: int64
+          nullable: true
+          description: '`null` if the delivery was interrupted, for example because a node failed.'
+        finished_at:
+          type: integer
+          format: int64
+        result:
+          type: string
+          description: '`success`, `retry`, `failed` or `interrupted`.'
+        error_code:
+          type: string
+          nullable: true
+        error_summary:
+          type: string
+          nullable: true
+    RedeliverRequest:
+      type: object
+      required: [message_ids]
+      properties:
+        message_ids:
+          type: array
+          description: 1 to 100 IDs without duplicates.
+          items:
+            type: string
+    RedeliverResponse:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          description: One result for each message, in the order of the request.
+          items:
+            $ref: '#/components/schemas/RedeliverResult'
+    RedeliverResult:
+      type: object
+      required: [message_id, result, error_code]
+      properties:
+        message_id:
+          type: string
+        result:
+          type: string
+          enum: [redelivered, rejected]
+        error_code:
+          type: string
+          nullable: true
+          description: |
+            Why the message was rejected: `MESSAGE_NOT_FOUND`, `MESSAGE_STATE_CONFLICT`,
+            `CAPACITY_EXCEEDED`, `LEADER_UNAVAILABLE`, `STORAGE_UNAVAILABLE` or `INTERNAL_ERROR`.
+            After `STORAGE_UNAVAILABLE` and `INTERNAL_ERROR`, it may be delivered again
+            nevertheless.
+    TimeWheelList:
+      type: object
+      required: [updated_at, connected, items]
+      properties:
+        updated_at:
+          type: integer
+          format: int64
+          description: |
+            When the data was up to date: now, or when the connection to ETCD was lost. This does
+            not apply to `pending` and `inflight`, which are always read again.
+        connected:
+          type: boolean
+          description: Whether the node is connected to ETCD.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TimeWheel'
+    TimeWheel:
+      type: object
+      required: [tw_id, leader, follower, epoch, status, lifecycle, pending, inflight]
+      properties:
+        tw_id:
+          type: string
+        leader:
+          type: string
+          nullable: true
+          description: The ID of the node that delivers its messages, `null` if there is none.
+        follower:
+          type: string
+          nullable: true
+          description: The ID of the node that would take over, `null` if there is none.
+        epoch:
+          type: integer
+          format: int64
+          description: Grows whenever the Leader changes.
+        status:
+          type: string
+        lifecycle:
+          type: string
+          description: '`creating`, `active`, `retiring` or `deleting`.'
+        pending:
+          type: integer
+          format: int64
+          nullable: true
+          description: How many messages wait for their delivery, `null` if that cannot be read.
+        inflight:
+          type: integer
+          format: int64
+          nullable: true
+          description: How many messages are being delivered, `null` if that cannot be read.
+    ShrinkRequest:
+      type: object
+      required: [node_count]
+      properties:
+        node_count:
+          type: integer
+          format: int32
+          description: |
+            How many nodes the cluster is supposed to have, at least 1. Has to be equal to the
+            number of nodes that are ready.
+    ShrinkResponse:
+      type: object
+      required: [tw_ids]
+      properties:
+        tw_ids:
+          type: array
+          description: Empty if there is no surplus.
+          items:
+            type: string
+    Cluster:
+      type: object
+      required: [updated_at, connected, controller, nodes]
+      properties:
+        updated_at:
+          type: integer
+          format: int64
+          description: 'When the data was up to date: now, or when the connection to ETCD was lost.'
+        connected:
+          type: boolean
+          description: Whether the node is connected to ETCD.
+        controller:
+          type: string
+          nullable: true
+          description: The ID of the node that manages the time wheels, `null` if there is none.
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClusterNode'
+    ClusterNode:
+      type: object
+      required: [node_id, host, status, started_at, leaders, followers]
+      properties:
+        node_id:
+          type: string
+        host:
+          type: string
+        status:
+          type: string
+          description: '`starting`, `ready`, `not_ready` or `draining`.'
+        started_at:
+          type: integer
+          format: int64
+        leaders:
+          type: integer
+          format: int32
+          description: How many time wheels it is the Leader of.
+        followers:
+          type: integer
+          format: int32
+          description: How many time wheels it would take over.

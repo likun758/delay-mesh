@@ -197,6 +197,14 @@ public interface StoragePlugin extends AutoCloseable {
     /** Deletes the metadata of a time wheel. Does nothing if there is none. */
     void deleteTimeWheel(String twId);
 
+    /**
+     * Returns the queries for administrators, or empty if this plugin does not support them. Called
+     * after {@link #init}, and always returns the same object.
+     */
+    default Optional<MessageQueries> queries() {
+        return Optional.empty();
+    }
+
     /** Releases all resources. The plugin is not used afterwards. */
     @Override
     void close();

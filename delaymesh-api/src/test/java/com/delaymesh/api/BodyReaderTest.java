@@ -19,10 +19,11 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpInputMessage;
 import org.springframework.http.MediaType;
 
-class SubmitMessageReaderTest {
+class BodyReaderTest {
     private static final int LIMIT = 128 * 1024;
 
-    private final SubmitMessageReader reader = new SubmitMessageReader();
+    private final BodyReader<SubmitMessageRequest> reader =
+            new BodyReader<>(SubmitMessageRequest.class, 128, SubmitMessageParser::parse);
     private final HttpHeaders headers = new HttpHeaders();
 
     private SubmitMessageRequest read(InputStream body) throws IOException {
@@ -90,7 +91,7 @@ class SubmitMessageReaderTest {
     }
 
     @Test
-    void onlyReadsSubmissions() {
+    void onlyReadsItsOwnType() {
         assertTrue(reader.canRead(SubmitMessageRequest.class, MediaType.APPLICATION_JSON));
         assertEquals(false, reader.canRead(String.class, MediaType.APPLICATION_JSON));
         assertEquals(false, reader.canWrite(SubmitMessageRequest.class, null));

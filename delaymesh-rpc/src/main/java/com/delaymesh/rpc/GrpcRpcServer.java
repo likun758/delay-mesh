@@ -3,6 +3,7 @@
 
 package com.delaymesh.rpc;
 
+import com.delaymesh.common.ClusterAdmin;
 import io.grpc.Server;
 import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder;
 import io.grpc.netty.shaded.io.netty.channel.EventLoopGroup;
@@ -24,9 +25,13 @@ final class GrpcRpcServer implements RpcServer {
     private final Server server;
     private volatile int port;
 
-    GrpcRpcServer(int port, LeaderOperations operations) {
+    /**
+     * @param admin null to accept no requests to the Controller
+     */
+    GrpcRpcServer(int port, LeaderOperations operations, ClusterAdmin admin) {
         this.port = port;
-        this.server =
+        RequestHandler handler = new RequestHandler(gate);
+        NettyServerBuilder builder =
                 NettyServerBuilder.forPort(port)
                         .bossEventLoopGroup(eventLoops)
                         .workerEventLoopGroup(eventLoops)
@@ -37,8 +42,11 @@ final class GrpcRpcServer implements RpcServer {
                         .permitKeepAliveWithoutCalls(true)
                         .maxInboundMessageSize(RpcLimits.MAX_MESSAGE_BYTES)
                         .intercept(new RequestTracing.Receiver())
-                        .addService(new LeaderService(operations, gate))
-                        .build();
+                        .addService(new LeaderService(operations, handler));
+        if (admin != null) {
+            builder.addService(new ControllerService(admin, handler));
+        }
+        this.server = builder.build();
     }
 
     @Override

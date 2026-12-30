@@ -211,7 +211,7 @@ class FailureIT {
         RedisCommands<String, String> redis = servers.commands(0);
         long before = redis.clientList().lines().count();
         RedisStoragePlugin other = openPlugin();
-        assertEquals(before + 2, redis.clientList().lines().count());
+        assertEquals(before + 3, redis.clientList().lines().count());
         other.close();
         Await.until(
                 "the connections are closed", () -> redis.clientList().lines().count() == before);

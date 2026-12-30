@@ -17,11 +17,13 @@ import com.delaymesh.spi.storage.CancelResult;
 import com.delaymesh.spi.storage.CreateCommand;
 import com.delaymesh.spi.storage.CreateResult;
 import com.delaymesh.spi.storage.MessageState;
+import com.delaymesh.spi.storage.RedeliverResult;
 import com.delaymesh.spi.storage.ScheduleEntry;
 import com.delaymesh.spi.storage.StaleEpochException;
 import com.delaymesh.spi.storage.StoragePlugin;
 import com.delaymesh.spi.storage.StorageTimeoutException;
 import com.delaymesh.spi.storage.StorageUnavailableException;
+import java.time.Clock;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,11 +38,14 @@ final class LocalLeader implements LeaderOperations {
     private final StoragePlugin storage;
     private final ClusterView cluster;
     private final TimeWheelRegistry timeWheels;
+    private final Clock clock;
 
-    LocalLeader(StoragePlugin storage, ClusterView cluster, TimeWheelRegistry timeWheels) {
+    LocalLeader(
+            StoragePlugin storage, ClusterView cluster, TimeWheelRegistry timeWheels, Clock clock) {
         this.storage = storage;
         this.cluster = cluster;
         this.timeWheels = timeWheels;
+        this.clock = clock;
     }
 
     @Override
@@ -75,6 +80,32 @@ final class LocalLeader implements LeaderOperations {
         if (result.type() == CancelResult.Type.CANCELLED) {
             wheel.remove(ref.messageId());
             log("message.cancelled", ref, "The message has been cancelled");
+        }
+        return result;
+    }
+
+    /**
+     * Does not depend on the lifecycle: a failed message keeps its time wheel from being closed.
+     */
+    @Override
+    public RedeliverResult redeliver(MessageRef ref) {
+        TimeWheel wheel = findTimeWheel(ref);
+        if (!wheel.hasCapacity()) {
+            throw rejection(Reason.CAPACITY_EXCEEDED);
+        }
+        RedeliverResult result;
+        try {
+            result = access(wheel, () -> storage.redeliver(ref, wheel.epoch()));
+        } catch (LeaderRejectedException e) {
+            if (e.maybeExecuted()) {
+                // Otherwise it would wait for the next regular check. If it was not executed,
+                // triggering the message has no effect.
+                schedule(wheel, ref, clock.millis());
+            }
+            throw e;
+        }
+        if (result.type() == RedeliverResult.Type.REDELIVERED) {
+            scheduleIfPending(wheel, result.state());
         }
         return result;
     }

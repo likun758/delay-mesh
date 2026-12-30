@@ -13,6 +13,7 @@ import com.delaymesh.spi.MessageRef;
 import com.delaymesh.spi.storage.CancelResult;
 import com.delaymesh.spi.storage.CreateCommand;
 import com.delaymesh.spi.storage.CreateResult;
+import com.delaymesh.spi.storage.RedeliverResult;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -33,6 +34,12 @@ final class TestNodes implements LeaderClients {
     private final Deque<BiFunction<String, CreateCommand, CreateResult>> createAnswers =
             new ArrayDeque<>();
     private final Deque<Function<MessageRef, CancelResult>> cancelAnswers = new ArrayDeque<>();
+
+    /** The answer to every redelivery. */
+    volatile Function<MessageRef, RedeliverResult> redeliverAnswer = notReached();
+
+    /** The answer of the Controller, given the number of nodes. */
+    Function<Integer, List<String>> shrinkAnswer = notReached();
 
     TestNodes onCreate(Function<CreateCommand, CreateResult> answer) {
         createAnswers.add((node, command) -> answer.apply(command));
@@ -79,7 +86,19 @@ final class TestNodes implements LeaderClients {
                 cancellations.add(ref);
                 return cancelAnswers.remove().apply(ref);
             }
+
+            /** May be called by several threads. */
+            @Override
+            public RedeliverResult redeliver(MessageRef ref) {
+                return redeliverAnswer.apply(ref);
+            }
         };
+    }
+
+    @Override
+    public List<String> shrink(NodeEndpoint controller, int nodeCount) {
+        calls.add(controller.nodeId());
+        return shrinkAnswer.apply(nodeCount);
     }
 
     @Override

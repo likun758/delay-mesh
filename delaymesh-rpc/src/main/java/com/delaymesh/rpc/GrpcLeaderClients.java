@@ -3,7 +3,9 @@
 
 package com.delaymesh.rpc;
 
+import com.delaymesh.common.NodeCountMismatchException;
 import com.delaymesh.common.NodeEndpoint;
+import com.delaymesh.common.NotControllerException;
 import io.grpc.ConnectivityState;
 import io.grpc.ManagedChannel;
 import io.grpc.netty.shaded.io.grpc.netty.NettyChannelBuilder;
@@ -52,6 +54,16 @@ final class GrpcLeaderClients implements LeaderClients {
 
     @Override
     public LeaderOperations forNode(NodeEndpoint endpoint) {
+        return leaderAt(endpoint);
+    }
+
+    @Override
+    public List<String> shrink(NodeEndpoint controller, int nodeCount)
+            throws NotControllerException, NodeCountMismatchException {
+        return leaderAt(controller).shrink(nodeCount);
+    }
+
+    private RemoteLeader leaderAt(NodeEndpoint endpoint) {
         RemoteLeader former;
         RemoteLeader leader;
         synchronized (this) {

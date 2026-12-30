@@ -14,6 +14,7 @@ import com.delaymesh.spi.storage.DeliveryLease;
 import com.delaymesh.spi.storage.DeliveryOutcome;
 import com.delaymesh.spi.storage.IdempotencyRecord;
 import com.delaymesh.spi.storage.InflightEntry;
+import com.delaymesh.spi.storage.MessageQueries;
 import com.delaymesh.spi.storage.MessageState;
 import com.delaymesh.spi.storage.RedeliverResult;
 import com.delaymesh.spi.storage.ScheduleEntry;
@@ -37,6 +38,7 @@ public final class RedisStoragePlugin implements StoragePlugin {
     private IdempotencyStore idempotency;
     private TimeWheelStore timeWheels;
     private IndexScanner scanner;
+    private RedisMessageQueries queries;
 
     /** Creates the plugin without connecting to Redis. */
     public RedisStoragePlugin() {}
@@ -71,6 +73,7 @@ public final class RedisStoragePlugin implements StoragePlugin {
         idempotency = new IdempotencyStore(opened, keys, expiry);
         timeWheels = new TimeWheelStore(opened, keys, wheels, expiry);
         scanner = new IndexScanner(opened, wheels);
+        queries = new RedisMessageQueries(opened, keys, expiry);
         try {
             opened.start();
         } catch (IllegalStateException e) {
@@ -173,6 +176,11 @@ public final class RedisStoragePlugin implements StoragePlugin {
     @Override
     public void deleteTimeWheel(String twId) {
         timeWheels.deleteTimeWheel(twId);
+    }
+
+    @Override
+    public Optional<MessageQueries> queries() {
+        return Optional.of(queries);
     }
 
     @Override

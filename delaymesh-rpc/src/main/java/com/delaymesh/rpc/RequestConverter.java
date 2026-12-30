@@ -7,6 +7,7 @@ import static com.delaymesh.rpc.RequiredFields.required;
 
 import com.delaymesh.rpc.proto.CancelRequest;
 import com.delaymesh.rpc.proto.CreateRequest;
+import com.delaymesh.rpc.proto.RedeliverRequest;
 import com.delaymesh.spi.MessageRef;
 import com.delaymesh.spi.storage.CreateCommand;
 import com.google.protobuf.ByteString;
@@ -52,6 +53,14 @@ final class RequestConverter {
                 required("deliver_at", request.getDeliverAt()),
                 request.hasIdempotencyHash() ? request.getIdempotencyHash() : null,
                 request.hasTraceParent() ? request.getTraceParent() : null);
+    }
+
+    static RedeliverRequest toRedeliverRequest(MessageRef ref) {
+        return RedeliverRequest.newBuilder().setMessageId(ref.messageId()).build();
+    }
+
+    static MessageRef toRef(RedeliverRequest request) {
+        return MessageRef.parse(required("message_id", request.getMessageId()));
     }
 
     static CancelRequest toProto(MessageRef ref) {

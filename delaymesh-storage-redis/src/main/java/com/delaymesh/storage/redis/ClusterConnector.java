@@ -32,6 +32,9 @@ import org.slf4j.LoggerFactory;
 final class ClusterConnector implements RedisConnector {
     private static final Logger log = LoggerFactory.getLogger(ClusterConnector.class);
 
+    /** Those of a {@link RedisSession}. */
+    private static final int CONNECTIONS = 3;
+
     private static final Duration REFRESH_PERIOD = Duration.ofSeconds(30);
 
     /**
@@ -42,7 +45,7 @@ final class ClusterConnector implements RedisConnector {
     private final ClientResources resources = LettuceClients.newResources();
     private final RedisClusterClient client;
 
-    /** Those of the current session: the main one and the one for scans. */
+    /** Those of the current session: the main one, and those for scans and queries. */
     private volatile List<StatefulRedisClusterConnection<String, String>> connections = List.of();
 
     ClusterConnector(RedisSettings settings) {
@@ -71,23 +74,25 @@ final class ClusterConnector implements RedisConnector {
     public RedisSession connect() {
         // The servers may have changed since an earlier attempt.
         client.refreshPartitions();
-        StatefulRedisClusterConnection<String, String> main = client.connect(StringCodec.UTF8);
-        StatefulRedisClusterConnection<String, String> scan = null;
+        List<StatefulRedisClusterConnection<String, String>> opened = new ArrayList<>();
         try {
-            scan = client.connect(StringCodec.UTF8);
-            connections = List.of(main, scan);
+            for (int i = 0; i < CONNECTIONS; i++) {
+                opened.add(client.connect(StringCodec.UTF8));
+            }
+            connections = List.copyOf(opened);
+            StatefulRedisClusterConnection<String, String> main = opened.get(0);
+            StatefulRedisClusterConnection<String, String> scan = opened.get(1);
+            StatefulRedisClusterConnection<String, String> queries = opened.get(2);
             awaitAll(connectMasters(scan));
+            awaitAll(connectMasters(queries));
             List<StatefulRedisConnection<String, String>> masters = awaitAll(connectMasters(main));
             if (masters.isEmpty()) {
                 throw new RedisConnectionException("no master of the cluster can be reached");
             }
-            return new RedisSession(main, scan, masters);
+            return new RedisSession(main, scan, queries, masters);
         } catch (RuntimeException e) {
             connections = List.of();
-            main.closeAsync();
-            if (scan != null) {
-                scan.closeAsync();
-            }
+            opened.forEach(StatefulRedisClusterConnection::closeAsync);
             throw e;
         }
     }

@@ -36,12 +36,46 @@ final class RedisKeys {
         return new Wheel(prefix + "{" + hashTag + "}:");
     }
 
+    /** The part of the list index that contains this message. */
+    IndexShard indexShard(String messageId, long deliverAt) {
+        return indexShard(deliverAt, shardOf(messageId));
+    }
+
+    /** The list index of the hour that contains the given time. */
+    List<IndexShard> indexShards(long time) {
+        return IntStream.range(0, SHARDS).mapToObj(shard -> indexShard(time, shard)).toList();
+    }
+
+    private IndexShard indexShard(long time, int shard) {
+        return new IndexShard(prefix + "adm:{" + hourOf(time) + ":" + shard + "}:");
+    }
+
+    private static String hourOf(long time) {
+        return HOUR_FORMAT.format(Instant.ofEpochMilli(time));
+    }
+
     static int shardOf(String messageId) {
         return Integer.remainderUnsigned(MurmurHash.hash32(messageId), SHARDS);
     }
 
     static long startOfHour(long time) {
         return Math.floorDiv(time, HOUR) * HOUR;
+    }
+
+    /**
+     * A shard of the list index of one hour. It grows by further parts, which are in the same slot.
+     *
+     * @param prefix what all parts start with
+     */
+    record IndexShard(String prefix) {
+        /** Returns the first parts. */
+        List<String> parts(int count) {
+            return IntStream.range(0, count).mapToObj(this::part).toList();
+        }
+
+        String part(int number) {
+            return prefix + number;
+        }
     }
 
     /**
@@ -92,10 +126,6 @@ final class RedisKeys {
 
         private String bucket(long time, int shard) {
             return prefix + "bkt:" + hourOf(time) + ":" + shard;
-        }
-
-        private static String hourOf(long time) {
-            return HOUR_FORMAT.format(Instant.ofEpochMilli(time));
         }
     }
 }

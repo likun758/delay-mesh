@@ -13,6 +13,8 @@ import java.time.Duration;
 final class Expiry {
     static final long UNFINISHED = Duration.ofDays(7).toMillis();
 
+    private static final long LIST_INDEX_MARGIN = Duration.ofDays(1).toMillis();
+
     private final Clock clock;
     private final long retention;
 
@@ -47,6 +49,14 @@ final class Expiry {
     /** The time bucket that contains the given time. */
     long bucket(long time) {
         return RedisKeys.startOfHour(time) + RedisKeys.HOUR + UNFINISHED;
+    }
+
+    /** The list index of the hour that contains the given time. */
+    long listIndex(long deliverAt) {
+        return RedisKeys.startOfHour(deliverAt)
+                + RedisKeys.HOUR
+                + Math.max(UNFINISHED, retention)
+                + LIST_INDEX_MARGIN;
     }
 
     /**

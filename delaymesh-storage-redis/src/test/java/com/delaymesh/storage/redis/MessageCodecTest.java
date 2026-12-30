@@ -14,6 +14,7 @@ import com.delaymesh.spi.MessageStatus;
 import com.delaymesh.spi.storage.ClaimedMessage;
 import com.delaymesh.spi.storage.CreateCommand;
 import com.delaymesh.spi.storage.DeliveryOutcome;
+import com.delaymesh.spi.storage.MessageQueries.AttemptRecord;
 import com.delaymesh.spi.storage.MessageState;
 import com.delaymesh.spi.storage.StorageTimeoutException;
 import java.util.Map;
@@ -105,5 +106,18 @@ class MessageCodecTest {
     private static DeliveryOutcome outcome(
             MessageStatus target, Long next, String code, String summary) {
         return new DeliveryOutcome(REF, "a", target, 1, 2, next, code, summary);
+    }
+
+    @Test
+    void readsDeliveries() {
+        assertEquals(
+                new AttemptRecord(21, 1L, 2, "retry", "HTTP_503", "busy"),
+                MessageCodec.attemptRecord(
+                        "{\"attempt\":21,\"started_at\":1,\"finished_at\":2,\"result\":\"retry\","
+                                + "\"error_code\":\"HTTP_503\",\"error_summary\":\"busy\"}"));
+        assertEquals(
+                new AttemptRecord(1, null, 2, "interrupted", null, null),
+                MessageCodec.attemptRecord(
+                        "{\"attempt\":1,\"finished_at\":2,\"result\":\"interrupted\"}"));
     }
 }

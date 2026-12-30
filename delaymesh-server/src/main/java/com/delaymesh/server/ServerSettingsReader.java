@@ -3,6 +3,8 @@
 
 package com.delaymesh.server;
 
+import com.delaymesh.api.AccessTokens;
+import com.delaymesh.api.ApiAccess;
 import com.delaymesh.cluster.ClusterConfig;
 import com.delaymesh.cluster.etcd.EtcdConfig;
 import com.delaymesh.delivery.DeliveryConfig;
@@ -15,7 +17,9 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -30,6 +34,14 @@ final class ServerSettingsReader {
     private static final Pattern NUMBER = Pattern.compile("[0-9]{1,18}");
     private static final Pattern RETENTION = Pattern.compile("([0-9]{1,9})([smhd])");
     private static final Pattern RATIO = Pattern.compile("[0-9]*\\.?[0-9]+([eE]-?[0-9]{1,2})?");
+
+    /** Visible ASCII characters except the comma, which separates tokens. */
+    private static final Pattern TOKEN = Pattern.compile("[!-+\\--~]{16,256}");
+
+    /** Without anything that browsers leave out, such as a path or a user name. */
+    private static final Pattern ORIGIN =
+            Pattern.compile("(https?)://([a-z0-9._-]+|\\[[0-9a-f:.]+])(?::([0-9]{1,5}))?");
+
     private static final Set<String> REDIS_MODES = Set.of("standalone", "sentinel", "cluster");
     private static final Set<String> LOG_LEVELS = Set.of("TRACE", "DEBUG", "INFO", "WARN", "ERROR");
     private static final double DEFAULT_SAMPLING_RATIO = 0.1;
@@ -75,6 +87,11 @@ final class ServerSettingsReader {
         if (logLevel != null && !LOG_LEVELS.contains(logLevel)) {
             problems.add("DELAYMESH_LOG_LEVEL must be TRACE, DEBUG, INFO, WARN or ERROR");
         }
+        ApiAccess access =
+                new ApiAccess(
+                        tokens(ServerSettings.API_TOKENS),
+                        tokens(ServerSettings.ADMIN_TOKENS),
+                        adminOrigins());
         if (!problems.isEmpty()) {
             throw new IllegalArgumentException(
                     "The settings are not valid: " + String.join("; ", problems));
@@ -89,7 +106,7 @@ final class ServerSettingsReader {
                 delivery,
                 telemetry,
                 logLevel,
-                source.get(ServerSettings.API_TOKENS) != null);
+                access);
     }
 
     private int port(String name, int defaultValue) {
@@ -175,12 +192,63 @@ final class ServerSettingsReader {
 
     /** Reads a list that is required. */
     private List<String> list(String name) {
+        List<String> values = optionalList(name);
+        if (values.isEmpty()) {
+            problems.add(name + " is required");
+        }
+        return values;
+    }
+
+    /** Returns an empty list if it is not set, but keeps empty items. */
+    private List<String> optionalList(String name) {
         String value = source.get(name);
         if (value == null) {
-            problems.add(name + " is required");
             return List.of();
         }
         return Arrays.stream(value.split(",", -1)).map(String::strip).toList();
+    }
+
+    private AccessTokens tokens(String name) {
+        List<String> tokens = optionalList(name);
+        if (!tokens.stream().allMatch(token -> TOKEN.matcher(token).matches())) {
+            problems.add(
+                    name
+                            + " must be tokens of 16 to 256 visible ASCII characters,"
+                            + " separated by commas");
+        }
+        return new AccessTokens(tokens);
+    }
+
+    private Set<String> adminOrigins() {
+        String name = "DELAYMESH_ADMIN_CORS_ORIGINS";
+        Set<String> origins = new HashSet<>();
+        for (String text : optionalList(name)) {
+            Matcher origin = ORIGIN.matcher(text.toLowerCase(Locale.ROOT));
+            if (origin.matches() && isPort(origin.group(3))) {
+                origins.add(asSentByBrowsers(origin));
+            } else {
+                problems.add(
+                        name
+                                + " must be origins like https://host:port, without a path"
+                                + " and without *, separated by commas");
+                return Set.of();
+            }
+        }
+        return origins;
+    }
+
+    /** Returns true for null, which stands for the default. */
+    private static boolean isPort(String text) {
+        return text == null || Integer.parseInt(text) >= 1 && Integer.parseInt(text) <= MAX_PORT;
+    }
+
+    /** Browsers leave out the default port. */
+    private static String asSentByBrowsers(Matcher origin) {
+        String scheme = origin.group(1);
+        int defaultPort = scheme.equals("http") ? 80 : 443;
+        String port = origin.group(3);
+        boolean isDefault = port == null || Integer.parseInt(port) == defaultPort;
+        return scheme + "://" + origin.group(2) + (isDefault ? "" : ":" + Integer.parseInt(port));
     }
 
     private static boolean isEtcdEndpoint(String endpoint) {

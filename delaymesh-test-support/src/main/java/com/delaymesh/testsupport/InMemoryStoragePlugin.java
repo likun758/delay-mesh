@@ -15,6 +15,9 @@ import com.delaymesh.spi.storage.DeliveryLease;
 import com.delaymesh.spi.storage.DeliveryOutcome;
 import com.delaymesh.spi.storage.IdempotencyRecord;
 import com.delaymesh.spi.storage.InflightEntry;
+import com.delaymesh.spi.storage.MessageQueries;
+import com.delaymesh.spi.storage.MessageQueries.AttemptRecord;
+import com.delaymesh.spi.storage.MessageQueries.Position;
 import com.delaymesh.spi.storage.MessageState;
 import com.delaymesh.spi.storage.RedeliverResult;
 import com.delaymesh.spi.storage.ScheduleEntry;
@@ -28,13 +31,19 @@ import com.delaymesh.spi.storage.TimeWheelMeta;
 import com.delaymesh.spi.storage.TimeWheelStat;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableSet;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -48,7 +57,11 @@ import java.util.stream.Stream;
  */
 public final class InMemoryStoragePlugin implements StoragePlugin {
     private static final long UNFINISHED_RETENTION = Duration.ofDays(7).toMillis();
-    private static final long STATE_AFTER_IDEMPOTENCY = Duration.ofHours(1).toMillis();
+    private static final long HOUR = Duration.ofHours(1).toMillis();
+    private static final long STATE_AFTER_IDEMPOTENCY = HOUR;
+    private static final int MAX_ATTEMPT_RECORDS = 20;
+
+    private final MessageQueries queries = new Queries();
 
     /** Protects all fields below. */
     private final Object lock = new Object();
@@ -80,7 +93,8 @@ public final class InMemoryStoragePlugin implements StoragePlugin {
     }
 
     /**
-     * Every method of {@link StoragePlugin} except {@code type}, {@code init} and {@code close}.
+     * Every method of {@link StoragePlugin} except {@code type}, {@code init}, {@code queries} and
+     * {@code close}.
      */
     public enum Operation {
         CREATE,
@@ -248,7 +262,7 @@ public final class InMemoryStoragePlugin implements StoragePlugin {
                     Optional<Message> message =
                             findDelivery(ref, attemptId)
                                     .filter(m -> m.isInterrupted(clock.millis(), epoch));
-                    message.ifPresent(m -> m.schedule(clock.millis()));
+                    message.ifPresent(m -> m.recover(clock.millis()));
                     return message.isPresent();
                 });
     }
@@ -364,6 +378,11 @@ public final class InMemoryStoragePlugin implements StoragePlugin {
     }
 
     @Override
+    public Optional<MessageQueries> queries() {
+        return Optional.of(queries);
+    }
+
+    @Override
     public void close() {}
 
     private <T> T execute(Operation operation, Supplier<T> action) {
@@ -454,6 +473,86 @@ public final class InMemoryStoragePlugin implements StoragePlugin {
         return clock.millis() > expiresAt;
     }
 
+    /** These cannot be made to fail. */
+    private final class Queries implements MessageQueries {
+        /** By time and then by ID, the latest first. */
+        private static final Comparator<Position> ORDER =
+                Comparator.comparingLong(Position::deliverAt)
+                        .thenComparing(Position::messageId)
+                        .reversed();
+
+        private record HourOfMessage(String messageId, long hour) {}
+
+        /** Protected by the lock of the plugin, like {@link #index}. */
+        private final Set<HourOfMessage> indexed = new HashSet<>();
+
+        private final NavigableSet<Position> index = new TreeSet<>(ORDER);
+
+        @Override
+        public void index(List<IndexEntry> entries) {
+            synchronized (lock) {
+                for (IndexEntry entry : entries) {
+                    long hour = Math.floorDiv(entry.deliverAt(), HOUR);
+                    if (indexed.add(new HourOfMessage(entry.messageId(), hour))) {
+                        index.add(new Position(entry.deliverAt(), entry.messageId()));
+                    }
+                }
+            }
+        }
+
+        @Override
+        public MessagePage list(MessageQuery query) {
+            synchronized (lock) {
+                List<MessageState> items = new ArrayList<>();
+                int scanned = 0;
+                for (Position candidate : candidates(query)) {
+                    if (candidate.deliverAt() < query.from()) {
+                        break;
+                    }
+                    find(MessageRef.parse(candidate.messageId()))
+                            .map(Message::state)
+                            .filter(state -> state.deliverAt() == candidate.deliverAt())
+                            .filter(state -> matches(query, state))
+                            .ifPresent(items::add);
+                    scanned++;
+                    if (items.size() == query.limit() || scanned == query.maxScanned()) {
+                        return new MessagePage(items, candidate);
+                    }
+                }
+                return new MessagePage(items, null);
+            }
+        }
+
+        private NavigableSet<Position> candidates(MessageQuery query) {
+            NavigableSet<Position> all = index;
+            if (query.status() == MessageStatus.FAILED) {
+                all = new TreeSet<>(ORDER);
+                for (String twId : metas.keySet()) {
+                    messages(twId, MessageStatus.FAILED).map(Message::position).forEach(all::add);
+                }
+            }
+            // An empty ID comes after all others with the same time, so none of them belongs to it.
+            NavigableSet<Position> inRange = all.tailSet(new Position(query.to(), ""), false);
+            return query.before() == null || query.before().deliverAt() >= query.to()
+                    ? inRange
+                    : inRange.tailSet(query.before(), false);
+        }
+
+        private boolean matches(MessageQuery query, MessageState state) {
+            return (query.status() == null || query.status() == state.status())
+                    && (query.sinkType() == null || query.sinkType().equals(state.sinkType()))
+                    && (query.businessTag() == null
+                            || query.businessTag().equals(state.businessTag()));
+        }
+
+        @Override
+        public List<AttemptRecord> attempts(MessageRef ref) {
+            synchronized (lock) {
+                return find(ref).map(message -> List.copyOf(message.attempts)).orElse(List.of());
+            }
+        }
+    }
+
     private static final class Wheel {
         private final Map<MessageRef, Message> messages = new HashMap<>();
         private long epoch;
@@ -469,6 +568,9 @@ public final class InMemoryStoragePlugin implements StoragePlugin {
         private int retryCount;
         private String lastError;
         private int attempt;
+
+        /** The finished deliveries, the newest first. */
+        private final Deque<AttemptRecord> attempts = new ArrayDeque<>();
 
         // Only set while the message is being delivered.
         private DeliveryLease lease;
@@ -486,7 +588,36 @@ public final class InMemoryStoragePlugin implements StoragePlugin {
             attemptEpoch = epoch;
         }
 
+        private void recover(long now) {
+            addAttempt(null, now, "interrupted", null, null);
+            schedule(now);
+        }
+
+        private void addAttempt(
+                Long startedAt,
+                long finishedAt,
+                String result,
+                String errorCode,
+                String errorSummary) {
+            attempts.addFirst(
+                    new AttemptRecord(
+                            attempt, startedAt, finishedAt, result, errorCode, errorSummary));
+            if (attempts.size() > MAX_ATTEMPT_RECORDS) {
+                attempts.removeLast();
+            }
+        }
+
         private void complete(DeliveryOutcome outcome) {
+            addAttempt(
+                    outcome.startedAt(),
+                    outcome.finishedAt(),
+                    switch (outcome.target()) {
+                        case DELIVERED -> "success";
+                        case PENDING -> "retry";
+                        default -> outcome.target().value();
+                    },
+                    outcome.errorCode(),
+                    outcome.errorSummary());
             if (outcome.errorCode() != null) {
                 lastError =
                         outcome.errorSummary() == null
@@ -534,6 +665,10 @@ public final class InMemoryStoragePlugin implements StoragePlugin {
                     ? expiresAt
                     : Math.max(
                             expiresAt, content.deliverAt() + retention + STATE_AFTER_IDEMPOTENCY);
+        }
+
+        private Position position() {
+            return new Position(content.deliverAt(), content.ref().messageId());
         }
 
         private ScheduleEntry scheduleEntry() {

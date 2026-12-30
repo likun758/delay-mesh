@@ -33,7 +33,7 @@ class RedisLinkTest {
         RedisLink link = link(this::lost, this::working);
         link.start();
         assertEquals(2, attempts.get());
-        assertEquals(2, closed.get(), "the lost connections are not closed");
+        assertEquals(3, closed.get(), "the lost connections are not closed");
         link.close();
     }
 
@@ -83,13 +83,13 @@ class RedisLinkTest {
 
     private RedisSession lost() {
         StatefulRedisConnection<String, String> connection = lostConnection();
-        return new RedisSession(connection, connection, List.of(connection));
+        return new RedisSession(connection, connection, connection, List.of(connection));
     }
 
     /** Without a server, there is nothing to check. */
     private RedisSession working() {
         StatefulRedisConnection<String, String> connection = lostConnection();
-        return new RedisSession(connection, connection, List.of());
+        return new RedisSession(connection, connection, connection, List.of());
     }
 
     private RedisLink link(Supplier<RedisSession> first, Supplier<RedisSession> second) {

@@ -12,6 +12,8 @@ import com.delaymesh.rpc.proto.CancelReply;
 import com.delaymesh.rpc.proto.CancelRequest;
 import com.delaymesh.rpc.proto.CreateReply;
 import com.delaymesh.rpc.proto.CreateRequest;
+import com.delaymesh.rpc.proto.RedeliverReply;
+import com.delaymesh.rpc.proto.RedeliverRequest;
 import io.grpc.stub.StreamObserver;
 import org.junit.jupiter.api.Test;
 
@@ -20,7 +22,7 @@ class LeaderServiceTest {
 
     private final TestLeader leader = new TestLeader();
     private final RequestGate gate = new RequestGate(1);
-    private final LeaderService service = new LeaderService(leader, gate);
+    private final LeaderService service = new LeaderService(leader, new RequestHandler(gate));
 
     private static final class Recorder<T> implements StreamObserver<T> {
         private T reply;
@@ -77,6 +79,9 @@ class LeaderServiceTest {
         Recorder<CancelReply> cancelled = new Recorder<>();
         service.cancel(CancelRequest.getDefaultInstance(), cancelled);
         assertTrue(NotExecuted.isMarked(cancelled.error));
+        Recorder<RedeliverReply> redelivered = new Recorder<>();
+        service.redeliver(RedeliverRequest.getDefaultInstance(), redelivered);
+        assertTrue(NotExecuted.isMarked(redelivered.error));
         assertEquals(0, leader.executed());
     }
 

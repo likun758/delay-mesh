@@ -3,6 +3,8 @@
 
 package com.delaymesh.router;
 
+import com.delaymesh.common.AdminService;
+import com.delaymesh.common.ClusterAdmin;
 import com.delaymesh.common.ClusterView;
 import com.delaymesh.common.MessageService;
 import com.delaymesh.common.Router;
@@ -17,7 +19,12 @@ import java.util.function.LongSupplier;
 
 /** Puts the objects of this module together. */
 final class DefaultRouterModule implements RouterModule {
+    private final StoragePlugin storage;
+    private final LeaderClients clients;
+    private final LongSupplier nanoTime;
     private final Router router;
+    private final LeaderGateway leaders;
+    private final AdminThreads adminThreads = new AdminThreads();
     private final LeaderOperations localLeader;
     private final BackgroundCancellation cancellation;
     private final MessageService messageService;
@@ -34,9 +41,12 @@ final class DefaultRouterModule implements RouterModule {
             DelayMeshMetrics metrics,
             Clock clock,
             LongSupplier nanoTime) {
+        this.storage = storage;
+        this.clients = clients;
+        this.nanoTime = nanoTime;
         router = new HashRingRouter(cluster);
-        localLeader = new LocalLeader(storage, cluster, timeWheels);
-        LeaderGateway leaders = new LeaderGateway(cluster, localLeader, clients);
+        localLeader = new LocalLeader(storage, cluster, timeWheels, clock);
+        leaders = new LeaderGateway(cluster, localLeader, clients);
         cancellation =
                 new BackgroundCancellation(
                         ref -> leaders.cancel(ref, new Deadline(nanoTime)),
@@ -70,6 +80,11 @@ final class DefaultRouterModule implements RouterModule {
     }
 
     @Override
+    public AdminService adminService(ClusterAdmin admin) {
+        return new DefaultAdminService(storage, leaders, admin, clients, adminThreads, nanoTime);
+    }
+
+    @Override
     public LeaderOperations localOperations() {
         return localLeader;
     }
@@ -77,5 +92,6 @@ final class DefaultRouterModule implements RouterModule {
     @Override
     public void close() {
         cancellation.close();
+        adminThreads.close();
     }
 }

@@ -8,6 +8,7 @@ import com.delaymesh.spi.storage.StaleEpochException;
 import com.delaymesh.spi.storage.TimeWheelMeta;
 import com.delaymesh.spi.storage.TimeWheelStat;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -110,9 +111,14 @@ final class TimeWheelStore {
 
     /** Reads the hash tags of all time wheels, for {@link TimeWheelDirectory}. */
     static Map<String, String> readHashTags(RedisLink link, RedisKeys keys) {
-        Map<String, String> fields = link.read(RedisRequest.hgetall(keys.meta()));
-        fields.remove(NEXT_TW_ID);
-        return fields;
+        return hashTags(link.read(RedisRequest.hgetall(keys.meta())));
+    }
+
+    /** Returns the hash tags of all time wheels by their IDs, given the metadata. */
+    static Map<String, String> hashTags(Map<String, String> metadata) {
+        Map<String, String> hashTags = new HashMap<>(metadata);
+        hashTags.remove(NEXT_TW_ID);
+        return hashTags;
     }
 
     void saveTimeWheel(TimeWheelMeta meta, long nextTwId) {

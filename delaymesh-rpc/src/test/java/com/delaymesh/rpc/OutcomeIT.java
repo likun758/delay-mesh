@@ -79,7 +79,28 @@ class OutcomeIT {
     void callsAreExecuted() {
         assertEquals(TestLeader.CREATED, remote.create(TestLeader.command(1)));
         assertEquals(TestLeader.NOT_FOUND, remote.cancel(MessageRef.of("7", 1)));
-        assertEquals(2, leader.executed());
+        assertEquals(TestLeader.NOT_FAILED, remote.redeliver(MessageRef.of("7", 1)));
+        assertEquals(3, leader.executed());
+    }
+
+    /** A node with an earlier version, during a rolling upgrade. */
+    @Test
+    void anUnknownOperationMayHaveBeenExecuted() throws IOException {
+        Server earlier =
+                ServerBuilder.forPort(Ports.free())
+                        .addService(new LeaderServiceGrpc.LeaderServiceImplBase() {})
+                        .build()
+                        .start();
+        try {
+            LeaderOperations operations = clients.forNode(node(earlier.getPort()));
+            assertTrue(
+                    assertThrows(
+                                    LeaderCallException.class,
+                                    () -> operations.redeliver(MessageRef.of("7", 1)))
+                            .maybeExecuted());
+        } finally {
+            earlier.shutdownNow();
+        }
     }
 
     @Test
