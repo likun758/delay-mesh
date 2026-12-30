@@ -86,8 +86,8 @@ class SwitchoverTest {
                 };
         cluster.kill(third, "c");
         Await.until("chosen", () -> isLedBy("b", 3, TimeWheelStatus.SWITCHING));
-        awaitFaster("replaced", () -> isLedBy("a", 4, TimeWheelStatus.RUNNING));
-        Await.until("measured", () -> first.metrics.switches.size() == 1);
+        // So much time passes that the Controller may move it back at once to balance the nodes.
+        awaitFaster("replaced", () -> !first.metrics.switches.isEmpty());
         TestMetrics.Switch measured = first.metrics.switches.getFirst();
         assertEquals("failover", measured.reason());
         assertTrue(measured.duration().toSeconds() >= 10, measured::toString);
