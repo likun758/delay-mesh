@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.delaymesh.common.NodeEndpoint;
 import com.delaymesh.spi.storage.CreateCommand;
+import io.grpc.Status;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -142,6 +143,28 @@ class ShutdownIT {
                 assertTrue(caller.join(Duration.ofSeconds(5)), "a caller still waits");
             }
         }
+    }
+
+    @Test
+    void anInterruptedCallerDoesNotWaitForTheReply() throws Exception {
+        CompletableFuture<Boolean> flag = new CompletableFuture<>();
+        CompletableFuture<LeaderCallException> failure = new CompletableFuture<>();
+        Thread caller =
+                Thread.ofVirtual()
+                        .start(() -> {
+                            try {
+                                remote.create(TestLeader.command(1));
+                            } catch (LeaderCallException e) {
+                                failure.complete(e);
+                            }
+                            flag.complete(Thread.currentThread().isInterrupted());
+                        });
+        started.await();
+        caller.interrupt();
+        LeaderCallException e = failure.get(20, TimeUnit.SECONDS);
+        assertEquals(Status.Code.CANCELLED, Status.fromThrowable(e.getCause()).getCode());
+        assertTrue(e.maybeExecuted());
+        assertTrue(flag.get(1, TimeUnit.SECONDS), "the interrupt is lost");
     }
 
     @Test

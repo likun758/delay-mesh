@@ -5,6 +5,7 @@ package com.delaymesh.cluster;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -17,6 +18,8 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -37,13 +40,15 @@ class HandoverTest {
     }
 
     private static CompletableFuture<Boolean> drain(TestNode node, Duration timeout) {
-        return CompletableFuture.supplyAsync(() -> {
-            try {
-                return node.module.membership().drain(timeout);
-            } catch (InterruptedException e) {
-                throw new IllegalStateException(e);
-            }
-        });
+        return CompletableFuture.supplyAsync(() -> drainNow(node, timeout));
+    }
+
+    private static boolean drainNow(TestNode node, Duration timeout) {
+        try {
+            return node.module.membership().drain(timeout);
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private void takeOverSlowly(TestNode node) {
@@ -96,6 +101,38 @@ class HandoverTest {
         Await.until("measured", () -> first.metrics.switches.size() == TestNode.TIME_WHEELS);
         assertEquals("planned", first.metrics.switches.getFirst().reason());
         assertTrue(drain(first, LONG).join(), "repeated");
+    }
+
+    /**
+     * The node is held up after it has reported that it leaves, until it leads nothing any more.
+     */
+    @Test
+    void waitsForWhatIsTakenAtOnce() {
+        TestNode first = first();
+        TestNode second = cluster.start("b");
+        takeOverSlowly(second);
+        report(second, "b", NodeStatus.READY);
+        CountDownLatch waiting = new CountDownLatch(1);
+        AtomicReference<Thread> draining = new AtomicReference<>();
+        cluster.readingTime =
+                () -> {
+                    if (Thread.currentThread() == draining.get() && waiting.getCount() > 0) {
+                        awaitTimeWheels(
+                                "switching", status -> status == TimeWheelStatus.SWITCHING, "b");
+                        cluster.awaitUpToDate();
+                        waiting.countDown();
+                    }
+                };
+        CompletableFuture<Boolean> drained =
+                CompletableFuture.supplyAsync(() -> {
+                    draining.set(Thread.currentThread());
+                    return drainNow(first, LONG);
+                });
+        Await.until("held up", () -> waiting.getCount() == 0);
+        assertThrows(TimeoutException.class, () -> drained.get(300, TimeUnit.MILLISECONDS));
+        mayTakeOver.countDown();
+        assertTrue(drained.join());
+        awaitTimeWheels("running", status -> status == TimeWheelStatus.RUNNING, "b");
     }
 
     @Test

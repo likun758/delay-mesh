@@ -11,10 +11,15 @@ import com.delaymesh.spi.storage.CreateCommand;
 import com.delaymesh.spi.storage.CreateResult;
 import com.google.protobuf.MessageLite;
 import io.grpc.CallOptions;
+import io.grpc.ClientCall;
 import io.grpc.ManagedChannel;
 import io.grpc.MethodDescriptor;
+import io.grpc.Status;
 import io.grpc.stub.ClientCalls;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -22,6 +27,12 @@ import java.util.function.Supplier;
 final class RemoteLeader implements LeaderOperations {
     /** Longer than the timeout of a Redis command, so that the Leader can report what happened. */
     private static final long DEADLINE_SECONDS = 3;
+
+    /**
+     * gRPC ends each call soon after its deadline, except for one that is cancelled between its
+     * start and its request, as when the channel is closed by force. Its caller would wait forever.
+     */
+    private static final long LIMIT_SECONDS = DEADLINE_SECONDS + 1;
 
     private final NodeEndpoint endpoint;
     private final ManagedChannel channel;
@@ -66,6 +77,8 @@ final class RemoteLeader implements LeaderOperations {
         P reply;
         try {
             reply = send(method, request.get(), detector);
+        } catch (LeaderCallException e) {
+            throw e;
         } catch (RuntimeException e) {
             throw new LeaderCallException(detector.sent() && !NotExecuted.isMarked(e), e);
         }
@@ -94,9 +107,37 @@ final class RemoteLeader implements LeaderOperations {
             if (channel.isShutdown()) {
                 throw new IllegalStateException("the node has another address now");
             }
-            return ClientCalls.blockingUnaryCall(channel, method, options, request);
+            return await(channel.newCall(method, options), request);
         } finally {
             calls.leave();
+        }
+    }
+
+    /** Like {@link ClientCalls#blockingUnaryCall}, but never waits longer than the limit. */
+    private static <Q, P> P await(ClientCall<Q, P> call, Q request) {
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(LIMIT_SECONDS);
+        Future<P> reply = ClientCalls.futureUnaryCall(call, request);
+        boolean interrupted = false;
+        try {
+            while (true) {
+                try {
+                    return reply.get(end - System.nanoTime(), TimeUnit.NANOSECONDS);
+                } catch (InterruptedException e) {
+                    interrupted = true;
+                    // This ends the call. Only then it is certain whether it has been sent.
+                    call.cancel("the caller was interrupted", e);
+                }
+            }
+        } catch (ExecutionException e) {
+            throw Status.fromThrowable(e).asRuntimeException(Status.trailersFromThrowable(e));
+        } catch (TimeoutException e) {
+            call.cancel("the call has not ended", e);
+            // It could still be sent.
+            throw new LeaderCallException(true, e);
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 }
