@@ -6,6 +6,7 @@ package com.delaymesh.api;
 import com.delaymesh.api.generated.model.ErrorResponse;
 import com.delaymesh.common.ErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
@@ -28,6 +29,9 @@ final class ErrorResponses {
                     ErrorCode.NODE_NOT_READY,
                     "the node is starting, stopping or overloaded");
         }
+        if (status.value() == HttpStatus.UNAUTHORIZED.value()) {
+            return of(request, ErrorCode.UNAUTHORIZED, "a valid token is required");
+        }
         if (!status.is4xxClientError()) {
             return of(request, ErrorCode.INTERNAL_ERROR, "an unexpected error");
         }
@@ -42,6 +46,9 @@ final class ErrorResponses {
                 ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON);
         if (status.value() == HttpStatus.SERVICE_UNAVAILABLE.value()) {
             response.header("Retry-After", "1");
+        }
+        if (status.value() == HttpStatus.UNAUTHORIZED.value()) {
+            response.header(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
         }
         return response.body(
                 new ErrorResponse(code.name(), message, RequestIdFilter.idOf(request)));

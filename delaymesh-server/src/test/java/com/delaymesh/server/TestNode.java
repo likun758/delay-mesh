@@ -117,6 +117,20 @@ final class TestNode implements AutoCloseable {
         return send("DELAYMESH_MANAGEMENT_PORT", path, HttpRequest.newBuilder());
     }
 
+    /** Sends a request to the admin API, with a body unless it is null. */
+    HttpResponse<String> admin(String method, String path, String body, String token) {
+        HttpRequest.Builder request =
+                HttpRequest.newBuilder()
+                        .header("Authorization", "Bearer " + token)
+                        .header("Content-Type", "application/json")
+                        .method(
+                                method,
+                                body == null
+                                        ? BodyPublishers.noBody()
+                                        : BodyPublishers.ofString(body));
+        return send("DELAYMESH_MANAGEMENT_PORT", path, request);
+    }
+
     HttpResponse<String> find(String path) {
         return send("DELAYMESH_HTTP_PORT", path, HttpRequest.newBuilder());
     }

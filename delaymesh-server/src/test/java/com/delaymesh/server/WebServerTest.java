@@ -4,16 +4,25 @@
 package com.delaymesh.server;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.delaymesh.api.AccessTokens;
+import com.delaymesh.api.ApiAccess;
+import com.delaymesh.common.AdminService;
+import com.delaymesh.common.ClusterSnapshot;
+import com.delaymesh.common.DelayMeshException;
+import com.delaymesh.common.ErrorCode;
 import com.delaymesh.common.MessageService;
 import com.delaymesh.common.SubmitRequest;
 import com.delaymesh.common.SubmitResult;
 import com.delaymesh.spi.storage.CancelResult;
+import com.delaymesh.spi.storage.MessageQueries.MessagePage;
+import com.delaymesh.spi.storage.MessageQueries.MessageQuery;
 import com.delaymesh.spi.storage.MessageState;
 import java.io.BufferedInputStream;
 import java.io.IOException;
@@ -21,10 +30,13 @@ import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,15 +58,22 @@ class WebServerTest {
     /** Shorter than the time after which the web server gives up reading a request. */
     private static final int ANSWER_TIMEOUT_MILLIS = 7_000;
 
+    private static final String CONSOLE = "https://console.example";
+    private static final String BUSINESS_TOKEN = "business-token-0123";
+    private static final String ADMIN_TOKEN = "admin-token-01234567";
+
     private static final String REQUESTS = "delaymesh_http_request_duration_seconds_count";
 
     private final int managementPort = TestNode.freePort();
     private final int businessPort = TestNode.freePort();
-    private final RequestGate gate = new RequestGate();
+    private RequestGate gate = new RequestGate();
     private final NodeMetrics metrics =
             new NodeMetrics(true, Tracing.start(new TelemetrySettings(null, 0, true)));
     private final CountDownLatch finding = new CountDownLatch(1);
     private final CountDownLatch mayFind = new CountDownLatch(1);
+    private ApiAccess access =
+            new ApiAccess(
+                    new AccessTokens(List.of()), new AccessTokens(List.of()), Set.of(CONSOLE));
     private ConfigurableApplicationContext context;
     private BusinessPort business;
 
@@ -81,6 +100,9 @@ class WebServerTest {
         ServerConfiguration.setManagementPort(created.getEnvironment(), managementPort);
         GenericApplicationContext target = (GenericApplicationContext) created;
         target.registerBean(MessageService.class, SlowMessages::new);
+        target.registerBean(AdminService.class, NoCluster::new);
+        target.registerBean(Clock.class, Clock::systemUTC);
+        target.registerBean(ApiAccess.class, () -> access);
         target.registerBean(Readiness.class, Readiness::new);
         target.registerBean(NodeMetrics.class, () -> metrics);
         target.registerBean(
@@ -137,6 +159,46 @@ class WebServerTest {
         }
     }
 
+    /** Has no messages and no storage that supports lists. */
+    private static final class NoCluster implements AdminService {
+        @Override
+        public boolean supportsQueries() {
+            return false;
+        }
+
+        @Override
+        public MessagePage list(MessageQuery query) {
+            return new MessagePage(List.of(), null);
+        }
+
+        @Override
+        public Optional<MessageDetail> detail(String messageId) {
+            return Optional.empty();
+        }
+
+        @Override
+        public List<RedeliverItem> redeliver(List<String> messageIds) {
+            return messageIds.stream()
+                    .map(id -> new RedeliverItem(id, ErrorCode.MESSAGE_NOT_FOUND))
+                    .toList();
+        }
+
+        @Override
+        public TimeWheelList timeWheels() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public ClusterSnapshot cluster() {
+            return new ClusterSnapshot(5, true, Optional.empty(), List.of(), List.of());
+        }
+
+        @Override
+        public List<String> shrink(int nodeCount) {
+            throw new DelayMeshException(ErrorCode.NODE_COUNT_MISMATCH, "there are 3 nodes");
+        }
+    }
+
     /** A connection that the client keeps open. */
     private static final class Client implements AutoCloseable {
         private final Socket socket;
@@ -162,6 +224,9 @@ class WebServerTest {
                 int next = input.read();
                 assertTrue(next >= 0, "closed after: " + response);
                 response.append((char) next);
+            }
+            if (response.indexOf("HTTP/1.1 204 ") == 0) {
+                return response.toString();
             }
             String length = "\r\nContent-Length: ";
             int start = response.indexOf(length);
@@ -354,6 +419,195 @@ class WebServerTest {
         try (Client client = new Client(businessPort)) {
             client.send(FIND);
             assertTrue(client.receive().startsWith("HTTP/1.1 404 "));
+        }
+    }
+
+    private void requireTokens() {
+        stop();
+        // The other one no longer lets anything through.
+        gate = new RequestGate();
+        access =
+                new ApiAccess(
+                        new AccessTokens(List.of(BUSINESS_TOKEN)),
+                        new AccessTokens(List.of("another-token-012345", ADMIN_TOKEN)),
+                        Set.of(CONSOLE));
+        start();
+    }
+
+    /** Sends a request without a body. */
+    private static String answer(int port, String target, String... headers) throws IOException {
+        try (Client client = new Client(port)) {
+            StringBuilder request = new StringBuilder(target + " HTTP/1.1\r\nHost: node\r\n");
+            for (String header : headers) {
+                request.append(header).append("\r\n");
+            }
+            client.send(request + "\r\n");
+            return client.receive();
+        }
+    }
+
+    private static void assertStatus(int status, String response) {
+        assertTrue(response.startsWith("HTTP/1.1 " + status + " "), response);
+    }
+
+    private static void assertUnauthorized(String response) {
+        assertStatus(401, response);
+        assertTrue(response.contains("\r\nWWW-Authenticate: Bearer\r\n"), response);
+        assertTrue(response.contains("\r\nX-Request-Id: "), response);
+        assertTrue(response.contains("\"UNAUTHORIZED\""), response);
+    }
+
+    @Test
+    void eachApiHasItsOwnTokens() throws IOException {
+        requireTokens();
+        String business = "Authorization: Bearer " + BUSINESS_TOKEN;
+        String admin = "Authorization: bearer " + ADMIN_TOKEN;
+        String message = "GET /api/v1/messages/1";
+        String cluster = "GET /admin/v1/cluster";
+        assertStatus(404, answer(businessPort, message, business));
+        assertStatus(200, answer(managementPort, cluster, admin));
+        assertUnauthorized(answer(businessPort, message, admin));
+        assertUnauthorized(answer(managementPort, cluster, business));
+        for (String path : List.of("/admin/v1/missing", "/admin/v1/../../metrics", "/admin/v1//")) {
+            assertUnauthorized(answer(managementPort, "GET " + path));
+        }
+        assertUnauthorized(answer(businessPort, "GET /api/v1/missing"));
+        assertUnauthorized(answer(managementPort, "OPTIONS /admin/v1/cluster"));
+        // Other spellings of the paths do not lead around the check.
+        for (String path :
+                List.of("//admin/v1/cluster", "/%61dmin/v1/cluster", "/admin;x/v1/cluster")) {
+            assertStatus(404, answer(managementPort, "GET " + path));
+        }
+        for (String path : List.of("/health", "/metrics")) {
+            assertStatus(200, answer(managementPort, "GET " + path));
+        }
+        assertStatus(503, answer(managementPort, "GET /ready"));
+        String json = "application/json";
+        assertAnswer(businessPort, "POST /api/v1/messages", json, "401");
+        assertAnswer(managementPort, "POST /admin/v1/messages/redeliver", json, "401");
+    }
+
+    @Test
+    void onlyKnownPagesCanUseTheAdminApi() throws IOException {
+        requireTokens();
+        String known = "Origin: " + CONSOLE;
+        String unknown = "Origin: https://other.example";
+        String allowed = "\r\nAccess-Control-Allow-Origin: " + CONSOLE + "\r\n";
+        String token = "Authorization: Bearer " + ADMIN_TOKEN;
+        String cluster = "GET /admin/v1/cluster";
+
+        String page = answer(managementPort, cluster, known, token);
+        assertStatus(200, page);
+        assertTrue(page.contains(allowed), page);
+        assertTrue(
+                page.contains(
+                        "\r\nAccess-Control-Expose-Headers:"
+                                + " X-Request-Id, X-DelayMesh-Unsupported\r\n"),
+                page);
+        assertTrue(page.contains("\r\nVary: Origin\r\n"), page);
+        assertFalse(page.contains("Allow-Credentials"), page);
+        for (String error :
+                List.of(
+                        answer(managementPort, cluster, known),
+                        answer(managementPort, "GET /admin/v1/missing", known, token),
+                        answer(managementPort, "PUT /admin/v1/cluster", known, token))) {
+            assertTrue(error.startsWith("HTTP/1.1 4"), error);
+            assertTrue(error.contains(allowed), error);
+            assertEquals(error.indexOf("Allow-Origin"), error.lastIndexOf("Allow-Origin"), error);
+        }
+
+        String other = answer(managementPort, cluster, unknown, token);
+        assertStatus(200, other);
+        assertFalse(other.contains("Access-Control"), other);
+        String business = "Authorization: Bearer " + BUSINESS_TOKEN;
+        assertFalse(
+                answer(businessPort, "GET /api/v1/messages/1", known, business)
+                        .contains("Access-Control"));
+        assertFalse(answer(managementPort, "GET /health", known).contains("Access-Control"));
+    }
+
+    @Test
+    void answersPreflightRequestsWithoutAToken() throws IOException {
+        requireTokens();
+        String method = "Access-Control-Request-Method: DELETE";
+        String target = "OPTIONS /admin/v1/messages/1-1";
+        String known = answer(managementPort, target, "Origin: " + CONSOLE, method);
+        assertStatus(204, known);
+        assertTrue(known.endsWith("\r\n\r\n"), known);
+        assertTrue(known.contains("Access-Control-Allow-Origin: " + CONSOLE), known);
+        assertTrue(known.contains("Access-Control-Allow-Methods: GET, POST, DELETE"), known);
+        assertTrue(
+                known.contains(
+                        "Access-Control-Allow-Headers: Authorization, Content-Type, X-Request-Id"),
+                known);
+        String unknown = answer(managementPort, target, "Origin: https://other.example", method);
+        assertStatus(204, unknown);
+        assertFalse(unknown.contains("Access-Control"), unknown);
+        assertFalse(
+                answer(businessPort, "OPTIONS /api/v1/messages", "Origin: " + CONSOLE, method)
+                        .contains("Access-Control"));
+    }
+
+    @Test
+    void readsNoMoreThanTheLimitOfTheAdminApi() throws IOException {
+        String target = "POST /admin/v1/messages/redeliver";
+        assertAnswer(managementPort, target, "text/plain", "415");
+        String json = "Content-Type: application/json";
+        try (Client client = new Client(managementPort)) {
+            client.send(target + " HTTP/1.1\r\nHost: node\r\n" + json + "\r\n");
+            client.send("Content-Length: 16385\r\n\r\n" + " ".repeat(16_385));
+            assertStatus(413, client.receive());
+        }
+        assertStatus(400, answer(managementPort, target, json, "Content-Length: 0"));
+        for (String query : List.of("status=unknown", "from=x", "limit=0", "from=2&to=2")) {
+            String response = answer(managementPort, "GET /admin/v1/messages?" + query);
+            assertStatus(400, response);
+            assertTrue(response.contains("\"INVALID_ARGUMENT\""), response);
+        }
+        String cursor = answer(managementPort, "GET /admin/v1/messages?cursor=x");
+        assertStatus(400, cursor);
+        assertTrue(cursor.contains("\"INVALID_CURSOR\""), cursor);
+        String list = answer(managementPort, "GET /admin/v1/messages?status=failed");
+        assertStatus(200, list);
+        assertTrue(list.contains("\r\nX-DelayMesh-Unsupported: message-queries\r\n"), list);
+    }
+
+    @Test
+    void logsWhatAdministratorsDo() throws IOException {
+        try (RecordedLogs logs = new RecordedLogs();
+                Client client = new Client(managementPort)) {
+            client.send(
+                    "POST /admin/v1/messages/redeliver HTTP/1.1\r\nHost: node\r\n"
+                            + "X-Request-Id: r-1\r\nContent-Type: application/json\r\n"
+                            + "Content-Length: 21\r\n\r\n{\"message_ids\":[\"x\"]}");
+            assertStatus(200, client.receive());
+            assertEquals(
+                    Map.of(
+                            "event",
+                            "admin.redelivered",
+                            "request_id",
+                            "r-1",
+                            "result",
+                            "MESSAGE_NOT_FOUND",
+                            "message_id",
+                            "x"),
+                    logs.of("admin.redelivered").getFirst().fields());
+            client.send(
+                    "POST /admin/v1/timewheels/shrink HTTP/1.1\r\nHost: node\r\n"
+                            + "X-Request-Id: r-2\r\nContent-Type: application/json\r\n"
+                            + "Content-Length: 16\r\n\r\n{\"node_count\":2}");
+            assertStatus(409, client.receive());
+            assertEquals(
+                    Map.of(
+                            "event",
+                            "admin.shrunk",
+                            "request_id",
+                            "r-2",
+                            "result",
+                            "NODE_COUNT_MISMATCH",
+                            "tw_ids",
+                            List.of()),
+                    logs.of("admin.shrunk").getFirst().fields());
         }
     }
 }

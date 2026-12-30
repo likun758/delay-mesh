@@ -20,6 +20,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Order(Ordered.HIGHEST_PRECEDENCE + 2)
 final class PortFilter extends OncePerRequestFilter {
     private static final String BUSINESS_PATHS = "/api/v1/";
+    private static final String ADMIN_PATHS = "/admin/v1/";
     private static final Set<String> MANAGEMENT_PATHS = Set.of("/health", "/ready", "/metrics");
 
     private final int managementPort;
@@ -38,7 +39,9 @@ final class PortFilter extends OncePerRequestFilter {
         boolean management = request.getLocalPort() == managementPort;
         String path = request.getRequestURI();
         boolean exists =
-                management ? MANAGEMENT_PATHS.contains(path) : path.startsWith(BUSINESS_PATHS);
+                management
+                        ? MANAGEMENT_PATHS.contains(path) || path.startsWith(ADMIN_PATHS)
+                        : path.startsWith(BUSINESS_PATHS);
         if (!exists) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
         } else if (management) {

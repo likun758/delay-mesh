@@ -17,6 +17,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 /** Converts all exceptions to error responses. */
 @RestControllerAdvice
@@ -35,11 +36,19 @@ final class ApiExceptionHandler {
         return ErrorResponses.of(request, ErrorCode.INVALID_ARGUMENT, "the body could not be read");
     }
 
-    /** The body is empty. Everything else is found out by {@link SubmitMessageReader}. */
+    /** The body is empty. Everything else is found out by {@link BodyReader}. */
     @ExceptionHandler
     ResponseEntity<ErrorResponse> handle(
             HttpMessageNotReadableException e, HttpServletRequest request) {
         return ErrorResponses.of(request, ErrorCode.INVALID_ARGUMENT, "the body is missing");
+    }
+
+    /** A parameter has the wrong type. The name is the one in the contract. */
+    @ExceptionHandler
+    ResponseEntity<ErrorResponse> handle(
+            MethodArgumentTypeMismatchException e, HttpServletRequest request) {
+        return ErrorResponses.of(
+                request, ErrorCode.INVALID_ARGUMENT, e.getName() + " has an invalid value");
     }
 
     /** Tells which methods are allowed, as HTTP requires it. */

@@ -12,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.delaymesh.delivery.DeliveryConfig;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -48,7 +49,9 @@ class ServerSettingsTest {
                         "604800000"),
                 server.redis());
         assertNull(server.logLevel());
-        assertFalse(server.hasUnsupportedTokens());
+        assertFalse(server.access().business().areRequired());
+        assertFalse(server.access().admin().areRequired());
+        assertEquals(Set.of(), server.access().adminOrigins());
     }
 
     @Test
@@ -107,7 +110,11 @@ class ServerSettingsTest {
         settings.put("DELAYMESH_DELIVERY_MAX_INFLIGHT", "100000");
         settings.put("DELAYMESH_DELIVERY_MAX_INFLIGHT_PER_DESTINATION", "1");
         settings.put("DELAYMESH_LOG_LEVEL", "DEBUG");
-        settings.put("DELAYMESH_API_TOKENS", "s3cret");
+        settings.put("DELAYMESH_API_TOKENS", "s3cret-0123456789, s3cret~!9876543210");
+        settings.put("DELAYMESH_ADMIN_TOKENS", "s3cret".repeat(42) + "1234");
+        settings.put(
+                "DELAYMESH_ADMIN_CORS_ORIGINS",
+                "https://Console.example:443, http://localhost:5173,http://[::1]:80");
         ServerSettings server = read();
         assertEquals(List.of("http://a:1", "http://b:2"), server.etcd().endpoints());
         assertEquals("s3cret", server.etcd().password());
@@ -122,7 +129,12 @@ class ServerSettingsTest {
                 server.redis());
         assertEquals(new DeliveryConfig(100_000, 1), server.delivery());
         assertEquals("DEBUG", server.logLevel());
-        assertTrue(server.hasUnsupportedTokens());
+        assertTrue(server.access().business().areRequired());
+        assertTrue(server.access().admin().areRequired());
+        assertEquals(
+                Set.of("https://console.example", "http://localhost:5173", "http://[::1]"),
+                server.access().adminOrigins());
+        assertFalse(server.access().toString().contains("s3cret"));
         assertFalse(server.toString().contains("s3cret"));
     }
 
@@ -186,13 +198,37 @@ class ServerSettingsTest {
         "DELAYMESH_DELIVERY_MAX_INFLIGHT, 0",
         "DELAYMESH_DELIVERY_MAX_INFLIGHT, 100001",
         "DELAYMESH_DELIVERY_MAX_INFLIGHT_PER_DESTINATION, Lm42",
-        "DELAYMESH_LOG_LEVEL, Lm42"
+        "DELAYMESH_LOG_LEVEL, Lm42",
+        "DELAYMESH_API_TOKENS, Lm42-too-short",
+        "DELAYMESH_API_TOKENS, 'Lm42-0123456789ab,'",
+        "DELAYMESH_API_TOKENS, ','",
+        "DELAYMESH_ADMIN_TOKENS, 'Lm42-0123456789ab,,Lm42-0123456789cd'",
+        "DELAYMESH_ADMIN_TOKENS, Lm42 with a space 0123",
+        "DELAYMESH_ADMIN_TOKENS, Lm42-0123456789-\u00e9",
+        "DELAYMESH_ADMIN_CORS_ORIGINS, *",
+        "DELAYMESH_ADMIN_CORS_ORIGINS, 'https://Lm42,*'",
+        "DELAYMESH_ADMIN_CORS_ORIGINS, https://*.Lm42",
+        "DELAYMESH_ADMIN_CORS_ORIGINS, https://Lm42/",
+        "DELAYMESH_ADMIN_CORS_ORIGINS, https://Lm42:0",
+        "DELAYMESH_ADMIN_CORS_ORIGINS, https://Lm42:65536",
+        "DELAYMESH_ADMIN_CORS_ORIGINS, https://user@Lm42",
+        "DELAYMESH_ADMIN_CORS_ORIGINS, ftp://Lm42",
+        "DELAYMESH_ADMIN_CORS_ORIGINS, 'https://Lm42,'",
+        "DELAYMESH_ADMIN_CORS_ORIGINS, null"
     })
     void namesInvalidSettingsButNotTheirValues(String name, String value) {
         settings.put(name, value);
         String problem = problem();
         assertTrue(problem.contains(name), problem);
         assertFalse(problem.contains("Lm42"), problem);
+    }
+
+    @Test
+    void tokensHaveAMaximumLength() {
+        settings.put("DELAYMESH_API_TOKENS", "x".repeat(256));
+        assertTrue(read().access().business().areRequired());
+        settings.put("DELAYMESH_API_TOKENS", "x".repeat(257));
+        assertTrue(problem().contains("DELAYMESH_API_TOKENS"));
     }
 
     @Test
