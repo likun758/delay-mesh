@@ -63,7 +63,7 @@ class OutcomeTest {
 
     @BeforeEach
     void start() throws IOException {
-        server = RpcServer.create(0, leader);
+        server = RpcServer.create(Ports.free(), leader);
         server.start();
         proxy = new TcpProxy(server.port());
         clients = LeaderClients.create();

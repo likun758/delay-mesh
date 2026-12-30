@@ -46,7 +46,7 @@ class ConversionTest {
 
     @BeforeAll
     static void start() throws IOException {
-        server = RpcServer.create(0, LEADER);
+        server = RpcServer.create(Ports.free(), LEADER);
         server.start();
         clients = LeaderClients.create();
         remote = clients.forNode(new NodeEndpoint("node-1", "127.0.0.1", server.port()));

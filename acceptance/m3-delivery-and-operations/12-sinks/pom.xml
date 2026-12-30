@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright The DelayMesh Authors
+  SPDX-License-Identifier: Apache-2.0
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>com.delaymesh</groupId>
+    <artifactId>delaymesh-acceptance</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+    <relativePath>../../pom.xml</relativePath>
+  </parent>
+
+  <artifactId>acceptance-12-sinks</artifactId>
+  <name>DelayMesh :: acceptance :: 12 Sinks</name>
+  <description>Checks the sinks with an HTTP server of its own and a real Kafka broker</description>
+
+  <dependencies>
+    <!-- Not part of the managed versions, because nothing else depends on the server. -->
+    <dependency>
+      <groupId>com.delaymesh</groupId>
+      <artifactId>delaymesh-server</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.delaymesh</groupId>
+      <artifactId>delaymesh-spi</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.delaymesh</groupId>
+      <artifactId>delaymesh-sink-http</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.delaymesh</groupId>
+      <artifactId>delaymesh-sink-kafka</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- Shows what is logged through SLF4J in java.util.logging. -->
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-jdk14</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>testcontainers</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <!-- The version of Jackson that the example plugin brings with it. The server has a newer one. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-dependency-plugin</artifactId>
+        <version>3.11.0</version>
+        <executions>
+          <execution>
+            <goals>
+              <goal>copy</goal>
+            </goals>
+            <phase>process-test-resources</phase>
+            <configuration>
+              <outputDirectory>${project.build.directory}/plugin-lib</outputDirectory>
+              <artifactItems>
+                <artifactItem>
+                  <groupId>tools.jackson.core</groupId>
+                  <artifactId>jackson-databind</artifactId>
+                  <version>3.0.0</version>
+                </artifactItem>
+                <artifactItem>
+                  <groupId>tools.jackson.core</groupId>
+                  <artifactId>jackson-core</artifactId>
+                  <version>3.0.0</version>
+                </artifactItem>
+                <artifactItem>
+                  <groupId>com.fasterxml.jackson.core</groupId>
+                  <artifactId>jackson-annotations</artifactId>
+                  <version>2.20</version>
+                </artifactItem>
+              </artifactItems>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

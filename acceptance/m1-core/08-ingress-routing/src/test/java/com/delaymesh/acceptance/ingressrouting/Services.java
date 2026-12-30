@@ -10,6 +10,7 @@ import com.delaymesh.spi.PluginContext;
 import com.delaymesh.spi.storage.StoragePlugin;
 import com.delaymesh.storage.redis.RedisStoragePlugin;
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.time.Clock;
 import java.util.List;
@@ -105,11 +106,18 @@ final class Services {
     static int freePort() {
         while (true) {
             int port = NEXT_PORT.getAndIncrement();
-            try (ServerSocket socket = new ServerSocket(port)) {
-                return socket.getLocalPort();
+            try {
+                requireFree(port, null);
+                // Another program may use it on this address only.
+                requireFree(port, InetAddress.getLoopbackAddress());
+                return port;
             } catch (IOException e) {
                 // Something else uses this port: try the next one.
             }
         }
+    }
+
+    private static void requireFree(int port, InetAddress address) throws IOException {
+        new ServerSocket(port, 1, address).close();
     }
 }

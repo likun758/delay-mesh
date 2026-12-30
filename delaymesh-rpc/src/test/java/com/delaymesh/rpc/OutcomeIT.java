@@ -52,7 +52,7 @@ class OutcomeIT {
 
     @BeforeEach
     void start() throws IOException {
-        server = RpcServer.create(0, leader);
+        server = RpcServer.create(Ports.free(), leader);
         server.start();
         proxy = new TcpProxy(server.port());
         clients = LeaderClients.create();
@@ -132,7 +132,7 @@ class OutcomeIT {
                         Status.Code.INVALID_ARGUMENT,
                         Status.Code.RESOURCE_EXHAUSTED)) {
             Server other =
-                    ServerBuilder.forPort(0)
+                    ServerBuilder.forPort(Ports.free())
                             .addService(
                                     new LeaderServiceGrpc.LeaderServiceImplBase() {
                                         @Override

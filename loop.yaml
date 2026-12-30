@@ -167,7 +167,7 @@ iterations:
   - id: "11"
     name: controller-balancing
     milestone: m2-high-availability
-    status: ready
+    status: done
     execution: design-first
     spec: docs/specs/m2-high-availability/11-controller-balancing.md
     depends_on: ["10"]

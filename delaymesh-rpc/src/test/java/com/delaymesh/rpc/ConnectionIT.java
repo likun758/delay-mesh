@@ -31,7 +31,7 @@ class ConnectionIT {
 
     @BeforeEach
     void start() throws IOException {
-        server = RpcServer.create(0, leader);
+        server = RpcServer.create(Ports.free(), leader);
         server.start();
         proxy = new TcpProxy(server.port());
         clients = LeaderClients.create();
@@ -67,7 +67,7 @@ class ConnectionIT {
                     return result;
                 };
         TestLeader current = new TestLeader();
-        try (RpcServer second = RpcServer.create(0, current)) {
+        try (RpcServer second = RpcServer.create(Ports.free(), current)) {
             second.start();
             LeaderOperations old = clients.forNode(node(proxy.port()));
             CompletableFuture<CreateResult> running =
