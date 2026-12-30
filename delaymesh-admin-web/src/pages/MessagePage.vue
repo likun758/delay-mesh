@@ -12,7 +12,7 @@ import ConfirmDialog from "../components/ConfirmDialog.vue";
 import QueryError from "../components/QueryError.vue";
 import StatusTag from "../components/StatusTag.vue";
 import TimeText from "../components/TimeText.vue";
-import { cancelMessage, isRepeatedClick, redeliverMessage, runningOperation } from "../operations";
+import { cancelMessage, onSingleClick, redeliverMessage, runningOperation } from "../operations";
 import { useQuery } from "../query";
 import { labelOf, text } from "../text";
 
@@ -62,12 +62,6 @@ function confirmCancel(): void {
   void cancelMessage(props.id);
 }
 
-function redeliver(event: MouseEvent): void {
-  if (!isRepeatedClick(event)) {
-    void redeliverMessage(props.id);
-  }
-}
-
 function durationOf({ started_at: start, finished_at: end }: Attempt): string {
   return start === null ? text.none : `${end - start} ms`;
 }
@@ -88,14 +82,14 @@ refresh();
         v-if="data.message.status === 'pending'"
         data-testid="cancel"
         :disabled="locked"
-        @click="cancelling = true"
+        @click="onSingleClick($event, () => (cancelling = true))"
         >{{ text.actions.cancel }}</ElButton
       >
       <ElButton
         v-if="data.message.status === 'failed'"
         data-testid="redeliver"
         :disabled="locked"
-        @click="redeliver"
+        @click="onSingleClick($event, () => redeliverMessage(id))"
         >{{ text.actions.redeliver }}</ElButton
       >
     </div>

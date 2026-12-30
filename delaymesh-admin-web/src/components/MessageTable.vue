@@ -12,7 +12,7 @@ import type { Filters } from "../filters";
 import { leaveList, markVisit, returnToList } from "../listVisits";
 import {
   cancelMessage,
-  isRepeatedClick,
+  onSingleClick,
   redeliverMessage,
   redeliverMessages,
   runningOperation,
@@ -112,12 +112,6 @@ function confirmCancel(id: string): void {
   void cancelMessage(id);
 }
 
-function redeliver(event: MouseEvent, id: string): void {
-  if (!isRepeatedClick(event)) {
-    void redeliverMessage(id);
-  }
-}
-
 async function confirmRedeliver(ids: string[]): Promise<void> {
   redelivering.value = undefined;
   const notice = await redeliverMessages(ids);
@@ -146,7 +140,7 @@ void load();
     <ElButton
       data-testid="redeliver-selected"
       :disabled="selected.size === 0 || locked"
-      @click="redelivering = [...selected]"
+      @click="onSingleClick($event, () => (redelivering = [...selected]))"
       >{{ text.actions.redeliverSelected }}</ElButton
     >
     <span v-if="selected.size > 0">{{ text.list.selected(selected.size) }}</span>
@@ -226,7 +220,7 @@ void load();
                 data-testid="cancel"
                 :aria-label="text.actions.cancelOne(message.message_id)"
                 :disabled="locked"
-                @click="cancelling = message.message_id"
+                @click="onSingleClick($event, () => (cancelling = message.message_id))"
                 >{{ text.actions.cancel }}</ElButton
               >
               <ElButton
@@ -235,7 +229,7 @@ void load();
                 data-testid="redeliver"
                 :aria-label="text.actions.redeliverOne(message.message_id)"
                 :disabled="locked"
-                @click="redeliver($event, message.message_id)"
+                @click="onSingleClick($event, () => redeliverMessage(message.message_id))"
                 >{{ text.actions.redeliver }}</ElButton
               >
             </td>

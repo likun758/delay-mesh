@@ -218,25 +218,38 @@ test("a double click redelivers one message, however fast the answers are", asyn
         await later(operation);
         await redelivered(...route.request().postDataJSON().message_ids)(route);
       });
-    // The notice moves the rows down, so the second click can hit another one.
-    for (const id of ["1-1", "1-2", "1-3"]) {
-      await page.goto("about:blank");
-      await page.goto("/");
-      const box = await page.getByTestId(`message-${id}`).getByTestId("redeliver").boundingBox();
-      if (!box) {
-        throw new Error("There is no button");
-      }
-      api.requests.length = 0;
-      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-      await page.mouse.down({ clickCount: 1 });
-      await page.mouse.up({ clickCount: 1 });
-      await later(150);
-      await page.mouse.down({ clickCount: 2 });
-      await page.mouse.up({ clickCount: 2 });
-      await later(300);
-      expect(api.of(REDELIVER).map(({ body }) => body)).toEqual([{ message_ids: [id] }]);
+    await page.goto("about:blank");
+    await page.goto("/");
+    await page.getByTestId("message-1-2").getByTestId("redeliver").click();
+    await later(150);
+    // The notice moves the rows down, and the first message can be below the pointer now.
+    const box = await page.getByTestId("message-1-1").getByTestId("redeliver").boundingBox();
+    if (!box) {
+      throw new Error("There is no button");
     }
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down({ clickCount: 2 });
+    await page.mouse.up({ clickCount: 2 });
+    await later(300);
+    expect(api.of(REDELIVER).map(({ body }) => body)).toEqual([{ message_ids: ["1-2"] }]);
+    api.requests.length = 0;
   }
+});
+
+test("a double click opens a dialog without confirming it", async ({ page, api }) => {
+  api.on(LIST, ok(list([message("1-1", "pending")])));
+  await page.goto("/");
+  await page.getByTestId("message-1-1").getByTestId("cancel").click();
+  const box = await page.getByTestId("confirm").boundingBox();
+  if (!box) {
+    throw new Error("There is no button");
+  }
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  await later(300);
+  await expect(page.getByTestId("confirm")).toBeVisible();
+  expect(api.of("DELETE /messages/1-1")).toHaveLength(0);
 });
 
 test("nothing is done with rows that are being replaced", async ({ page, api }) => {
@@ -272,6 +285,14 @@ test("nothing is done with rows that are being replaced", async ({ page, api }) 
   await expect(page.getByTestId("message-detail").getByTestId("redeliver")).toBeDisabled();
 });
 
+test("the time wheels can be reduced while they are refreshed", async ({ page, api }) => {
+  api.on("GET /timewheels", () => {}).on("GET /cluster", () => {});
+  await page.goto("/#/timewheels");
+  await expect.poll(() => api.of("GET /timewheels").length).toBe(1);
+  await page.getByTestId("shrink").click();
+  await expect(page.getByTestId("confirm")).toBeEnabled();
+});
+
 test("a page turn takes the selection away before it can be sent", async ({ page, api }) => {
   const waiting: Route[] = [];
   api.on(LIST, pages);
@@ -282,6 +303,8 @@ test("a page turn takes the selection away before it can be sent", async ({ page
   await page.getByTestId("page-next").click();
   await expect.poll(() => waiting.length).toBe(1);
   await expect(page.getByTestId("redeliver-selected")).toBeDisabled();
+  await page.getByTestId("select-a").uncheck();
+  await page.getByTestId("select-a").check();
   for (const route of waiting) {
     await pages(route);
   }

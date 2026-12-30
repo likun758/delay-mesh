@@ -11,7 +11,7 @@ import QueryError from "../components/QueryError.vue";
 import ShrinkDialog from "../components/ShrinkDialog.vue";
 import StaleHint from "../components/StaleHint.vue";
 import StatusTag from "../components/StatusTag.vue";
-import { runningOperation } from "../operations";
+import { onSingleClick, runningOperation } from "../operations";
 import { useQuery } from "../query";
 import { text } from "../text";
 
@@ -26,7 +26,7 @@ void load();
     <ElButton
       data-testid="shrink"
       :disabled="runningOperation !== undefined"
-      @click="shrinking = true"
+      @click="onSingleClick($event, () => (shrinking = true))"
       >{{ text.shrink.title }}</ElButton
     >
     <AutoRefresh :loading="loading" @refresh="load" />

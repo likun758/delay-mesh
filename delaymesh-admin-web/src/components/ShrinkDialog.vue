@@ -6,7 +6,7 @@
 import { ElButton, ElInput } from "element-plus";
 import { computed, ref, useTemplateRef } from "vue";
 import { getCluster } from "../api/admin";
-import { isRepeatedClick, runningOperation, shrinkTimeWheels } from "../operations";
+import { onSingleClick, runningOperation, shrinkTimeWheels } from "../operations";
 import { useQuery } from "../query";
 import { text } from "../text";
 import BaseDialog from "./BaseDialog.vue";
@@ -26,10 +26,7 @@ const readyCount = computed(
 );
 void load();
 
-async function submit(event: MouseEvent): Promise<void> {
-  if (isRepeatedClick(event)) {
-    return;
-  }
+async function submit(): Promise<void> {
   const entered = nodeCount.value.trim();
   if (!/^[1-9]\d*$/.test(entered) || Number(entered) > MAX_COUNT) {
     error.value = text.shrink.invalid;
@@ -74,7 +71,7 @@ async function submit(event: MouseEvent): Promise<void> {
         type="primary"
         data-testid="confirm"
         :disabled="runningOperation !== undefined"
-        @click="submit"
+        @click="onSingleClick($event, submit)"
         >{{ text.shrink.submit }}</ElButton
       >
     </template>
