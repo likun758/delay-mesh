@@ -148,13 +148,18 @@ class BalancingTest {
         Await.until(
                 "not ready",
                 () -> a.module.admin().snapshot().nodes().getLast().status().equals("not_ready"));
-        for (int count : List.of(1, 2)) {
-            NodeCountMismatchException e =
-                    assertThrows(
-                            NodeCountMismatchException.class, () -> a.module.admin().shrink(count));
-            assertEquals(1, e.actual());
-        }
+        // The check that is running may have taken its state just before.
+        Await.until("the Controller uses the new state", () -> readyNodes(a, 1) == 1);
+        assertEquals(1, readyNodes(a, 2));
         assertEquals(1, ring().version());
+    }
+
+    /** Returns the number of ready nodes with which the Controller rejects the request. */
+    private static int readyNodes(TestNode node, int expected) {
+        return assertThrows(
+                        NodeCountMismatchException.class,
+                        () -> node.module.admin().shrink(expected))
+                .actual();
     }
 
     /** Five time wheels, of which only the third one has no messages. */
