@@ -27,6 +27,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
@@ -381,12 +382,15 @@ class ScenariosTest {
             assertEquals(
                     "SINK_TARGET_NOT_ALLOWED", attempts.get(0).get("error_code").stringValue());
             assertEquals(List.of(), receiver.of(id));
-            keep(node);
+            keepAndStop(node);
         }
     }
 
-    private static void keep(Node node) {
-        WRITTEN.put(node.id, node.output() + node.management("/metrics").body());
+    /** Also keeps what it writes while it stops. */
+    private static void keepAndStop(Node node) {
+        String metrics = node.management("/metrics").body();
+        node.stop();
+        WRITTEN.put(node.id, node.output() + metrics);
     }
 
     @Test
@@ -412,8 +416,56 @@ class ScenariosTest {
         assertTrue(Broker.records(TOPIC).keySet().containsAll(waiting));
     }
 
+    /**
+     * Submits 200 messages per second, which are due 3 seconds later. Returns when they are due.
+     *
+     * @param warmUp the JVMs have to compile their code first, which can take longer than a request
+     *     may. Then a result may be unknown, and the request is repeated with its key
+     */
+    private static Map<String, Long> load(int seconds, boolean warmUp) throws InterruptedException {
+        int rate = 200;
+        int count = rate * seconds;
+        Map<String, Long> submitted = new ConcurrentHashMap<>();
+        Queue<String> problems = new ConcurrentLinkedQueue<>();
+        AtomicInteger repeated = new AtomicInteger();
+        List<Thread> writers = new ArrayList<>();
+        long start = System.nanoTime();
+        for (int i = 0; i < count; i++) {
+            Waiting.sleep(Math.max(0, i * 1_000L / rate - (System.nanoTime() - start) / 1_000_000));
+            Node node = NODES.get(i % 3);
+            byte[] payload = payload();
+            String[] key = warmUp ? new String[] {"Idempotency-Key", "warm-" + i} : new String[0];
+            writers.add(
+                    Thread.startVirtualThread(() -> {
+                        long due = System.currentTimeMillis() + 3_000;
+                        try {
+                            Node.Reply reply = submit(node, "http", http(""), payload, due, key);
+                            for (int n = 0; warmUp && reply.status() == 503 && n < 3; n++) {
+                                repeated.incrementAndGet();
+                                reply = submit(node, "http", http(""), payload, due, key);
+                            }
+                            if (reply.status() == 201 || warmUp && reply.status() == 200) {
+                                submitted.put(reply.body().get("message_id").stringValue(), due);
+                            } else {
+                                problems.add(reply.toString());
+                            }
+                        } catch (RuntimeException | AssertionError e) {
+                            problems.add(e.toString());
+                        }
+                    }));
+        }
+        for (Thread writer : writers) {
+            writer.join();
+        }
+        assertEquals(List.of(), List.copyOf(problems));
+        assertEquals(count, submitted.size());
+        assertTrue(repeated.get() <= count / 20, () -> repeated + " requests were repeated");
+        return submitted;
+    }
+
     @Test
     void e6ObservationDoesNotDisturbMessages() throws InterruptedException {
+        load(20, true);
         Collector.kill();
         AtomicBoolean ended = new AtomicBoolean();
         Queue<Integer> answers = new ConcurrentLinkedQueue<>();
@@ -429,39 +481,9 @@ class ScenariosTest {
                         }
                     }));
         }
-        int rate = 200;
-        // The JVMs have to compile their code first, which can take longer than a request may.
-        int warmUp = rate * 20;
-        int count = rate * 60;
-        Map<String, Long> submitted = new ConcurrentHashMap<>();
-        Queue<String> problems = new ConcurrentLinkedQueue<>();
-        List<Thread> writers = new ArrayList<>();
-        long start = System.nanoTime();
-        for (int i = 0; i < warmUp + count; i++) {
-            Waiting.sleep(Math.max(0, i * 1_000L / rate - (System.nanoTime() - start) / 1_000_000));
-            boolean measured = i >= warmUp;
-            Node node = NODES.get(i % 3);
-            byte[] payload = payload();
-            writers.add(
-                    Thread.startVirtualThread(() -> {
-                        long due = System.currentTimeMillis() + 3_000;
-                        try {
-                            String id = submit(node, "http", http(""), payload, due).id();
-                            if (measured) {
-                                submitted.put(id, due);
-                            }
-                        } catch (RuntimeException | AssertionError e) {
-                            if (measured) {
-                                problems.add(e.toString());
-                            }
-                        }
-                    }));
-        }
-        for (Thread writer : writers) {
-            writer.join();
-        }
-        assertEquals(List.of(), List.copyOf(problems));
-        assertEquals(count, submitted.size());
+        int seconds = 60;
+        Map<String, Long> submitted = load(seconds, false);
+        List<Integer> statuses = List.copyOf(answers);
         Waiting.until(
                 20, () -> submitted.keySet().stream().noneMatch(id -> receiver.of(id).isEmpty()));
         assertTrue(readers.stream().allMatch(Thread::isAlive), "a query has not returned");
@@ -469,7 +491,11 @@ class ScenariosTest {
         for (Thread reader : readers) {
             reader.join();
         }
-        assertTrue(answers.contains(200), answers::toString);
+        // Queries that fail or wait would hardly be a load.
+        long listed = statuses.stream().filter(status -> status == 200).count();
+        assertTrue(
+                listed >= 2 * seconds && listed >= statuses.size() * 0.95,
+                () -> listed + " of " + statuses.size() + " queries were answered");
         assertTrue(Set.of(200, 503).containsAll(answers), answers::toString);
         List<Long> late =
                 submitted.entrySet().stream()
@@ -477,7 +503,7 @@ class ScenariosTest {
                                 receiver.of(entry.getKey()).getFirst().time() - entry.getValue())
                         .sorted()
                         .toList();
-        long most = late.get(count * 99 / 100);
+        long most = late.get(late.size() * 99 / 100);
         assertTrue(late.getFirst() >= 0 && most <= LATE, () -> "99 % within " + most + " ms");
         double dropped = 0;
         for (Node node : NODES) {
@@ -495,6 +521,19 @@ class ScenariosTest {
 
     @Test
     void e7TheConsoleShowsWhatTheApiReturns() {
+        // They are at the top of the list, and all others have been delivered by now.
+        long due = System.currentTimeMillis() + 3_600_000;
+        for (int i = 0; i < 6; i++) {
+            submitHttp(NODES.get(i % 3), "", due + i);
+        }
+        submit(NODES.getFirst(), "kafka", kafka(), payload(), due + 10);
+        String cancelled = submitHttp(NODES.getFirst(), "", due + 11);
+        assertEquals(
+                200,
+                NODES.getFirst()
+                        .admin("DELETE", "/messages/" + cancelled, null, AS_ADMIN)
+                        .status());
+        Waiting.until(20, () -> admin("/messages").get("items").toString().contains(cancelled));
         try (Console console = signedIn()) {
             JsonNode items = admin("/messages").get("items");
             Locator rows = console.page.locator("[data-testid^=message-]");
@@ -508,12 +547,10 @@ class ScenariosTest {
             console.at("nav-timewheels").click();
             JsonNode wheels = admin("/timewheels").get("items");
             assertEquals(12, wheels.size());
-            for (JsonNode wheel : wheels) {
-                Locator row = console.at("timewheel-" + Node.text(wheel, "tw_id"));
-                assertThat(row).containsText(Node.text(wheel, "leader"));
-                console.showsStatus(row.getByTestId("status"), Node.text(wheel, "status"));
-                assertThat(row.getByTestId("pending")).hasText(Node.text(wheel, "pending"));
-            }
+            assertEquals(
+                    7,
+                    wheels.valueStream().mapToInt(wheel -> wheel.get("pending").intValue()).sum());
+            showsTimeWheels(console);
 
             console.at("nav-cluster").click();
             assertThat(console.at("controller"))
@@ -522,8 +559,7 @@ class ScenariosTest {
                 console.showsStatus(console.at("node-" + node.id).getByTestId("status"), "ready");
             }
             Node last = NODES.getLast();
-            keep(last);
-            last.stop();
+            keepAndStop(last);
             Waiting.until(60, () -> admin("/cluster").get("nodes").size() == 2);
             Waiting.until(
                     60,
@@ -549,13 +585,37 @@ class ScenariosTest {
                                                     "active".equals(Node.text(wheel, "lifecycle")))
                                             .count()
                                     == 8);
+            showsTimeWheels(console);
+        }
+    }
+
+    /** Compares again if something has changed meanwhile. */
+    private static void showsTimeWheels(Console console) {
+        for (int i = 0; ; i++) {
+            JsonNode wheels = admin("/timewheels").get("items");
+            try {
+                console.page.reload();
+                assertThat(console.page.locator("[data-testid^=timewheel-]"))
+                        .hasCount(wheels.size());
+                for (JsonNode wheel : wheels) {
+                    Locator row = console.at("timewheel-" + Node.text(wheel, "tw_id"));
+                    assertThat(row).containsText(Node.text(wheel, "leader"));
+                    console.showsStatus(row.getByTestId("status"), Node.text(wheel, "status"));
+                    assertThat(row.getByTestId("pending")).hasText(Node.text(wheel, "pending"));
+                }
+                return;
+            } catch (AssertionError e) {
+                if (i == 5 || wheels.equals(admin("/timewheels").get("items"))) {
+                    throw e;
+                }
+            }
         }
     }
 
     @Test
     void e8NothingSecretIsShown() {
         for (Node node : NODES.subList(0, 2)) {
-            keep(node);
+            keepAndStop(node);
         }
         assertEquals(Set.of("a", "b", "c", "alone"), WRITTEN.keySet());
         WRITTEN.put("collector", Collector.received());
@@ -571,6 +631,7 @@ class ScenariosTest {
                                 assertFalse(
                                         line.contains("secret-")
                                                 || line.contains(encoded)
+                                                || line.contains("target.test")
                                                 || line.contains(Broker.address())
                                                 || line.contains("127.0.0.1:" + receiver.port()),
                                         () -> source + ": " + line)));

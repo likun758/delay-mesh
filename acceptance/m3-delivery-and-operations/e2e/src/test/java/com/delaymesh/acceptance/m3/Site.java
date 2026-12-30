@@ -155,6 +155,7 @@ final class Site implements AutoCloseable {
         }
         try {
             HttpResponse<byte[]> response = http.send(request.build(), BodyHandlers.ofByteArray());
+            Node.ANSWERS.add(response.headers().map() + new String(response.body()));
             for (String name : List.of("Content-Type", "X-Request-Id")) {
                 response.headers()
                         .firstValue(name)

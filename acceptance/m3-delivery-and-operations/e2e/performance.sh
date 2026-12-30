@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Measures the thresholds of docs/specs/m3-delivery-and-operations/README.md, sections 5 and 6, and
-# writes target/acceptance/m3-delivery-and-operations/performance.md. It takes about an hour. Nothing
+# writes target/acceptance/m3-delivery-and-operations/performance.md. It takes about two hours. Nothing
 # else should run on the machine meanwhile. Exit code 1 means that a threshold is not met, and 2
 # that this environment cannot measure them.
 #

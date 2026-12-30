@@ -33,10 +33,11 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** A node in its own process. Everything that it answers is kept. */
+/** A node in its own process. What it answers is kept, but only a sample of the long lists. */
 final class Node implements AutoCloseable {
     record Reply(int status, JsonNode body, HttpHeaders headers) {
         String id() {
@@ -48,8 +49,10 @@ final class Node implements AutoCloseable {
     private static final JsonMapper JSON = JsonMapper.shared();
     private static final Path OUTPUT = directory();
 
-    /** All answers of all nodes, to look for what they must not contain. */
+    /** The answers of all nodes, to look for what they must not contain. */
     static final Queue<String> ANSWERS = new ConcurrentLinkedQueue<>();
+
+    private static final AtomicInteger LONG = new AtomicInteger();
 
     /** The measurements would only fill the memory with them. */
     static volatile boolean keepsAnswers = true;
@@ -107,6 +110,11 @@ final class Node implements AutoCloseable {
         } catch (URISyntaxException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /** Where the nodes write their logs. */
+    static Path logs() {
+        return OUTPUT;
     }
 
     static String cluster() {
@@ -243,7 +251,9 @@ final class Node implements AutoCloseable {
                         request.timeout(Duration.ofSeconds(12)).build(), BodyHandlers.ofString());
         try {
             HttpResponse<String> answer = response.get(20, TimeUnit.SECONDS);
-            if (keepsAnswers) {
+            // Lists are long, and there are tens of thousands of them.
+            if (keepsAnswers
+                    && (answer.body().length() < 5_000 || LONG.getAndIncrement() % 50 == 0)) {
                 ANSWERS.add(answer.headers().map() + answer.body());
             }
             return answer;
@@ -254,6 +264,7 @@ final class Node implements AutoCloseable {
             throw new UncheckedIOException(new IOException(e));
         } catch (InterruptedException e) {
             response.cancel(true);
+            Thread.currentThread().interrupt();
             throw new IllegalStateException(e);
         }
     }
@@ -298,6 +309,15 @@ final class Node implements AutoCloseable {
     private String read(String file) {
         try {
             return Files.readString(directory.resolve(file));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** Returns whether the log contains a text. It may be too long to be read as a whole. */
+    boolean writes(String text) {
+        try (Stream<String> lines = Files.lines(directory.resolve("log"))) {
+            return lines.anyMatch(line -> line.contains(text));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

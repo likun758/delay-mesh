@@ -13,6 +13,9 @@ import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
@@ -23,10 +26,12 @@ import java.util.Properties;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.IntConsumer;
+import java.util.stream.LongStream;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
@@ -107,12 +112,13 @@ class PerformanceCheck {
             lines.add("");
         }
         lines.add(
-                "%s %s, %d cores, Java %s, payloads of 1 KB, Redis with AOF and a replica"
+                "%s %s, %d cores, Java %s, payloads of 1 KB, Redis with AOF and a replica, logs in %s"
                         .formatted(
                                 System.getProperty("os.name"),
                                 System.getProperty("os.arch"),
                                 Runtime.getRuntime().availableProcessors(),
-                                Runtime.version()));
+                                Runtime.version(),
+                                Node.logs()));
         lines.add("");
         lines.add("| Check | Measured | Required | Result |");
         lines.add("|---|---|---|---|");
@@ -185,7 +191,9 @@ class PerformanceCheck {
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
             for (int i = 0; i < CONNECTIONS; i++) {
                 executor.execute(() -> {
-                    for (int n = next.getAndIncrement(); n < count; n = next.getAndIncrement()) {
+                    for (int n = next.getAndIncrement();
+                            n < count && !Thread.currentThread().isInterrupted();
+                            n = next.getAndIncrement()) {
                         attempt(task, n, failures);
                     }
                 });
@@ -204,8 +212,11 @@ class PerformanceCheck {
         }
     }
 
-    /** Runs the task for 0 to count - 1 at a fixed rate, whether or not the others have ended. */
-    private static void atRate(int rate, int count, IntConsumer task) {
+    /**
+     * Runs the task for 0 to count - 1 at a fixed rate, whether or not the others have ended.
+     * Returns the rate that was reached.
+     */
+    private static long atRate(int rate, int count, IntConsumer task) {
         Map<String, Integer> failures = new ConcurrentHashMap<>();
         Semaphore connections = new Semaphore(3 * CONNECTIONS, true);
         long start = System.nanoTime();
@@ -227,6 +238,7 @@ class PerformanceCheck {
             }
         }
         assertEquals(Map.of(), failures);
+        return count * 1_000_000_000L / (System.nanoTime() - start);
     }
 
     /** P1. Submission and delivery run at the same time. */
@@ -306,13 +318,14 @@ class PerformanceCheck {
 
             Map<String, Long> due = new ConcurrentHashMap<>();
             long first = System.currentTimeMillis() + 10_000;
-            atRate(
-                    rate,
-                    count,
-                    i -> {
-                        long time = first + i * 1_000L / rate;
-                        due.put(submit(nodes.get(i % 3), sink, time, "p1"), time);
-                    });
+            long reached =
+                    atRate(
+                            rate,
+                            count,
+                            i -> {
+                                long time = first + i * 1_000L / rate;
+                                due.put(submit(nodes.get(i % 3), sink, time, "p1"), time);
+                            });
             assertEquals(count, due.size());
             long deadline = System.currentTimeMillis() + 90_000;
             while (arrived.size() < count && System.currentTimeMillis() < deadline) {
@@ -327,9 +340,9 @@ class PerformanceCheck {
             });
             require(
                     "P1 submission and delivery, " + name,
-                    "%d/s for %d s, %d of %d delivered, 99%% within %d ms, at most %d ms"
+                    "%d/s submitted for %d s, %d of %d delivered, 99%% within %d ms, at most %d ms"
                             .formatted(
-                                    rate,
+                                    reached,
                                     count / rate,
                                     late.size(),
                                     count,
@@ -345,12 +358,15 @@ class PerformanceCheck {
     /** P2 */
     @Test
     @Order(3)
+    @Timeout(7_200)
     void p2ObservationCostsLittle() {
         List<Long> with = new ArrayList<>();
         List<Long> without = new ArrayList<>();
         for (int i = 0; i < 6; i++) {
-            without.add(greatestRate(false));
-            with.add(greatestRate(true));
+            // What comes second may profit from the first.
+            boolean first = i % 2 == 0;
+            (first ? with : without).add(greatestRate(first));
+            (first ? without : with).add(greatestRate(!first));
         }
         double loss = 100 - 100.0 * percentile(with, 0.5) / percentile(without, 0.5);
         require(
@@ -389,6 +405,9 @@ class PerformanceCheck {
             assertTrue(System.currentTimeMillis() < due, "the submission took too long");
             Waiting.sleep(due - System.currentTimeMillis());
             Waiting.until(300, () -> arrived.size() >= count);
+            assertEquals(
+                    observed, node.management("/metrics").body().contains("delaymesh_"), "metrics");
+            assertEquals(observed, node.writes("message.submitted"), "logs");
             long[] times = arrived.values().stream().mapToLong(Long::longValue).sorted().toArray();
             long millis = times[count / 10 * 9] - times[count / 10];
             return count / 10 * 8 * 1_000L / Math.max(1, millis);
@@ -472,10 +491,51 @@ class PerformanceCheck {
         }
     }
 
+    /** The number of messages in the time wheels that a node leads. */
+    private static long pending(Node asked, String leader) {
+        return asked.get("/timewheels")
+                .get("items")
+                .valueStream()
+                .filter(wheel -> leader.equals(Node.text(wheel, "leader")))
+                .mapToLong(wheel -> wheel.get("pending").longValue())
+                .sum();
+    }
+
+    /**
+     * Counts what the index of the list contains for the next ten minutes after a time, and deletes
+     * it if wanted.
+     */
+    private static long index(String cluster, long from, boolean delete) {
+        String script =
+                """
+                local found = 0
+                for i = 3, #ARGV do
+                  for shard = 0, 15 do
+                    local part = 0
+                    while true do
+                      local key = 'delaymesh:' .. ARGV[1] .. ':adm:{' .. ARGV[i] .. ':' .. shard .. '}:' .. part
+                      if redis.call('EXISTS', key) == 0 then break end
+                      found = found + redis.call('ZCARD', key)
+                      if ARGV[2] == 'true' then redis.call('UNLINK', key) end
+                      part = part + 1
+                    end
+                  end
+                end
+                return found
+                """;
+        List<String> command = new ArrayList<>(List.of("EVAL", script, "0", cluster, "" + delete));
+        DateTimeFormatter hour = DateTimeFormatter.ofPattern("yyyyMMddHH").withZone(ZoneOffset.UTC);
+        LongStream.of(from, from + 600_000)
+                .mapToObj(time -> hour.format(Instant.ofEpochMilli(time)))
+                .distinct()
+                .forEach(command::add);
+        return Long.parseLong(Services.redis(command.toArray(String[]::new)).strip());
+    }
+
     /** The assumption about writing the index again, which a new Leader does as well. */
     @Test
     @Order(5)
-    void writingTheIndexAgainDelaysNothing() {
+    void writingTheIndexAgainDelaysNothing() throws Exception {
         int entries = scaled(250_000);
         String cluster = Node.cluster();
         Map<String, String> settings =
@@ -496,16 +556,23 @@ class PerformanceCheck {
                                     .valueStream()
                                     .allMatch(node -> node.get("leaders").intValue() == 1));
             long later = System.currentTimeMillis() + 90 * 60_000;
-            inParallel(2 * entries, i -> submit(a, http(), later + i % 600_000, "usual"));
+            // The index leaves out what comes much faster, and would then be repaired anyway.
+            atRate(3_000, 2 * entries, i -> submit(a, http(), later + i % 600_000, "usual"));
+            long missing = pending(a, "b");
+            assertTrue(missing > entries * 0.8, () -> "b has only " + missing);
             int rate = 1_000;
             int count = rate * 90;
             Map<String, Long> due = new ConcurrentHashMap<>();
-            Thread stopping =
-                    Thread.ofPlatform()
-                            .start(() -> {
-                                Waiting.sleep(15_000);
-                                b.stop();
-                            });
+            FutureTask<Long> repair =
+                    new FutureTask<>(() -> {
+                        Waiting.sleep(15_000);
+                        index(cluster, later, true);
+                        long start = System.nanoTime();
+                        b.stop();
+                        Waiting.until(70, () -> index(cluster, later, false) >= missing);
+                        return (System.nanoTime() - start) / 1_000_000_000;
+                    });
+            Thread.ofPlatform().daemon().start(repair);
             atRate(
                     rate,
                     count,
@@ -513,16 +580,21 @@ class PerformanceCheck {
                         long time = System.currentTimeMillis() + 3_000;
                         due.put(submit(a, http(), time, "usual"), time);
                     });
-            Waiting.until(60, () -> !stopping.isAlive() && arrived.size() >= count);
+            assertTrue(repair.isDone(), "the index was not written during the load");
+            long seconds = repair.get();
+            assertEquals(0, pending(a, "b"), "a does not lead all time wheels");
+            Waiting.until(60, () -> arrived.size() >= count);
             List<Long> late = new ArrayList<>();
             due.forEach((id, time) -> late.add(arrived.get(id) - time));
             require(
-                    "1,000/s while the index of " + entries + " messages is written again",
+                    "1,000/s while the index of " + missing + " messages is written again",
                     "99% within "
                             + percentile(late, 0.99)
                             + " ms, at most "
                             + percentile(late, 1)
-                            + " ms",
+                            + " ms; the index was complete "
+                            + seconds
+                            + " s after the Leader began to stop",
                     "99% within 1 s",
                     percentile(late, 0.99) <= 1_000);
         }
