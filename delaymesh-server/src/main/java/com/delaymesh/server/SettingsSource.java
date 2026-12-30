@@ -20,6 +20,9 @@ import org.springframework.core.env.SystemEnvironmentPropertySource;
 final class SettingsSource {
     private static final String SINK_PREFIX = "DELAYMESH_SINK_";
 
+    /** Belongs to the HTTP sink, although its name does not say so. */
+    private static final String SIGNING_KEY = "DELAYMESH_SINK_SIGNING_KEY";
+
     private final ConfigurableEnvironment environment;
 
     private SettingsSource(ConfigurableEnvironment environment) {
@@ -84,6 +87,10 @@ final class SettingsSource {
                 settings.put(key.toLowerCase(Locale.ROOT).replace('_', '-'), value);
             }
         }
+        String signingKey = getExactly(SIGNING_KEY);
+        if (type.equals("http") && signingKey != null) {
+            settings.put("signing-key", signingKey);
+        }
         return settings;
     }
 
@@ -98,7 +105,8 @@ final class SettingsSource {
                 .map(source -> ((EnumerablePropertySource<?>) source).getPropertyNames())
                 .map(List::of)
                 .forEach(names::addAll);
-        names.removeIf(name -> !name.startsWith(SINK_PREFIX));
+        // The key must not become the setting "key" of a plugin with the type "signing".
+        names.removeIf(name -> !name.startsWith(SINK_PREFIX) || name.equals(SIGNING_KEY));
         return names;
     }
 }

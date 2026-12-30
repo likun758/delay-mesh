@@ -51,6 +51,15 @@ class QuietLoggersTest {
         assertTrue(logger.isInfoEnabled());
     }
 
+    @Test
+    void kafkaLogsNothing() {
+        Logger logger = enabled("org.apache.kafka.clients.producer.ProducerConfig");
+        assertFalse(logger.isInfoEnabled());
+        assertFalse(logger.isWarnEnabled());
+        assertFalse(logger.isErrorEnabled());
+        assertTrue(enabled("com.delaymesh.sink.kafka.KafkaSink").isInfoEnabled());
+    }
+
     /** Returns whether an error appears that the web server logs while it waits at a port. */
     private boolean appears(int port, String logger, Exception failure)
             throws InterruptedException {

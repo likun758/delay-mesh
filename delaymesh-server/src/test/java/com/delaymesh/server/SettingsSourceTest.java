@@ -83,4 +83,34 @@ class SettingsSourceTest {
         assertNull(source.getExactly("DELAYMESH_LOG_LEVEL"));
         assertNull(source.get("DELAYMESH_REDIS_NODES"));
     }
+
+    @Test
+    void aSettingBelongsToTheLongestType() {
+        SettingsSource sinks =
+                TestSettings.source(
+                        Map.of(
+                                "DELAYMESH_SINK_A_SIZE", "1",
+                                "DELAYMESH_SINK_A_B_SIZE", "2",
+                                "DELAYMESH_SINK_A_B_C_MAX_SIZE", "3",
+                                "DELAYMESH_SINK_AB_SIZE", "4"));
+        List<String> types = List.of("a", "a-b", "a-b-c");
+        assertEquals(Map.of("size", "1"), sinks.ofSink("a", types));
+        assertEquals(Map.of("size", "2"), sinks.ofSink("a-b", types));
+        assertEquals(Map.of("max-size", "3"), sinks.ofSink("a-b-c", types));
+        assertEquals(
+                Map.of("size", "2", "c-max-size", "3"), sinks.ofSink("a-b", List.of("a", "a-b")));
+    }
+
+    @Test
+    void onlyTheHttpSinkGetsTheSigningKey() {
+        SettingsSource sinks =
+                TestSettings.source(
+                        Map.of(
+                                "DELAYMESH_SINK_SIGNING_KEY", " s3cret ",
+                                "DELAYMESH_SINK_SIGNING_SIZE", "1"));
+        List<String> types = List.of("http", "kafka", "signing");
+        assertEquals(Map.of("signing-key", " s3cret "), sinks.ofSink("http", types));
+        assertEquals(Map.of(), sinks.ofSink("kafka", types));
+        assertEquals(Map.of("size", "1"), sinks.ofSink("signing", types));
+    }
 }
