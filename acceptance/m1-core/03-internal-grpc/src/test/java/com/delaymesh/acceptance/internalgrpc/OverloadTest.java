@@ -34,7 +34,7 @@ class OverloadTest {
 
     @Test
     void tooManyRequestsAreRejectedBeforeTheyAreExecuted() throws Exception {
-        try (RpcServer server = RpcServer.create(0, leader);
+        try (RpcServer server = RpcServer.create(Ports.free(), leader);
                 LeaderClients clients = LeaderClients.create()) {
             server.start();
             LeaderOperations remote =

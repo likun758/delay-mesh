@@ -63,7 +63,7 @@ class ShutdownTest {
                     Leader.sleep(1_500);
                     return new CreateResult(CreateResult.Type.CREATED, null);
                 };
-        RpcServer server = RpcServer.create(0, leader);
+        RpcServer server = RpcServer.create(Ports.free(), leader);
         server.start();
         try (LeaderClients clients = LeaderClients.create()) {
             LeaderOperations remote = remote(clients, server);
@@ -99,7 +99,7 @@ class ShutdownTest {
                     return new CreateResult(CreateResult.Type.CREATED, null);
                 };
         Set<Thread> before = Thread.getAllStackTraces().keySet();
-        RpcServer server = RpcServer.create(0, leader);
+        RpcServer server = RpcServer.create(Ports.free(), leader);
         server.start();
         LeaderClients clients = LeaderClients.create();
         LeaderOperations remote = remote(clients, server);
@@ -133,7 +133,7 @@ class ShutdownTest {
     /** The other nodes do not connect to the loopback address. */
     @Test
     void listensOnAllInterfaces() throws IOException {
-        try (RpcServer server = RpcServer.create(0, leader);
+        try (RpcServer server = RpcServer.create(Ports.free(), leader);
                 LeaderClients clients = LeaderClients.create()) {
             server.start();
             for (NetworkInterface network :
@@ -161,7 +161,7 @@ class ShutdownTest {
 
     @Test
     void reportsAPortThatIsInUse() throws IOException {
-        RpcServer first = RpcServer.create(0, leader);
+        RpcServer first = RpcServer.create(Ports.free(), leader);
         first.start();
         try (RpcServer second = RpcServer.create(first.port(), leader)) {
             assertThrows(IOException.class, second::start);

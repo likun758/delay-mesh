@@ -67,7 +67,7 @@ class UnknownRepliesTest {
 
     @BeforeAll
     static void start() throws IOException {
-        server = ServerBuilder.forPort(0).addService(new OtherLeader()).build().start();
+        server = ServerBuilder.forPort(Ports.free()).addService(new OtherLeader()).build().start();
         clients = LeaderClients.create();
         remote = clients.forNode(new NodeEndpoint("node-1", "127.0.0.1", server.getPort()));
     }

@@ -39,7 +39,7 @@ class ConnectionTest {
 
     @Test
     void aNodeHasOneConnection() throws IOException {
-        try (RpcServer server = server(0, new Leader());
+        try (RpcServer server = server(Ports.free(), new Leader());
                 TcpProxy proxy = new TcpProxy(server.port());
                 LeaderClients clients = LeaderClients.create()) {
             for (int i = 1; i <= 50; i++) {
@@ -65,8 +65,8 @@ class ConnectionTest {
                     }
                     return new CreateResult(CreateResult.Type.CREATED, null);
                 };
-        try (RpcServer first = server(0, former);
-                RpcServer second = server(0, current);
+        try (RpcServer first = server(Ports.free(), former);
+                RpcServer second = server(Ports.free(), current);
                 TcpProxy proxy = new TcpProxy(first.port());
                 LeaderClients clients = LeaderClients.create()) {
             LeaderOperations old = clients.forNode(node(proxy.port()));
@@ -93,7 +93,7 @@ class ConnectionTest {
     @Test
     void aNodeThatComesBackIsReachedAgainSoon() throws IOException {
         Leader leader = new Leader();
-        RpcServer first = server(0, leader);
+        RpcServer first = server(Ports.free(), leader);
         int port = first.port();
         try (LeaderClients clients = LeaderClients.create()) {
             LeaderOperations remote = clients.forNode(node(port));
@@ -130,7 +130,7 @@ class ConnectionTest {
     /** Fails if the server considers the pings of the client as an attack. */
     @Test
     void anIdleConnectionStaysOpen() throws IOException {
-        try (RpcServer server = server(0, new Leader());
+        try (RpcServer server = server(Ports.free(), new Leader());
                 TcpProxy proxy = new TcpProxy(server.port());
                 LeaderClients clients = LeaderClients.create()) {
             LeaderOperations remote = clients.forNode(node(proxy.port()));
@@ -144,7 +144,7 @@ class ConnectionTest {
 
     @Test
     void anIdleConnectionWithoutAnswersIsClosedAndReplaced() throws IOException {
-        try (RpcServer server = server(0, new Leader());
+        try (RpcServer server = server(Ports.free(), new Leader());
                 TcpProxy proxy = new TcpProxy(server.port());
                 LeaderClients clients = LeaderClients.create()) {
             LeaderOperations remote = clients.forNode(node(proxy.port()));

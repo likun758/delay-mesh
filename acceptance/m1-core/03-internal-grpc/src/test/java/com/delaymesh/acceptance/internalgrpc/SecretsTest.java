@@ -76,7 +76,7 @@ class SecretsTest {
                         "{\"token\":\"" + CONFIG + "\"}",
                         PAYLOAD.getBytes(StandardCharsets.UTF_8));
         Leader leader = new Leader();
-        RpcServer server = RpcServer.create(0, leader);
+        RpcServer server = RpcServer.create(Ports.free(), leader);
         server.start();
         try (LeaderClients clients = LeaderClients.create()) {
             LeaderOperations remote =

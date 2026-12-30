@@ -45,7 +45,7 @@ class ShutdownIT {
                     }
                     return result;
                 };
-        server = RpcServer.create(0, leader);
+        server = RpcServer.create(Ports.free(), leader);
         server.start();
         clients = LeaderClients.create();
         remote = clients.forNode(new NodeEndpoint("node-1", "127.0.0.1", server.port()));
