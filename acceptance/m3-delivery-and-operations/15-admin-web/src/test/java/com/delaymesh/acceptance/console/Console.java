@@ -15,6 +15,7 @@ import com.microsoft.playwright.Playwright;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /** The console in a browser window of its own, which notices everything that must not happen. */
 final class Console implements AutoCloseable {
@@ -61,6 +62,9 @@ final class Console implements AutoCloseable {
         page.onPageError(faults::add);
         page.onRequest(request -> requests.add(request.url()));
         page.onConsoleMessage(message -> {
+            if (message.text().contains("token-0123456789")) {
+                faults.add("A token is logged");
+            }
             // Chrome reports each status of 400 and above and each failed connection by itself.
             if (message.type().equals("error")
                     && !message.text().startsWith("Failed to load resource")) {
@@ -93,6 +97,19 @@ final class Console implements AutoCloseable {
 
     void showsStatus(Locator status, String value) {
         assertThat(status).hasAttribute("data-value", value);
+    }
+
+    /** The meaning of the last result, whatever its text is. */
+    void notices(String value) {
+        showsStatus(at("notice"), value);
+    }
+
+    /** Whoever reads that something has failed does it again. */
+    void noticesThatTheResultIsUnknown() {
+        notices("unknown");
+        assertThat(at("notice"))
+                .not()
+                .containsText(Pattern.compile("fail|失败", Pattern.CASE_INSENSITIVE));
     }
 
     void showsRows(String... messageIds) {

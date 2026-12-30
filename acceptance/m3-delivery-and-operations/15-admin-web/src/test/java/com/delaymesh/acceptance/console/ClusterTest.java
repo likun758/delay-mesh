@@ -6,6 +6,7 @@ package com.delaymesh.acceptance.console;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.microsoft.playwright.Locator;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -45,8 +46,8 @@ class ClusterTest {
         assertThat(console.at("timewheel-2").getByTestId("pending")).hasText("—");
         assertThat(console.at("timewheel-2").getByTestId("inflight")).hasText("—");
         console.showsStatus(console.at("timewheel-2").getByTestId("status"), "switching");
-        assertThat(console.at("timewheel-2")).containsText("retiring");
-        assertThat(console.at("stale")).hasCount(0);
+        console.showsStatus(console.at("timewheel-2").getByTestId("lifecycle"), "retiring");
+        assertThat(console.at("stale")).isHidden();
 
         console.at("nav-cluster").click();
         assertThat(console.at("controller")).hasText("node-a");
@@ -77,6 +78,10 @@ class ClusterTest {
         console.open(page);
         assertThat(console.control("auto-refresh", "switch")).hasAttribute("aria-checked", "false");
         console.page.clock().runFor(35_000);
+        assertEquals(1, api.of(request).size());
+        visible(false);
+        visible(true);
+        console.pause();
         assertEquals(1, api.of(request).size());
 
         console.control("auto-refresh", "switch").press("Space");
@@ -149,10 +154,12 @@ class ClusterTest {
             console.at("confirm").click();
             console.pause();
             assertEquals(0, api.of(SHRINK).size(), wrong);
+            assertThat(console.at("shrink-error")).isVisible();
         }
         int before = api.of(WHEELS).size();
         console.at("shrink-node-count").fill("2");
         console.at("confirm").click();
+        console.notices("done");
         assertThat(console.at("notice")).containsText("7");
         assertThat(console.at("notice")).containsText("9");
         assertThat(console.at("confirm")).isHidden();
@@ -165,7 +172,7 @@ class ClusterTest {
         assertThat(console.at("shrink-node-count")).hasValue("");
         console.at("shrink-node-count").fill("2");
         console.at("confirm").click();
-        assertThat(console.at("notice")).containsText("no surplus");
+        console.notices("nothing-to-shrink");
     }
 
     @Test
@@ -175,7 +182,7 @@ class ClusterTest {
         int before = api.of(CLUSTER).size();
         console.at("shrink-node-count").fill("2");
         console.at("confirm").click();
-        assertThat(console.page.getByText("3 nodes are ready")).isVisible();
+        assertThat(console.at("shrink-error")).containsText("3 nodes are ready");
         assertThat(console.at("confirm")).isVisible();
         console.page.waitForCondition(() -> api.of(CLUSTER).size() == before + 1);
         console.pause();
@@ -186,10 +193,17 @@ class ClusterTest {
     @Test
     void anUnknownResultOfTheReductionIsNotAFailure() {
         openDialog();
-        api.handle(SHRINK, Api.Call::lose);
+        List<Api.Call> waiting = new ArrayList<>();
+        api.handle(SHRINK, waiting::add);
+        int before = api.of(WHEELS).size();
         console.at("shrink-node-count").fill("2");
-        console.at("confirm").click();
-        assertThat(console.at("notice")).containsText("may have been");
+        console.at("confirm").dblclick(new Locator.DblclickOptions().setForce(true));
+        console.page.waitForCondition(() -> !waiting.isEmpty());
+        console.pause();
+        assertEquals(1, waiting.size());
+        waiting.getFirst().lose();
+        console.noticesThatTheResultIsUnknown();
+        console.page.waitForCondition(() -> api.of(WHEELS).size() == before + 1);
         console.pause();
         assertEquals(1, api.of(SHRINK).size());
     }

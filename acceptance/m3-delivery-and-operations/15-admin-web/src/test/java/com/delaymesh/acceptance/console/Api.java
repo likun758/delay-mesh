@@ -53,6 +53,15 @@ final class Api {
                     Map.of());
         }
 
+        /** What a reverse proxy answers when the node has gone. */
+        void badGateway() {
+            route.fulfill(
+                    new Route.FulfillOptions()
+                            .setStatus(502)
+                            .setContentType("text/html")
+                            .setBody("<html><body><h1>502 Bad Gateway</h1></body></html>"));
+        }
+
         /** Cuts the connection. */
         void lose() {
             route.abort("connectionreset");
@@ -127,7 +136,7 @@ final class Api {
         message.put("business_tag", "order");
         message.put("created_at", 1_798_600_000_000L);
         message.put("deliver_at", 1_798_610_400_123L);
-        message.put("next_attempt_at", 1_798_610_400_123L);
+        message.put("next_attempt_at", 1_798_610_430_000L);
         message.put("delivered_at", null);
         message.put("retry_count", 0);
         message.put("last_error", status.equals("failed") ? "HTTP 500" : null);

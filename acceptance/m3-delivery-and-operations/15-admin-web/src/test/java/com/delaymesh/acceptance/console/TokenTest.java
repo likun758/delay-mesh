@@ -108,7 +108,7 @@ class TokenTest {
         assertThat(console.at("token-input")).isVisible();
         enter(GOOD);
         assertThat(console.at("token-input")).isHidden();
-        assertThat(console.at("notice")).containsText("not been executed");
+        console.notices("not-executed");
         console.pause();
         assertEquals(1, api.of("POST /messages/redeliver").size());
         console.row("1-1").getByTestId("redeliver").click();
@@ -132,9 +132,26 @@ class TokenTest {
         enter(GOOD);
         assertThat(console.at("controller")).isVisible();
         waiting.getFirst().error(401, "UNAUTHORIZED", "token");
-        assertThat(console.at("notice")).containsText("not been executed");
+        console.notices("not-executed");
         console.pause();
         assertThat(console.at("token-input")).isHidden();
         assertEquals(GOOD, console.token());
+    }
+
+    /** Otherwise each refresh is another attempt with a wrong token. */
+    @Test
+    void nothingIsRefreshedWithoutAToken() {
+        remember(GOOD);
+        api.handle("GET /cluster", guarded(call -> call.ok(Api.cluster(true, "node-a"))));
+        console.page.clock().install();
+        console.open("/cluster");
+        console.control("auto-refresh", "switch").press("Space");
+        api.handle("GET /cluster", call -> call.error(401, "UNAUTHORIZED", "token"));
+        console.page.clock().runFor(10_000);
+        assertThat(console.at("token-input")).isVisible();
+        int before = api.of("GET /cluster").size();
+        console.page.clock().runFor(35_000);
+        console.pause();
+        assertEquals(before, api.of("GET /cluster").size());
     }
 }

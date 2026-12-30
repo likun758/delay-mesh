@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.assertions.LocatorAssertions.IsVisibleOptions;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -63,8 +64,10 @@ class ActionTest {
         detail("1-1", status);
         console.open("/messages");
         console.showsStatus(console.status("1-1"), status);
-        assertThat(console.row("1-1").getByTestId("cancel")).hasCount(cancel);
-        assertThat(console.row("1-1").getByTestId("redeliver")).hasCount(redeliver);
+        assertThat(console.row("1-1").getByTestId("cancel"))
+                .isVisible(new IsVisibleOptions().setVisible(cancel == 1));
+        assertThat(console.row("1-1").getByTestId("redeliver"))
+                .isVisible(new IsVisibleOptions().setVisible(redeliver == 1));
         if (redeliver == 1) {
             assertThat(console.at("select-1-1")).isEnabled();
         } else {
@@ -73,8 +76,10 @@ class ActionTest {
         console.row("1-1").getByTestId("open").click();
         Locator detail = console.at("message-detail");
         console.showsStatus(detail.getByTestId("status"), status);
-        assertThat(detail.getByTestId("cancel")).hasCount(cancel);
-        assertThat(detail.getByTestId("redeliver")).hasCount(redeliver);
+        assertThat(detail.getByTestId("cancel"))
+                .isVisible(new IsVisibleOptions().setVisible(cancel == 1));
+        assertThat(detail.getByTestId("redeliver"))
+                .isVisible(new IsVisibleOptions().setVisible(redeliver == 1));
     }
 
     @ParameterizedTest
@@ -188,11 +193,11 @@ class ActionTest {
         assertEquals(Set.of("1-1", "1-2", "1-3", "1-4"), ids(api.last(REDELIVER)));
 
         assertThat(console.page.locator("[data-testid^=result-]")).hasCount(4);
-        Set<String> texts = new HashSet<>();
-        for (String id : List.of("1-1", "1-2", "1-3", "1-4")) {
-            texts.add(console.at("result-" + id).innerText().replace(id, ""));
-        }
-        assertEquals(4, texts.size(), "each result has its own explanation: " + texts);
+        console.notices("done");
+        console.showsStatus(console.at("result-1-1"), "done");
+        console.showsStatus(console.at("result-1-2"), "unknown");
+        console.showsStatus(console.at("result-1-3"), "conflict");
+        console.showsStatus(console.at("result-1-4"), "not-found");
         assertThat(console.at("select-1-1")).not().isChecked();
         assertThat(console.at("select-1-2")).isChecked();
         assertThat(console.at("select-1-3")).not().isChecked();
@@ -251,32 +256,117 @@ class ActionTest {
             console.at("confirm").click();
         }
         console.showsStatus(console.status("1-1"), "delivering");
-        assertThat(console.at("notice")).containsText("state");
+        console.notices("conflict");
+    }
+
+    /** Those that were selected before are no longer visible. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void theSelectionEndsWithTheFilters(boolean sameMessage) {
+        api.on(
+                LIST,
+                call ->
+                        call.query().containsKey("business_tag") && !sameMessage
+                                ? Api.list(Api.message("2-2", "failed"))
+                                : Api.list(
+                                        Api.message("1-1", "failed"),
+                                        Api.message("2-2", "failed")));
+        api.on(REDELIVER, call -> Api.results("2-2", null));
+        console.open("/messages");
+        console.at("select-1-1").check();
+        console.at("filter-business-tag").fill("x");
+        console.at("filter-search").click();
+        console.page.waitForCondition(() -> api.of(LIST).size() == 2);
+        console.showsRows(sameMessage ? new String[] {"1-1", "2-2"} : new String[] {"2-2"});
+        assertThat(console.at("redeliver-selected")).isDisabled();
+        console.at("select-2-2").check();
+        console.at("redeliver-selected").click();
+        console.at("confirm").click();
+        console.page.waitForCondition(() -> api.of(REDELIVER).size() == 1);
+        assertEquals(Set.of("2-2"), ids(api.last(REDELIVER)));
     }
 
     /** An operation may have been executed although there is no answer, so it is not a failure. */
     @ParameterizedTest
-    @ValueSource(strings = {"503", "lost", "item"})
-    void anUnknownResultIsNotAFailure(String kind) {
-        api.on(LIST, call -> Api.list(Api.message("1-1", "failed")));
-        api.handle(
-                REDELIVER,
+    @CsvSource({
+        "redeliver, 503",
+        "redeliver, lost",
+        "redeliver, item",
+        "redeliver, 502",
+        "redeliver, 500",
+        "batch, lost",
+        "batch, 503",
+        "cancel, lost",
+        "cancel, 502",
+        "detail-cancel, 503",
+        "detail-redeliver, lost"
+    })
+    void anUnknownResultIsNotAFailure(String operation, String kind) {
+        boolean detail = operation.startsWith("detail");
+        boolean cancel = operation.endsWith("cancel");
+        String query = detail ? "GET /messages/1-1" : LIST;
+        String status = cancel ? "pending" : "failed";
+        api.on(LIST, call -> Api.list(Api.message("1-1", status)));
+        detail("1-1", status);
+        Consumer<Api.Call> answer =
                 call -> {
                     switch (kind) {
+                        case "500" -> call.error(500, "INTERNAL_ERROR", "unexpected");
+                        case "502" -> call.badGateway();
                         case "503" -> call.error(503, "STORAGE_UNAVAILABLE", "no Redis");
                         case "lost" -> call.lose();
                         default -> call.ok(Api.results("1-1", "STORAGE_UNAVAILABLE"));
                     }
-                });
-        console.open("/messages");
-        console.showsRows("1-1");
-        int before = api.of(LIST).size();
-        console.row("1-1").getByTestId("redeliver").click();
-        assertThat(console.at("notice")).containsText("may have been");
-        console.page.waitForCondition(() -> api.of(LIST).size() == before + 1);
+                };
+        String request = cancel ? CANCEL : REDELIVER;
+        api.handle(request, answer);
+        console.open(detail ? "/messages/1-1" : "/messages");
+        Locator place = detail ? console.at("message-detail") : console.row("1-1");
+        assertThat(place).isVisible();
+        int before = api.of(query).size();
+        if (operation.equals("batch")) {
+            console.at("select-1-1").check();
+            console.at("redeliver-selected").click();
+        } else {
+            place.getByTestId(cancel ? "cancel" : "redeliver").click();
+        }
+        if (cancel || operation.equals("batch")) {
+            console.at("confirm").click();
+        }
+        console.noticesThatTheResultIsUnknown();
+        console.page.waitForCondition(() -> api.of(query).size() == before + 1);
         console.pause();
-        assertEquals(1, api.of(REDELIVER).size(), "sent again");
-        assertThat(console.row("1-1").getByTestId("redeliver")).isEnabled();
+        assertEquals(1, api.of(request).size(), "sent again");
+        assertThat(place.getByTestId(cancel ? "cancel" : "redeliver")).isEnabled();
+    }
+
+    @Test
+    void anUnknownResultIsNotAFailureInChineseEither() {
+        try (Console chinese = new Console(site, "zh-CN", "Asia/Shanghai")) {
+            new Api(chinese.page)
+                    .on(LIST, call -> Api.list(Api.message("1-1", "failed")))
+                    .handle(REDELIVER, Api.Call::lose);
+            chinese.open("/messages");
+            chinese.row("1-1").getByTestId("redeliver").click();
+            chinese.noticesThatTheResultIsUnknown();
+        }
+    }
+
+    /** The server itself needs up to 20 seconds for many messages. */
+    @Test
+    void waitsLongerForAnOperation() {
+        console.page.clock().install();
+        List<Api.Call> waiting = new ArrayList<>();
+        api.on(LIST, call -> Api.list(Api.message("1-1", "failed")));
+        api.handle(REDELIVER, waiting::add);
+        console.open("/messages");
+        console.row("1-1").getByTestId("redeliver").click();
+        console.page.waitForCondition(() -> waiting.size() == 1);
+        console.page.clock().runFor(25_000);
+        console.pause();
+        assertThat(console.at("notice")).isHidden();
+        waiting.getFirst().ok(Api.results("1-1", null));
+        console.notices("done");
     }
 
     @Test
@@ -357,6 +447,71 @@ class ActionTest {
                 call -> call.error(404, "MESSAGE_NOT_FOUND", "no such message"));
         console.open("/messages/1-1");
         assertThat(console.at("not-found")).isVisible();
-        assertThat(console.at("message-detail")).hasCount(0);
+        assertThat(console.at("message-detail")).isHidden();
+    }
+
+    /** Otherwise an operation affects another message than the one that is shown. */
+    @ParameterizedTest
+    @ValueSource(strings = {"late", "503"})
+    void anotherMessageDoesNotShowTheDataOfTheFirst(String kind) {
+        detail("1-1", "pending");
+        List<Api.Call> waiting = new ArrayList<>();
+        api.handle(
+                "GET /messages/2-2",
+                call -> {
+                    if (kind.equals("late")) {
+                        waiting.add(call);
+                    } else {
+                        call.error(503, "STORAGE_UNAVAILABLE", "no Redis");
+                    }
+                });
+        console.open("/messages/1-1");
+        console.showsStatus(console.at("message-detail").getByTestId("status"), "pending");
+        console.at("message-detail").getByTestId("cancel").click();
+        assertThat(console.at("confirm")).isVisible();
+        console.open("/messages/2-2");
+        console.page.waitForCondition(() -> !api.of("GET /messages/2-2").isEmpty());
+        assertThat(console.at("confirm")).isHidden();
+        assertThat(console.at("message-detail").getByTestId("status")).isHidden();
+        assertThat(console.at("message-detail").getByTestId("cancel")).isHidden();
+        if (kind.equals("late")) {
+            waiting.getFirst()
+                    .ok(Map.of("message", Api.message("2-2", "failed"), "attempts", List.of()));
+            console.showsStatus(console.at("message-detail").getByTestId("status"), "failed");
+        } else {
+            assertThat(console.at("error")).isVisible();
+        }
+    }
+
+    @Test
+    void aStorageWithoutDeliveryRecordsIsExplained() {
+        api.handle(
+                "GET /messages/1-1",
+                call ->
+                        call.answer(
+                                200,
+                                Map.of(
+                                        "message",
+                                        Api.message("1-1", "delivered"),
+                                        "attempts",
+                                        List.of()),
+                                Map.of("X-DelayMesh-Unsupported", "message-queries")));
+        console.open("/messages/1-1");
+        console.showsStatus(console.at("message-detail").getByTestId("status"), "delivered");
+        assertThat(console.at("unsupported")).isVisible();
+    }
+
+    /** A browser would send the request for a directory. */
+    @ParameterizedTest
+    @ValueSource(strings = {".", ".."})
+    void aDirectoryIsNoMessage(String id) {
+        api.on(LIST, call -> Api.list());
+        console.open("/messages");
+        assertThat(console.at("empty")).isVisible();
+        int before = api.calls.size();
+        console.at("open-message-id").fill(id);
+        console.at("open-message-id").press("Enter");
+        assertThat(console.at("not-found")).isVisible();
+        assertEquals(before, api.calls.size());
     }
 }

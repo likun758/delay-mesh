@@ -47,6 +47,7 @@ class ListTest {
         assertFalse(api.last(LIST).query().containsKey("status"));
         assertFalse(api.last(LIST).query().containsKey("cursor"));
         assertThat(console.at("delay-hint")).isVisible();
+        assertThat(console.at("range-hint")).isVisible();
     }
 
     @Test
@@ -134,7 +135,7 @@ class ListTest {
         console.at("filter-from").fill("2026-12-23 14:00:00");
         console.at("filter-to").fill("2026-12-30 14:00:00");
         console.at("filter-search").click();
-        assertThat(console.at("filter-error")).hasCount(0);
+        assertThat(console.at("filter-error")).isHidden();
         console.pause();
         assertEquals(2, api.of(LIST).size());
     }
@@ -226,7 +227,7 @@ class ListTest {
         console.showsRows("1-1");
         assertEquals(3, api.of(LIST).size());
         assertThat(console.at("page-previous")).isDisabled();
-        assertThat(console.at("error")).hasCount(0);
+        assertThat(console.at("error")).isHidden();
     }
 
     @Test
@@ -264,12 +265,12 @@ class ListTest {
                                 : Api.list("two", List.of()));
         console.open("/messages?status=failed");
         assertThat(console.at("continue-hint")).isVisible();
-        assertThat(console.at("empty")).hasCount(0);
+        assertThat(console.at("empty")).isHidden();
         // Failed messages are listed without delay.
-        assertThat(console.at("delay-hint")).hasCount(0);
+        assertThat(console.at("delay-hint")).isHidden();
         console.at("page-next").click();
         assertThat(console.at("empty")).isVisible();
-        assertThat(console.at("continue-hint")).hasCount(0);
+        assertThat(console.at("continue-hint")).isHidden();
     }
 
     @Test
@@ -283,7 +284,7 @@ class ListTest {
                                 Map.of("X-DelayMesh-Unsupported", "message-queries")));
         console.open("/messages");
         assertThat(console.at("unsupported")).isVisible();
-        assertThat(console.at("empty")).hasCount(0);
+        assertThat(console.at("empty")).isHidden();
     }
 
     /** Check 4: whatever answers last, the last query is shown. */
@@ -292,20 +293,24 @@ class ListTest {
     void aLateAnswerDoesNotReplaceANewerOne(boolean failure) {
         List<Api.Call> waiting = new ArrayList<>();
         api.handle(LIST, waiting::add);
+        List<String> cancelled = new ArrayList<>();
+        console.page.onRequestFailed(request -> cancelled.add(request.url()));
         console.open("/messages?business_tag=first");
         console.page.waitForCondition(() -> waiting.size() == 1);
         console.at("filter-business-tag").fill("second");
         console.at("filter-search").click();
         console.page.waitForCondition(() -> waiting.size() == 2);
-        // To cancel the first query is not a failure.
+        // The first query is cancelled, because the server only runs a few, and is no failure.
         console.pause();
-        assertThat(console.at("error")).hasCount(0);
+        assertEquals(1, cancelled.size());
+        assertTrue(cancelled.getFirst().contains("first"), cancelled::toString);
+        assertThat(console.at("error")).isHidden();
         waiting.get(1).ok(Api.list(Api.message("2-2", "pending")));
         console.showsRows("2-2");
         late(waiting.get(0), failure);
         console.pause();
         console.showsRows("2-2");
-        assertThat(console.at("error")).hasCount(0);
+        assertThat(console.at("error")).isHidden();
         assertThat(console.at("filter-business-tag")).hasValue("second");
     }
 
@@ -337,23 +342,54 @@ class ListTest {
         }
     }
 
-    @Test
-    void aFailedQueryKeepsTheDataAndCanBeRepeated() {
-        api.on(LIST, call -> Api.list("two", List.of(Api.message("1-1", "pending"))));
-        console.open("/messages");
-        console.showsRows("1-1");
+    @ParameterizedTest
+    @CsvSource({
+        "/messages, GET /messages, message-1-1",
+        "/messages/1-1, GET /messages/1-1, message-detail",
+        "/timewheels, GET /timewheels, timewheel-1",
+        "/cluster, GET /cluster, controller"
+    })
+    void aFailedQueryKeepsTheDataAndCanBeRepeated(String page, String request, String shown) {
+        console.page.clock().install();
+        Map<String, Object> message = Api.message("1-1", "delivered");
+        Object good =
+                switch (page) {
+                    case "/messages" -> Api.list("two", List.of(message));
+                    case "/timewheels" -> Api.timeWheels(true);
+                    case "/cluster" -> Api.cluster(true, "node-a");
+                    default -> Map.of("message", message, "attempts", List.of());
+                };
+        // The first one, without older data.
+        api.handle(request, Api.Call::badGateway);
+        console.open(page);
+        assertThat(console.at("error")).containsText("502");
+        api.on(request, call -> good);
+        console.at("retry").click();
+        assertThat(console.at(shown)).isVisible();
+        assertThat(console.at("error")).isHidden();
+        if (page.startsWith("/messages/")) {
+            return; // Nothing on this page repeats its query.
+        }
         for (Consumer<Api.Call> failure :
                 List.<Consumer<Api.Call>>of(
                         call -> call.error(503, "STORAGE_UNAVAILABLE", "no Redis"),
                         Api.Call::lose)) {
-            api.handle(LIST, failure);
-            console.at("filter-search").click();
+            api.handle(request, failure);
+            if (page.equals("/messages")) {
+                console.at("filter-search").click();
+            } else {
+                console.control("auto-refresh", "switch").press("Space");
+                console.page.clock().runFor(10_000);
+            }
             assertThat(console.at("error")).isVisible();
-            console.showsRows("1-1");
-            api.on(LIST, call -> Api.list("two", List.of(Api.message("1-1", "pending"))));
+            assertThat(console.at(shown)).isVisible();
+            if (!page.equals("/messages")) {
+                console.control("auto-refresh", "switch").press("Space");
+            }
+            api.on(request, call -> good);
             console.at("retry").click();
-            assertThat(console.at("error")).hasCount(0);
-            console.showsRows("1-1");
+            assertThat(console.at("error")).isHidden();
+            assertThat(console.at(shown)).isVisible();
         }
     }
 

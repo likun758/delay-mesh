@@ -12,6 +12,7 @@ import com.deque.html.axecore.results.Rule;
 import com.microsoft.playwright.Page;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -134,21 +135,27 @@ class PresentationTest {
 
     @ParameterizedTest
     @CsvSource({
-        "zh-CN, Asia/Shanghai, zh, 2026-12-30 14:00:00, 消息",
-        "zh-TW, UTC, zh, 2026-12-30 06:00:00, 消息",
-        "en-US, America/New_York, en, 2026-12-30 01:00:00, Messages",
-        "de-DE, Asia/Kolkata, en, 2026-12-30 11:30:00, Messages",
+        "zh-CN, Asia/Shanghai, zh, 2026-12-30 14:00:00",
+        "zh-TW, UTC, zh, 2026-12-30 06:00:00",
+        "en-US, America/New_York, en, 2026-12-30 01:00:00",
+        "de-DE, Asia/Kolkata, en, 2026-12-30 11:30:00",
     })
-    void followsTheLanguageAndTheTimeZone(
-            String language, String zone, String shown, String time, String title) {
+    void followsTheLanguageAndTheTimeZone(String language, String zone, String shown, String time) {
         try (Site site = new Site("/");
                 Console console = new Console(site, language, zone)) {
             api(console);
             console.open("/messages");
-            assertThat(console.at("nav-messages")).hasText(title);
+            Pattern chinese = Pattern.compile("[\u4e00-\u9fff]");
+            for (String link : List.of("nav-messages", "nav-timewheels", "filter-search")) {
+                if (shown.equals("zh")) {
+                    assertThat(console.at(link)).containsText(chinese);
+                } else {
+                    assertThat(console.at(link)).not().containsText(chinese);
+                }
+            }
             assertThat(console.page.locator("html"))
-                    .hasAttribute("lang", java.util.regex.Pattern.compile("^" + shown));
-            assertThat(console.row("1-1").getByText(time))
+                    .hasAttribute("lang", Pattern.compile("^" + shown));
+            assertThat(console.row("1-1").getByText(time).first())
                     .hasAttribute("title", "2026-12-30T06:00:00.123Z (1798610400123)");
             console.showsStatus(console.status("1-1"), "failed");
         }
