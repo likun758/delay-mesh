@@ -75,6 +75,36 @@ final class Services {
         }
     }
 
+    /** Turns on AOF, gives Redis a follower, and deletes everything. */
+    static void emptyRedisWithFollower() {
+        Follower.CONTAINER.isRunning();
+        redis("CONFIG", "SET", "appendonly", "yes");
+        redis("FLUSHALL");
+        Waiting.until(60, () -> redis("INFO", "replication").contains("state=online"));
+    }
+
+    /** Only started by the measurements. */
+    private static final class Follower {
+        private static final GenericContainer<?> CONTAINER =
+                new GenericContainer<>("redis:8.12.2")
+                        .withExposedPorts(6379)
+                        .withCommand("redis-server", "--replicaof", address(), "6379");
+
+        static {
+            CONTAINER.start();
+        }
+
+        private static String address() {
+            return REDIS.getContainerInfo()
+                    .getNetworkSettings()
+                    .getNetworks()
+                    .values()
+                    .iterator()
+                    .next()
+                    .getIpAddress();
+        }
+    }
+
     static EtcdStore etcd(String cluster) {
         return EtcdStore.create(
                 new EtcdConfig(List.of("http://127.0.0.1:" + etcdPort()), null, null), cluster);

@@ -179,9 +179,7 @@ class RecoveryTest {
 
     /** Returns what was there. */
     private String damage(String key) {
-        String valid = Etcd.read(cluster.prefix).get(key);
-        Etcd.put(cluster.prefix + key, "{");
-        return valid;
+        return Etcd.replace(cluster.prefix + key, "{");
     }
 
     /** The storage knows time wheel 5, which ETCD does not. */

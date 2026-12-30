@@ -72,6 +72,7 @@ final class Node implements AutoCloseable {
     private final int adminPort = Services.freePort();
     private final Path directory;
     private final Path sinkFile;
+    private String heap = "256m";
     private Process process;
 
     Node(String cluster, String id) {
@@ -112,6 +113,11 @@ final class Node implements AutoCloseable {
         return this;
     }
 
+    Node heap(String size) {
+        heap = size;
+        return this;
+    }
+
     Node start() {
         String classPath =
                 System.getProperty(
@@ -119,7 +125,7 @@ final class Node implements AutoCloseable {
         ProcessBuilder builder =
                 new ProcessBuilder(
                         Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                        "-Xmx256m",
+                        "-Xmx" + heap,
                         "-Ddelaymesh.test.sink.file=" + sinkFile.toAbsolutePath(),
                         "-Ddelaymesh.test.admin.port=" + adminPort,
                         "-Ddelaymesh.test.node=" + settings.get("DELAYMESH_NODE_ID"),

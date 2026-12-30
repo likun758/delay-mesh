@@ -34,6 +34,7 @@ final class Cluster implements AutoCloseable {
     private final Map<String, TcpProxy> proxies = new TreeMap<>();
     private final EtcdStore etcd = Services.etcd(name);
     private final Map<String, String> settings;
+    private final String heap;
 
     /** The first node leads all time wheels, because it is alone when they are created. */
     Cluster(int size) {
@@ -41,6 +42,11 @@ final class Cluster implements AutoCloseable {
     }
 
     Cluster(int size, Map<String, String> settings) {
+        this(size, settings, "256m");
+    }
+
+    Cluster(int size, Map<String, String> settings, String heap) {
+        this.heap = heap;
         this.settings = Map.copyOf(settings);
         try {
             start(size);
@@ -67,7 +73,7 @@ final class Cluster implements AutoCloseable {
         try {
             TcpProxy proxy = new TcpProxy(Services.etcdPort());
             proxies.put(id, proxy);
-            Node node = new Node(name, id);
+            Node node = new Node(name, id).heap(heap);
             settings.forEach(node::with);
             node.with("DELAYMESH_ETCD_ENDPOINTS", "http://127.0.0.1:" + proxy.port());
             nodes.add(node);
@@ -155,6 +161,11 @@ final class Cluster implements AutoCloseable {
 
     boolean registered(int number) {
         return etcd.readAll().entries().containsKey("nodes/" + id(number));
+    }
+
+    /** Another number means that the lease of the node has expired in between. */
+    long registration(int number) {
+        return etcd.readAll().entries().get("nodes/" + id(number)).createRevision();
     }
 
     /** Returns 0 if there is none. */
