@@ -25,6 +25,7 @@ import com.delaymesh.spi.storage.StoragePlugin;
 import com.delaymesh.spi.storage.TimeWheelMeta;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +35,7 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * The behavior that every implementation of {@link MessageQueries} must have. A plugin that has one
@@ -317,6 +319,21 @@ public abstract class MessageQueriesContract {
                 List.of("1-5", "1-3", "1-1"),
                 ids(queries.list(after(all(null), new Position(BASE + 2, "1-0")))));
         assertEquals(List.of(), ids(queries.list(after(all(null), new Position(BASE + 1, "1-1")))));
+    }
+
+    @Test
+    @Timeout(30)
+    void nothingFollowsAPositionBeforeTheRange() {
+        List<IndexEntry> entries = createAt(BASE + 1, BASE - 2);
+        queries.index(entries);
+        fail(entries.get(0), "attempt");
+        for (long time : List.of(BASE - 1, 0L, Long.MIN_VALUE)) {
+            for (MessageStatus status : Arrays.asList(null, MessageStatus.FAILED)) {
+                assertEquals(
+                        new MessagePage(List.of(), null),
+                        queries.list(after(all(status), new Position(time, "9-9"))));
+            }
+        }
     }
 
     @Test

@@ -36,8 +36,12 @@ final class RedisMessageQueries implements MessageQueries {
 
     @Override
     public MessagePage list(MessageQuery query) {
-        Map<String, RedisKeys.Wheel> wheels = readWheels();
         Position before = query.before();
+        if (before != null && before.deliverAt() < query.from()) {
+            // Everything after it is even earlier.
+            return new MessagePage(List.of(), null);
+        }
+        Map<String, RedisKeys.Wheel> wheels = readWheels();
         Candidates candidates =
                 new Candidates(
                         link,

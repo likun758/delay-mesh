@@ -50,6 +50,10 @@ final class ListRequests {
             first = decoded.from();
             last = decoded.to();
             before = decoded.position();
+            // No page ends anywhere else.
+            if (before.deliverAt() < first || before.deliverAt() >= last) {
+                throw ListCursor.invalid();
+            }
         }
         if (first < 0 || first >= last) {
             throw InvalidRequests.invalid("from must be a time before to");

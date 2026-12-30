@@ -120,6 +120,21 @@ class ListRequestsTest {
         }
     }
 
+    @Test
+    void rejectsAPositionOutsideOfTheRange() {
+        String filter = ListCursor.filterOf(null, null, null);
+        for (long time : List.of(Long.MIN_VALUE, 9L, 20L, Long.MAX_VALUE)) {
+            Position position = new Position(time, "1-42");
+            String cursor = new ListCursor(10, 20, position, filter).encode();
+            assertInvalidCursor(null, null, null, null, null, cursor);
+        }
+        for (long time : List.of(10L, 19L)) {
+            Position position = new Position(time, "1-42");
+            String cursor = new ListCursor(10, 20, position, filter).encode();
+            assertEquals(position, request(null, null, 20, cursor, NOW).before());
+        }
+    }
+
     private static String encode(String json) {
         return Base64.getUrlEncoder()
                 .withoutPadding()
