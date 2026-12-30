@@ -1,0 +1,70 @@
+# Copyright The DelayMesh Authors
+# SPDX-License-Identifier: Apache-2.0
+
+# Alerts for DelayMesh. ../README.md explains them. Each cluster needs a job of its own.
+groups:
+  - name: delaymesh
+    rules:
+      - alert: DelayMeshDeliveryLate
+        expr: >-
+          histogram_quantile(0.99,
+          sum by (job, le) (rate(delaymesh_delivery_lag_seconds_bucket[5m]))) > 5
+        labels:
+          severity: warning
+        annotations:
+          summary: 1 % of the deliveries begin more than 5 seconds late
+
+      - alert: DelayMeshLoadingBehind
+        expr: delaymesh_timewheel_load_horizon_seconds < 1800
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Time wheel {{ $labels.tw_id }} does not load its next messages
+
+      - alert: DelayMeshTimeWheelNearlyFull
+        expr: delaymesh_pending_messages > 400000
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Time wheel {{ $labels.tw_id }} has {{ $value }} pending messages
+
+      - alert: DelayMeshDeliveriesFailing
+        expr: >-
+          sum by (job) (increase(delaymesh_deliveries_total{result="failed"}[10m]))
+          / sum by (job) (increase(delaymesh_deliveries_total{result=~"delivered|failed"}[10m]))
+          > 0.05
+        labels:
+          severity: warning
+        annotations:
+          summary: '{{ $value | humanizePercentage }} of the messages could not be delivered'
+
+      - alert: DelayMeshEtcdDisconnected
+        expr: delaymesh_etcd_connected == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: Node {{ $labels.instance }} is not connected to ETCD
+
+      - alert: DelayMeshFrequentFailovers
+        expr: >-
+          sum by (job) (increase(delaymesh_leader_failover_total{reason="failover"}[10m])) > 5
+        labels:
+          severity: warning
+        annotations:
+          summary: Time wheels got a new Leader {{ $value | humanize }} times after failures of nodes
+
+      - alert: DelayMeshRedisUnavailable
+        expr: >-
+          sum by (job, instance)
+          (rate(delaymesh_dependency_requests_total{dependency="redis",result="failure"}[2m]))
+          / sum by (job, instance)
+          (rate(delaymesh_dependency_requests_total{dependency="redis"}[2m]))
+          > 0.5
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: Most requests of node {{ $labels.instance }} to Redis fail

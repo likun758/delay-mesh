@@ -25,12 +25,15 @@ final class SinkCaller {
         this.sinks = sinks;
     }
 
-    DeliveryResult deliver(ClaimedMessage message) {
+    /**
+     * @param traceParent the trace context for the downstream, nullable
+     */
+    DeliveryResult deliver(ClaimedMessage message, String traceParent) {
         MessageState state = message.state();
         try {
             PreparedSink sink = sinks.prepare(state.sinkType(), message.sinkConfig());
             clearInterrupt();
-            return call(sink, message);
+            return call(sink, message, traceParent);
         } catch (UnsupportedSinkException e) {
             LOG.warn(
                     "Message {} cannot be delivered now: this node has no sink with the type {}",
@@ -57,7 +60,8 @@ final class SinkCaller {
         Thread.interrupted();
     }
 
-    private static DeliveryResult call(PreparedSink sink, ClaimedMessage message) {
+    private static DeliveryResult call(
+            PreparedSink sink, ClaimedMessage message, String traceParent) {
         MessageState state = message.state();
         DeliveryRequest request =
                 new DeliveryRequest(
@@ -65,7 +69,7 @@ final class SinkCaller {
                         state.attempt(),
                         state.deliverAt(),
                         message.payload(),
-                        state.traceParent());
+                        traceParent);
         DeliveryResult result;
         try {
             result = sink.deliver(request);

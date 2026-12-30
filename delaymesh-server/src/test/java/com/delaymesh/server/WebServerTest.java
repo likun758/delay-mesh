@@ -46,9 +46,13 @@ class WebServerTest {
     /** Shorter than the time after which the web server gives up reading a request. */
     private static final int ANSWER_TIMEOUT_MILLIS = 7_000;
 
+    private static final String REQUESTS = "delaymesh_http_request_duration_seconds_count";
+
     private final int managementPort = TestNode.freePort();
     private final int businessPort = TestNode.freePort();
     private final RequestGate gate = new RequestGate();
+    private final NodeMetrics metrics =
+            new NodeMetrics(true, Tracing.start(new TelemetrySettings(null, 0, true)));
     private final CountDownLatch finding = new CountDownLatch(1);
     private final CountDownLatch mayFind = new CountDownLatch(1);
     private ConfigurableApplicationContext context;
@@ -78,6 +82,9 @@ class WebServerTest {
         GenericApplicationContext target = (GenericApplicationContext) created;
         target.registerBean(MessageService.class, SlowMessages::new);
         target.registerBean(Readiness.class, Readiness::new);
+        target.registerBean(NodeMetrics.class, () -> metrics);
+        target.registerBean(
+                RequestObserver.class, () -> new RequestObserver(managementPort, metrics));
         target.registerBean(PortFilter.class, () -> new PortFilter(managementPort, gate));
     }
 
@@ -274,6 +281,52 @@ class WebServerTest {
         } catch (IOException e) {
             return false;
         }
+    }
+
+    /** Whatever a client sends, it must not lead to more and more labels. */
+    @Test
+    void measuresTheRequestsOfClients() throws IOException {
+        for (String target :
+                List.of(
+                        "GET /api/v1/messages/1",
+                        "GET /api/v1/messages/2",
+                        "GET /api/v1/missing-1",
+                        "GET /api/v1/missing-2",
+                        "GET /metrics",
+                        "INVENTED /api/v1/missing-3")) {
+            try (Client client = new Client(businessPort)) {
+                client.send(target + " HTTP/1.1\r\nHost: node\r\n\r\n");
+                assertTrue(client.receive().startsWith("HTTP/1.1 4"), target);
+            }
+        }
+        try (Client client = new Client(managementPort)) {
+            client.send("GET /metrics HTTP/1.1\r\nHost: node\r\n\r\n");
+            String response = client.receive();
+            assertTrue(response.startsWith("HTTP/1.1 200 "), response);
+            assertTrue(response.contains("\r\nContent-Type: text/plain;version=0.0.4"), response);
+        }
+
+        // A client gets its response a moment before the request has ended.
+        TestNode.await(() -> requests("method=\"other\",route=\"unknown\"") == 1);
+        TestNode.await(() -> requests("method=\"GET\",route=\"unknown\"") == 3);
+        TestNode.await(
+                () -> requests("method=\"GET\",route=\"/api/v1/messages/{message_id}\"") == 2);
+        assertEquals(
+                3,
+                metrics.scrape()
+                        .lines()
+                        .filter(line -> line.startsWith(REQUESTS + "{"))
+                        .map(line -> line.replaceAll(",status=.*", ""))
+                        .distinct()
+                        .count());
+    }
+
+    private double requests(String labels) {
+        return metrics.scrape()
+                .lines()
+                .filter(line -> line.startsWith(REQUESTS + "{" + labels))
+                .mapToDouble(line -> Double.parseDouble(line.substring(line.lastIndexOf(' '))))
+                .sum();
     }
 
     @Test

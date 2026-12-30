@@ -9,6 +9,7 @@ import com.delaymesh.observability.DelayMeshMetrics;
 import com.delaymesh.observability.DelayMeshMetrics.Gauge;
 import com.delaymesh.spi.storage.ScheduleEntry;
 import com.delaymesh.spi.storage.StaleEpochException;
+import com.delaymesh.spi.storage.StorageException;
 import com.delaymesh.spi.storage.StoragePlugin;
 import com.delaymesh.timewheel.JobRunner.Job;
 import java.time.Clock;
@@ -57,6 +58,9 @@ final class LeaderTimeWheel implements TimeWheel {
 
     /** Whether the last {@link Job#STAT} failed. Only used by the jobs, which never overlap. */
     private boolean statFailing;
+
+    /** For {@link Job#LOAD}. As above. */
+    private final FailureLimit loadFailures = new FailureLimit();
 
     /**
      * What all time wheels of a node share.
@@ -192,7 +196,7 @@ final class LeaderTimeWheel implements TimeWheel {
                 case RECOUNT -> reconciler.recountIfDue();
             }
         } catch (StaleEpochException e) {
-            log.info("Time wheel {} has another Leader, epoch {} is over", id, epoch, e);
+            log.debug("Time wheel {} has another Leader, epoch {} is over", id, epoch, e);
             onStaleEpoch.run();
         } catch (RuntimeException e) {
             if (registrations.isStopped()) {
@@ -204,17 +208,35 @@ final class LeaderTimeWheel implements TimeWheel {
     }
 
     private void handleFailure(Job job, RuntimeException e) {
-        if (job == Job.STAT && statFailing) {
-            // It runs every second, so only the first failure is a warning.
-            log.debug("Time wheel {}: {} still fails", id, job, e);
-            return;
-        }
-        log.warn("Time wheel {}: {} failed", id, job, e);
-        if (job == Job.STAT) {
-            statFailing = true;
-        } else if (job == Job.LOAD) {
+        if (job == Job.LOAD) {
             retryLoad();
         }
+        if (e instanceof StorageException) {
+            // That the storage does not work is logged once for all requests, and not here.
+            log.debug("Time wheel {}: {} failed", id, job, e);
+        } else if (job == Job.LOAD) {
+            logLoadFailure(e);
+        } else if (job == Job.STAT && statFailing) {
+            // It runs every second, so only the first failure is a warning.
+            log.debug("Time wheel {}: {} still fails", id, job, e);
+        } else {
+            log.warn("Time wheel {}: {} failed", id, job, e);
+            statFailing = statFailing || job == Job.STAT;
+        }
+    }
+
+    /** Without messages in memory, nothing is delivered, so this must be noticed. */
+    private void logLoadFailure(RuntimeException e) {
+        if (!loadFailures.mayLog(environment.clock().millis())) {
+            log.debug("Time wheel {}: {} still fails", id, Job.LOAD, e);
+            return;
+        }
+        log.atError()
+                .addKeyValue("event", "timewheel.load_failed")
+                .addKeyValue("tw_id", id)
+                .addKeyValue("epoch", epoch)
+                .setCause(e)
+                .log("The messages of time wheel {} cannot be loaded", id);
     }
 
     private void refreshPending() {

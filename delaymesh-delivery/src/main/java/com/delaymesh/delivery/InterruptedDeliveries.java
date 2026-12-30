@@ -20,6 +20,7 @@ import java.util.concurrent.ThreadFactory;
 import java.util.function.BooleanSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
 
 /**
  * Finds deliveries that have been interrupted, and makes their messages pending again. Thread-safe.
@@ -47,9 +48,9 @@ final class InterruptedDeliveries implements AutoCloseable {
     /**
      * What has been done with the deliveries that one search has found.
      *
-     * @param unknown how many of them may have been recovered or not
+     * @param unknown why some of them may have been recovered or not, null if there are none
      */
-    private record Batch(int found, int recovered, int unknown) {
+    private record Batch(int found, int recovered, RuntimeException unknown) {
         /** Without a success, the same deliveries would be found again. */
         boolean isMoreToDo() {
             return found == BATCH_SIZE && recovered > 0;
@@ -116,11 +117,12 @@ final class InterruptedDeliveries implements AutoCloseable {
             if (closed) {
                 LOG.debug("Time wheel {}: the check was ended by the stop", twId);
             } else {
-                LOG.warn(
-                        "Time wheel {}: interrupted deliveries could not be recovered, trying it"
-                                + " again",
-                        twId,
-                        Failures.withoutMessage(e));
+                LOG.atLevel(levelOf(e))
+                        .log(
+                                "Time wheel {}: interrupted deliveries could not be recovered, trying it"
+                                        + " again",
+                                twId,
+                                Failures.withoutMessage(e));
             }
         } finally {
             checking.remove(twId);
@@ -128,7 +130,7 @@ final class InterruptedDeliveries implements AutoCloseable {
     }
 
     private void fence(String twId, long epoch) {
-        LOG.info("Time wheel {} has another Leader, epoch {} is over", twId, epoch);
+        LOG.debug("Time wheel {} has another Leader, epoch {} is over", twId, epoch);
         timeWheels.fence(twId, epoch);
     }
 
@@ -148,9 +150,10 @@ final class InterruptedDeliveries implements AutoCloseable {
                 fence(twId, epoch);
                 throw e;
             }
-            if (batch.unknown() > 0) {
+            if (batch.unknown() != null) {
                 throw new IllegalStateException(
-                        "time wheel " + twId + ": deliveries may not have been recovered");
+                        "time wheel " + twId + ": deliveries may not have been recovered",
+                        batch.unknown());
             }
         } while (batch.isMoreToDo());
     }
@@ -168,22 +171,25 @@ final class InterruptedDeliveries implements AutoCloseable {
         List<InflightEntry> found =
                 storage.findInterrupted(twId, clock.millis(), epochBefore, BATCH_SIZE);
         int recovered = 0;
-        int unknown = 0;
+        int uncertain = 0;
+        RuntimeException unknown = null;
         try {
             for (InflightEntry entry : found) {
-                if (unknown > 0 && isLate.getAsBoolean()) {
+                if (unknown != null && isLate.getAsBoolean()) {
                     break;
                 }
                 checkOpen();
                 try {
                     if (storage.recover(entry.ref(), entry.attemptId(), epoch)) {
                         recovered++;
+                        logRecovery(entry.ref());
                         scheduleNow(entry.ref());
                     }
                 } catch (StorageUnavailableException | StaleEpochException e) {
                     throw e;
                 } catch (RuntimeException e) {
-                    unknown++;
+                    uncertain++;
+                    unknown = worse(unknown, e);
                     LOG.debug(
                             "Message {} may have been recovered or not",
                             entry.ref().messageId(),
@@ -197,14 +203,33 @@ final class InterruptedDeliveries implements AutoCloseable {
                 metrics.leaseRecovered(recovered);
                 LOG.info("Time wheel {}: recovered {} interrupted deliveries", twId, recovered);
             }
-            if (unknown > 0) {
-                LOG.warn(
-                        "Time wheel {}: {} interrupted deliveries may have been recovered or not",
-                        twId,
-                        unknown);
+            if (unknown != null) {
+                LOG.atLevel(levelOf(unknown))
+                        .log(
+                                "Time wheel {}: {} interrupted deliveries may have been recovered or not",
+                                twId,
+                                uncertain);
             }
         }
         return new Batch(found.size(), recovered, unknown);
+    }
+
+    private static void logRecovery(MessageRef ref) {
+        LOG.atWarn()
+                .addKeyValue("event", "delivery.recovered")
+                .addKeyValue("message_id", ref.messageId())
+                .addKeyValue("tw_id", ref.twId())
+                .log("An interrupted delivery will be repeated");
+    }
+
+    /** Returns one of two failures, preferably one that is not only a failure of the storage. */
+    private static RuntimeException worse(RuntimeException first, RuntimeException second) {
+        return first == null || Failures.isOfStorage(first) ? second : first;
+    }
+
+    /** That the storage does not work is reported elsewhere, once for all requests. */
+    private static Level levelOf(Throwable failure) {
+        return Failures.isOfStorage(failure) ? Level.DEBUG : Level.WARN;
     }
 
     private void checkOpen() {

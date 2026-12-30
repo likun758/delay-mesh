@@ -138,7 +138,7 @@ final class Registration {
             }
             return checkRegistration(reader.current());
         } catch (EtcdException e) {
-            LOG.warn("Node {} is not registered yet: {}", identity.nodeId(), e.getMessage());
+            LOG.debug("Node {} is not registered yet: {}", identity.nodeId(), e.getMessage());
             return false;
         }
     }

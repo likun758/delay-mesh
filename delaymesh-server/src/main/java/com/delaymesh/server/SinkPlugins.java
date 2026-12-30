@@ -140,6 +140,11 @@ final class SinkPlugins implements SinkRegistry, AutoCloseable {
         }
     }
 
+    /** Returns whether there is a sink with this type. */
+    boolean isInstalled(String sinkType) {
+        return sinkType != null && sinks.containsKey(sinkType);
+    }
+
     @Override
     public PreparedSink prepare(String sinkType, String sinkConfig) throws InvalidConfigException {
         LoadedSink<?> sink = sinks.get(sinkType);

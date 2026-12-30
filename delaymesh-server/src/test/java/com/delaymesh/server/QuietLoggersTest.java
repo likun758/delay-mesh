@@ -51,13 +51,37 @@ class QuietLoggersTest {
         assertTrue(logger.isInfoEnabled());
     }
 
-    @Test
-    void kafkaLogsNothing() {
-        Logger logger = enabled("org.apache.kafka.clients.producer.ProducerConfig");
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "io.lettuce.core.protocol.ConnectionWatchdog",
+                "io.lettuce.core.protocol.ReconnectionHandler",
+                "io.lettuce.core.cluster.ClusterTopologyRefreshScheduler",
+                "io.lettuce.core.cluster.RedisClusterClient",
+                "io.lettuce.core.cluster.topology.DefaultClusterTopologyRefresh",
+                "io.etcd.jetcd.impl.WatchImpl",
+                "io.grpc.internal.ManagedChannelImpl"
+            })
+    void clientsOnlyLogErrorsWhileTheyConnect(String name) {
+        Logger logger = enabled(name);
+
+        assertFalse(logger.isDebugEnabled());
+        assertFalse(logger.isInfoEnabled());
+        assertFalse(logger.isWarnEnabled());
+        assertTrue(logger.isErrorEnabled());
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "org.apache.kafka.clients.producer.ProducerConfig",
+                "io.opentelemetry.exporter.otlp.internal.HttpExporter"
+            })
+    void someLogNothing(String name) {
+        Logger logger = enabled(name);
         assertFalse(logger.isInfoEnabled());
         assertFalse(logger.isWarnEnabled());
         assertFalse(logger.isErrorEnabled());
-        assertTrue(enabled("com.delaymesh.sink.kafka.KafkaSink").isInfoEnabled());
     }
 
     /** Returns whether an error appears that the web server logs while it waits at a port. */
@@ -99,6 +123,9 @@ class QuietLoggersTest {
     @Test
     void othersAreNotAffected() {
         assertTrue(enabled("com.delaymesh.server").isTraceEnabled());
+        assertTrue(enabled("com.delaymesh.sink.kafka.KafkaSink").isInfoEnabled());
+        assertTrue(
+                enabled("io.lettuce.core.cluster.PooledClusterConnectionProvider").isInfoEnabled());
         assertTrue(enabled("org.apache.catalina").isDebugEnabled());
     }
 }

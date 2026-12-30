@@ -23,6 +23,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
 
 /**
  * What this node does for one time wheel. Compares the latest state with what has been taken over,
@@ -62,6 +63,10 @@ final class LocalRole {
 
     // Only used by the task.
     private long heldEpoch = NONE;
+
+    /** The last epoch that this node has tried to take over. */
+    private long attemptedEpoch = NONE;
+
     private long confirmedRevision;
 
     /** When to try to close the time wheel, empty while it is not being deleted. */
@@ -162,7 +167,8 @@ final class LocalRole {
         try {
             return closer.closeIfUnused(twId, heldEpoch);
         } catch (RuntimeException e) {
-            LOG.warn("Time wheel {}: not known to be closed, tried again later", twId, e);
+            LOG.atLevel(DependencyFailures.levelOf(e, Level.WARN))
+                    .log("Time wheel {}: not known to be closed, tried again later", twId, e);
             return false;
         }
     }
@@ -189,12 +195,15 @@ final class LocalRole {
 
     private boolean takeOver(TimeWheelRecord timeWheel, long term) {
         long epoch = timeWheel.epoch();
-        LOG.info(
-                "Time wheel {}: becoming the Leader in epoch {}, reason: {}, term {}",
-                twId,
-                epoch,
-                timeWheel.switchReason(),
-                term);
+        // The attempts are repeated every second, as long as the storage does not work.
+        LOG.atLevel(epoch == attemptedEpoch ? Level.DEBUG : Level.INFO)
+                .log(
+                        "Time wheel {}: becoming the Leader in epoch {}, reason: {}, term {}",
+                        twId,
+                        epoch,
+                        timeWheel.switchReason(),
+                        term);
+        attemptedEpoch = epoch;
         Leadership leadership = new Leadership(twId, endpoint, epoch, timeWheel.lifecycle());
         if (listeners.acquired(leadership, timeWheel.switchReason())) {
             heldEpoch = epoch;
@@ -258,7 +267,7 @@ final class LocalRole {
             }
             return written;
         } catch (EtcdException e) {
-            LOG.warn("Time wheel {}: not reported as running: {}", twId, e.getMessage());
+            LOG.debug("Time wheel {}: not reported as running: {}", twId, e.getMessage());
             return false;
         }
     }

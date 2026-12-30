@@ -18,6 +18,7 @@ import java.util.Set;
 import java.util.function.LongSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
 
 /**
  * Finds out from the storage how far the time wheels are that are retiring or being deleted. Each
@@ -197,11 +198,12 @@ final class Retirement {
             answered = true;
             return finding;
         } catch (RuntimeException e) {
-            LOG.warn(
-                    "Time wheel {}: the storage does not respond, while the time wheel is {}",
-                    twId,
-                    stage,
-                    e);
+            LOG.atLevel(DependencyFailures.levelOf(e, Level.WARN))
+                    .log(
+                            "Time wheel {}: the storage does not respond, while the time wheel is {}",
+                            twId,
+                            stage,
+                            e);
             return Optional.empty();
         } finally {
             long end = nanoTime.getAsLong();
@@ -251,7 +253,8 @@ final class Retirement {
             answered = true;
             return closed ? Answer.CLOSED : Answer.OPEN;
         } catch (RuntimeException e) {
-            LOG.warn("Time wheel {}: it gets no Leader while it may be closed", twId, e);
+            LOG.atLevel(DependencyFailures.levelOf(e, Level.WARN))
+                    .log("Time wheel {}: it gets no Leader while it may be closed", twId, e);
             entries.put(twId, new Entry(Stage.DELETING, start + INTERVAL, true));
             return Answer.UNKNOWN;
         } finally {

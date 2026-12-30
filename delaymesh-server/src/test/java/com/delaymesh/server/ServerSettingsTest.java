@@ -52,6 +52,48 @@ class ServerSettingsTest {
     }
 
     @Test
+    void readsTheSettingsForTelemetry() {
+        assertEquals(new TelemetrySettings(null, 0.1, true), read().telemetry());
+
+        settings.put("OTEL_EXPORTER_OTLP_ENDPOINT", "http://collector:4318");
+        settings.put("OTEL_TRACES_SAMPLER_ARG", "1");
+        settings.put("MANAGEMENT_METRICS_ENABLE_ALL", "false");
+        assertEquals(
+                new TelemetrySettings("http://collector:4318/v1/traces", 1, false),
+                read().telemetry());
+
+        settings.put("OTEL_EXPORTER_OTLP_ENDPOINT", "https://[::1]/otlp/");
+        settings.put("OTEL_TRACES_SAMPLER_ARG", ".5e-1");
+        assertEquals(
+                new TelemetrySettings("https://[::1]/otlp/v1/traces", 0.05, false),
+                read().telemetry());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "OTEL_EXPORTER_OTLP_ENDPOINT, collector:4318",
+        "OTEL_EXPORTER_OTLP_ENDPOINT, grpc://collector:4317",
+        "OTEL_EXPORTER_OTLP_ENDPOINT, http://user:s3cret@collector:4318",
+        "OTEL_EXPORTER_OTLP_ENDPOINT, http://collector:4318?token=s3cret",
+        "OTEL_EXPORTER_OTLP_ENDPOINT, http://collector:4318#s3cret",
+        "OTEL_EXPORTER_OTLP_ENDPOINT, http://collector:70000",
+        "OTEL_EXPORTER_OTLP_ENDPOINT, http://s3cret not a url",
+        "OTEL_TRACES_SAMPLER_ARG, 1.1",
+        "OTEL_TRACES_SAMPLER_ARG, -0.1",
+        "OTEL_TRACES_SAMPLER_ARG, NaN",
+        "OTEL_TRACES_SAMPLER_ARG, s3cret",
+        "MANAGEMENT_METRICS_ENABLE_ALL, s3cret"
+    })
+    void refusesWrongSettingsForTelemetry(String name, String value) {
+        settings.put(name, value);
+        String problem = problem();
+
+        String shown = name.startsWith("OTEL") ? name : "management.metrics.enable.all";
+        assertTrue(problem.contains(shown), problem);
+        assertFalse(problem.contains("s3cret"), problem);
+    }
+
+    @Test
     void readsEverything() {
         settings.put("DELAYMESH_ETCD_ENDPOINTS", "http://a:1, http://b:2");
         settings.put("DELAYMESH_ETCD_USERNAME", "root");

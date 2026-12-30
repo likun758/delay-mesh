@@ -19,6 +19,7 @@ import java.util.Map;
  * @param redis the settings of the Redis plugin
  * @param timeWheels the limits of the time wheels
  * @param delivery the limits of the delivery
+ * @param telemetry which metrics and traces there are
  * @param logLevel the level of the loggers of DelayMesh, null if it is not set
  * @param hasUnsupportedTokens whether somebody expects the API to be protected
  */
@@ -30,6 +31,7 @@ record ServerSettings(
         Map<String, String> redis,
         TimeWheelConfig timeWheels,
         DeliveryConfig delivery,
+        TelemetrySettings telemetry,
         String logLevel,
         boolean hasUnsupportedTokens) {
 

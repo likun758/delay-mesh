@@ -68,11 +68,8 @@ final class StorageMonitor implements AutoCloseable {
             return;
         }
         available = result;
-        if (result) {
-            LOG.info("The storage is available");
-        } else {
-            LOG.warn("The storage is not available");
-        }
+        // At DEBUG, because the failures of the storage are logged with the requests themselves.
+        LOG.debug("The storage is {}", result ? "available" : "not available");
         listener.accept(result);
     }
 

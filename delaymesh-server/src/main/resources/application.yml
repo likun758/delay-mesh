@@ -10,5 +10,10 @@ spring:
       # Otherwise, paths that do not exist are looked up as files.
       add-mappings: false
 logging:
+  charset:
+    console: UTF-8
+  structured:
+    format:
+      console: com.delaymesh.server.JsonLogFormatter
   # DelayMeshServer still logs while it stops.
   register-shutdown-hook: false

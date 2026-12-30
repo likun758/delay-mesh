@@ -10,8 +10,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Logs that a step fails because of the storage. Thousands of messages can be affected at the same
- * time, and a single one again and again, so there is at most one warning per minute. Thread-safe.
+ * Logs that a step with the storage has failed. That the storage does not work is reported
+ * elsewhere, once for all requests, and only appears at DEBUG here. For anything unexpected, there
+ * is at most one warning per minute, because it can happen to thousands of messages. Thread-safe.
  */
 final class StorageFailures {
     private static final Logger LOG = LoggerFactory.getLogger(StorageFailures.class);
@@ -33,7 +34,7 @@ final class StorageFailures {
     }
 
     void report(Throwable failure) {
-        if (mayWarn()) {
+        if (!Failures.isOfStorage(failure) && mayWarn()) {
             LOG.warn("{} has failed and is repeated", step, Failures.withoutMessage(failure));
         } else {
             LOG.debug("{} has failed: {}", step, failure.getClass().getName());

@@ -38,10 +38,12 @@ import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
 
 /**
  * Takes part in the election, and does the work of the Controller while this node is elected.
@@ -271,7 +273,9 @@ final class DefaultClusterController implements ClusterController {
             gauges.stop();
         }
         if (elected) {
-            LOG.info("Node {} is the Controller, term {}", identity.nodeId(), next);
+            LOG.atInfo()
+                    .addKeyValue("event", "controller.elected")
+                    .log("Node {} is the Controller, term {}", identity.nodeId(), next);
             mayBeElected = false;
             metadata = TermMetadata.EMPTY;
             memory.beginTerm();
@@ -307,7 +311,7 @@ final class DefaultClusterController implements ClusterController {
             mayBeElected |= store.commit(conditions, writes);
             return true;
         } catch (EtcdException e) {
-            LOG.warn("The result of the election is not known: {}", e.getMessage());
+            LOG.debug("The result of the election is not known: {}", e.getMessage());
             mayBeElected = true;
             return false;
         }
@@ -339,7 +343,8 @@ final class DefaultClusterController implements ClusterController {
                 LOG.debug("The comparison was ended by closing", e);
                 return;
             }
-            LOG.warn("ETCD cannot be compared with the storage, term {}", term, e);
+            LOG.atLevel(DependencyFailures.levelOf(e, Level.WARN))
+                    .log("ETCD cannot be compared with the storage, term {}", term, e);
             scheduleComparison();
             comparisonDue = false;
         }
@@ -362,7 +367,7 @@ final class DefaultClusterController implements ClusterController {
         try {
             findUnreadable();
         } catch (EtcdException e) {
-            LOG.warn("Term {}: the conflict is not explained yet: {}", term, e.getMessage());
+            LOG.debug("Term {}: the conflict is not explained yet: {}", term, e.getMessage());
             scheduleComparison();
             return;
         }
@@ -418,23 +423,38 @@ final class DefaultClusterController implements ClusterController {
         // The storage has to be asked about those that are being deleted, which may take a while.
         changes.sort(
                 Comparator.comparing(change -> !deletedWithNewLeader(change, state).isEmpty()));
-        return commitAll(changes, state);
+        return commitAll(changes, state, change -> {});
     }
 
     private boolean distribute(ClusterState state) {
         long nanoTime = memory.progress(state).nanoTime();
-        return commitAll(distribution.plan(state, metadata, memory.pace(state), nanoTime), state);
+        return commitAll(
+                distribution.plan(state, metadata, memory.pace(state), nanoTime),
+                state,
+                change -> logEvent("controller.balanced", change, "moves to balance the nodes"));
     }
 
-    /** Returns whether to go on. */
-    private boolean commitAll(List<Change> changes, ClusterState state) {
+    /**
+     * @param onWritten is told which changes have been written
+     * @return whether to go on
+     */
+    private boolean commitAll(
+            List<Change> changes, ClusterState state, Consumer<Change> onWritten) {
         for (Change change : changes) {
             if (closed.get()) {
                 return false;
             }
-            if (deletedWithNewLeader(change, state).stream().allMatch(this::isOpen)
-                    && commit(change, state) == Outcome.FAILED) {
-                return false;
+            if (!deletedWithNewLeader(change, state).stream().allMatch(this::isOpen)) {
+                continue;
+            }
+            switch (commit(change, state)) {
+                case WRITTEN -> onWritten.accept(change);
+                case FAILED -> {
+                    return false;
+                }
+                case CONFLICT -> {
+                    // The others do not depend on it.
+                }
             }
         }
         return true;
@@ -554,7 +574,8 @@ final class DefaultClusterController implements ClusterController {
             request.fail(e);
             return true;
         } catch (RuntimeException e) {
-            LOG.warn("Term {}: the number of time wheels has not been reduced", term, e);
+            LOG.atLevel(DependencyFailures.levelOf(e, Level.WARN))
+                    .log("Term {}: the number of time wheels has not been reduced", term, e);
             request.fail(e);
             return false;
         } finally {
@@ -600,7 +621,8 @@ final class DefaultClusterController implements ClusterController {
         try {
             saveAll(state);
         } catch (RuntimeException e) {
-            LOG.warn("The storage has not saved all time wheels, term {}", term, e);
+            LOG.atLevel(DependencyFailures.levelOf(e, Level.WARN))
+                    .log("The storage has not saved all time wheels, term {}", term, e);
         }
     }
 
@@ -627,14 +649,15 @@ final class DefaultClusterController implements ClusterController {
             if (store.commit(conditions, change.writes())) {
                 memory.written(change, state);
                 change.descriptions().forEach(line -> LOG.info("Term {}: {}", term, line));
+                logEvent("controller.assigned", change, "has been assigned to a node");
                 return Outcome.WRITTEN;
             }
         } catch (EtcdUnavailableException e) {
-            LOG.warn("Term {}: not written: {}", term, e.getMessage());
+            LOG.debug("Term {}: not written: {}", term, e.getMessage());
             return Outcome.FAILED;
         } catch (EtcdException e) {
             memory.possiblyWritten(change, state);
-            LOG.warn("Term {}: not known to be written: {}", term, e.getMessage());
+            LOG.debug("Term {}: not known to be written: {}", term, e.getMessage());
             return Outcome.FAILED;
         }
         LOG.info("Term {}: a conflict, or the term is over: {}", term, change.descriptions());
@@ -643,6 +666,17 @@ final class DefaultClusterController implements ClusterController {
         }
         checkAfterRejection();
         return Outcome.CONFLICT;
+    }
+
+    /** Logs an event for each time wheel that has got a new Leader. */
+    private static void logEvent(String event, Change change, String text) {
+        change.switchovers()
+                .forEach((twId, switchover) ->
+                        LOG.atInfo()
+                                .addKeyValue("event", event)
+                                .addKeyValue("tw_id", twId)
+                                .addKeyValue("epoch", switchover.epoch())
+                                .log("Time wheel {} {}", twId, text));
     }
 
     @Override
@@ -688,7 +722,8 @@ final class DefaultClusterController implements ClusterController {
                     resigned ? "has resigned as" : "was no longer",
                     own);
         } catch (RuntimeException e) {
-            LOG.warn("The role of the Controller only ends with the lease", e);
+            LOG.atLevel(DependencyFailures.levelOf(e, Level.WARN))
+                    .log("The role of the Controller only ends with the lease", e);
         }
     }
 

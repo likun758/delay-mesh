@@ -95,6 +95,7 @@ final class GrpcLeaderClients implements LeaderClients {
                 .channelType(NioSocketChannel.class)
                 .executor(executor)
                 .offloadExecutor(executor)
+                .intercept(new RequestTracing.Sender())
                 .withOption(ChannelOption.CONNECT_TIMEOUT_MILLIS, CONNECT_TIMEOUT_MILLIS)
                 .keepAliveTime(RpcLimits.KEEP_ALIVE_INTERVAL.toSeconds(), TimeUnit.SECONDS)
                 .keepAliveTimeout(RpcLimits.KEEP_ALIVE_TIMEOUT.toSeconds(), TimeUnit.SECONDS)

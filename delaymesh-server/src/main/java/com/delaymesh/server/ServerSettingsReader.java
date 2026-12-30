@@ -8,6 +8,8 @@ import com.delaymesh.cluster.etcd.EtcdConfig;
 import com.delaymesh.delivery.DeliveryConfig;
 import com.delaymesh.timewheel.TimeWheelConfig;
 import java.net.InetAddress;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.UnknownHostException;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -27,8 +29,10 @@ final class ServerSettingsReader {
     private static final Pattern NODE = Pattern.compile("[^\\s/:@]+:([0-9]{1,5})");
     private static final Pattern NUMBER = Pattern.compile("[0-9]{1,18}");
     private static final Pattern RETENTION = Pattern.compile("([0-9]{1,9})([smhd])");
+    private static final Pattern RATIO = Pattern.compile("[0-9]*\\.?[0-9]+([eE]-?[0-9]{1,2})?");
     private static final Set<String> REDIS_MODES = Set.of("standalone", "sentinel", "cluster");
     private static final Set<String> LOG_LEVELS = Set.of("TRACE", "DEBUG", "INFO", "WARN", "ERROR");
+    private static final double DEFAULT_SAMPLING_RATIO = 0.1;
     private static final int MAX_PORT = 65_535;
     private static final int MAX_TIME_WHEELS = 64;
     private static final int MAX_DELIVERIES = 100_000;
@@ -65,6 +69,8 @@ final class ServerSettingsReader {
                                         "DELAYMESH_DELIVERY_MAX_INFLIGHT_PER_DESTINATION",
                                         200,
                                         MAX_DELIVERIES));
+        TelemetrySettings telemetry =
+                new TelemetrySettings(tracesUrl(), samplingRatio(), metricsEnabled());
         String logLevel = source.get("DELAYMESH_LOG_LEVEL");
         if (logLevel != null && !LOG_LEVELS.contains(logLevel)) {
             problems.add("DELAYMESH_LOG_LEVEL must be TRACE, DEBUG, INFO, WARN or ERROR");
@@ -81,6 +87,7 @@ final class ServerSettingsReader {
                 redis,
                 timeWheels,
                 delivery,
+                telemetry,
                 logLevel,
                 source.get(ServerSettings.API_TOKENS) != null);
     }
@@ -224,6 +231,59 @@ final class ServerSettingsReader {
         }
         int port = Integer.parseInt(matcher.group(1));
         return port >= 1 && port <= MAX_PORT;
+    }
+
+    /** Returns null if traces are not exported. The path is defined by OpenTelemetry. */
+    private String tracesUrl() {
+        String name = "OTEL_EXPORTER_OTLP_ENDPOINT";
+        String endpoint = source.get(name);
+        if (endpoint == null) {
+            return null;
+        }
+        if (!isHttpUrl(endpoint)) {
+            problems.add(name + " must be a URL like http://host:port, without a query");
+        }
+        return endpoint + (endpoint.endsWith("/") ? "v1/traces" : "/v1/traces");
+    }
+
+    /** Refuses a user name and a password as well, because they would not be used. */
+    private static boolean isHttpUrl(String text) {
+        try {
+            URI uri = new URI(text);
+            return ("http".equalsIgnoreCase(uri.getScheme())
+                            || "https".equalsIgnoreCase(uri.getScheme()))
+                    && uri.getHost() != null
+                    && uri.getPort() <= MAX_PORT
+                    && uri.getPort() != 0
+                    && uri.getRawUserInfo() == null
+                    && uri.getRawQuery() == null
+                    && uri.getRawFragment() == null;
+        } catch (URISyntaxException e) {
+            return false;
+        }
+    }
+
+    private double samplingRatio() {
+        String name = "OTEL_TRACES_SAMPLER_ARG";
+        String value = source.get(name);
+        if (value == null) {
+            return DEFAULT_SAMPLING_RATIO;
+        }
+        double ratio = RATIO.matcher(value).matches() ? Double.parseDouble(value) : -1;
+        if (ratio < 0 || ratio > 1) {
+            problems.add(name + " must be a number between 0 and 1");
+        }
+        return ratio;
+    }
+
+    /** The name is the one of Spring Boot, whose other settings for metrics are not supported. */
+    private boolean metricsEnabled() {
+        String name = "management.metrics.enable.all";
+        String value = source.get(name);
+        if (value != null && !value.equalsIgnoreCase("true") && !value.equalsIgnoreCase("false")) {
+            problems.add(name + " must be true or false");
+        }
+        return !"false".equalsIgnoreCase(value);
     }
 
     private Duration retention() {

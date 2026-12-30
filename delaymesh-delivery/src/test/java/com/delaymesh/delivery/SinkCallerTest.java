@@ -42,10 +42,11 @@ class SinkCallerTest {
                     1L,
                     5L,
                     null,
-                    "trace");
+                    "submission");
 
     private static DeliveryResult call(SinkRegistry sinks) {
-        return new SinkCaller(sinks).deliver(new ClaimedMessage(STATE, "config", PAYLOAD));
+        return new SinkCaller(sinks)
+                .deliver(new ClaimedMessage(STATE, "config", PAYLOAD), "delivery");
     }
 
     private static DeliveryResult deliver(Function<DeliveryRequest, DeliveryResult> behavior) {
@@ -78,7 +79,7 @@ class SinkCallerTest {
                     assertEquals(4, request.attempt());
                     assertEquals(2, request.deliverAt());
                     assertSame(PAYLOAD, request.payload());
-                    assertEquals("trace", request.traceParent());
+                    assertEquals("delivery", request.traceParent());
                     return expected;
                 });
         assertSame(expected, result);

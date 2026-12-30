@@ -90,8 +90,8 @@ final class DefaultTimeWheelManager implements TimeWheelManager {
         if (former != null && former.epoch() == epoch) {
             return;
         }
-        if (former != null && former.epoch() < epoch) {
-            stop(former);
+        if (former != null && former.epoch() < epoch && stop(former)) {
+            logEvent("timewheel.lost", former);
         }
         long acquiredAt = clock.millis();
         // Rejects an epoch that is smaller than the one of the time wheel.
@@ -112,6 +112,7 @@ final class DefaultTimeWheelManager implements TimeWheelManager {
         }
         checkOpen();
         wheel.start();
+        logEvent("timewheel.acquired", wheel);
     }
 
     private void checkOpen() {
@@ -123,26 +124,36 @@ final class DefaultTimeWheelManager implements TimeWheelManager {
     @Override
     public void onLost(String twId, long epoch) {
         LeaderTimeWheel wheel = wheels.get(twId);
-        if (wheel != null && wheel.epoch() <= epoch) {
-            stop(wheel);
+        if (wheel != null && wheel.epoch() <= epoch && stop(wheel)) {
+            logEvent("timewheel.lost", wheel);
         }
     }
 
     @Override
     public void fence(String twId, long epoch) {
         LeaderTimeWheel wheel = wheels.get(twId);
-        if (wheel != null && wheel.epoch() == epoch) {
-            stop(wheel);
+        if (wheel != null && wheel.epoch() == epoch && stop(wheel)) {
+            logEvent("timewheel.fenced", wheel);
         }
     }
 
     /**
      * Stops and removes a time wheel, in this order: when another thread does the same and finds
      * nothing left to stop, the time wheel must not trigger any more.
+     *
+     * @return whether this has removed it, which is true for only one of several threads
      */
-    private void stop(LeaderTimeWheel wheel) {
+    private boolean stop(LeaderTimeWheel wheel) {
         wheel.stop();
-        wheels.remove(wheel.id(), wheel);
+        return wheels.remove(wheel.id(), wheel);
+    }
+
+    private static void logEvent(String event, LeaderTimeWheel wheel) {
+        log.atInfo()
+                .addKeyValue("event", event)
+                .addKeyValue("tw_id", wheel.id())
+                .addKeyValue("epoch", wheel.epoch())
+                .log("Time wheel {}, epoch {}", wheel.id(), wheel.epoch());
     }
 
     @Override

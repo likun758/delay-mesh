@@ -9,6 +9,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
 
 /**
  * Runs an action in a pool, but never twice at the same time. Requests during a run lead to one
@@ -64,7 +65,8 @@ final class SerialTask {
             if (pool.isShutdown()) {
                 LOG.debug("Interrupted by closing", e);
             } else {
-                LOG.error("A task has failed and will be repeated", e);
+                LOG.atLevel(DependencyFailures.levelOf(e, Level.ERROR))
+                        .log("A task has failed and will be repeated", e);
             }
         }
         finish(done);
