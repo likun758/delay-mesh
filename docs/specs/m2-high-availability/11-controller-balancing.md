@@ -67,7 +67,7 @@ Controller 自动保持合理的分布，节点数变化时不需要人工调整
 2. 补上缺少或无效的 Follower。没有可以选择的节点时，视为已经完成；
 3. 均衡 Leader；
 4. 调整 Follower 的分布；
-5. 增加时间轮，或继续未完成的创建；
+5. 增加时间轮，或继续未完成的创建（发布已经完成的时间轮不必等待第 3 项，§4.4）；
 6. 推进 `retiring` 和 `deleting` 的时间轮。它们要读取 Redis，每 1 分钟执行一次；刚进入该状态时立即执行一次。这些读取与故障切换在同一个线程中，因此一次检查遇到第一个存储异常时就结束，累计超过 1 秒时也停止。1 秒后从下一个时间轮继续，发生异常的留到下一轮：Redis Cluster 只有一个分片不可用时，不影响其他分片上的时间轮。
 
 **等待节点重新注册期间（10 §4.2）**，第 2 ~ 5 项都不执行。否则 ETCD 恢复后，最先回来的节点会让全部 Follower 重新指定一遍。
@@ -113,7 +113,7 @@ Leader 已均衡，没有进行中的交接，并且 `active` 与 `creating` 的
 
 1. 有 `retiring` 且为 `running` 的时间轮时优先恢复，按编号从小到大：在一个事务中改为 `active`，并更新哈希环；
 2. 不足的部分按 07 §4.4 创建。依次指定 Leader：总数最少的节点，相同时 `active` 最少的，再相同时 `node_id` 较小的；Follower 按 §4.3 指定；
-3. 全部为 `running` 后，在一个事务中改为 `active` 并发布哈希环。
+3. 全部为 `running` 后，在一个事务中改为 `active` 并发布哈希环。这一步不改变分布，因此已经全部为 `running` 时，不必等待 Leader 均衡，包括其中 60 秒的冷却。
 
 一次最多恢复或创建 64 个。有 `creating` 的时间轮时先完成它们，再开始下一批。创建期间条件不再满足，例如新节点又离开时，已经是 `creating` 的继续完成。创建后不均衡的，由 §4.2 处理。
 
@@ -198,16 +198,19 @@ public class NodeCountMismatchException extends Exception {
 }
 ```
 
-包 `com.delaymesh.cluster.controller`，仅在模块内部使用：
+包 `com.delaymesh.cluster.controller`，仅在模块内部使用。Controller 位于另一个包，因此接口是 `public` 的：
 
 ```java
-interface AssignmentPlanner {
+public interface AssignmentPlanner {
     static AssignmentPlanner create() {
         throw new UnsupportedOperationException("implemented by iteration 11");
     }
 
     /** 没有副作用；相同的输入得到相同的结果。返回现在可以执行的变化，没有时为空。 */
     List<Change> plan(PlanInput input);
+
+    /** 只返回缺少或无效的 Follower（§4.1 第 2 项）。副本还没有包含自己的写入时使用：这一项不需要等待。 */
+    List<Change> repairFollowers(PlanInput input);
 
     /** 时间都是同一个单调时钟的毫秒数。stableSince 是节点集合最后一次变化的时间（§4.1）。 */
     record PlanInput(
