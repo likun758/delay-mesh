@@ -120,7 +120,7 @@
 
 `timewheel.*` 和 `controller.assigned` 包含 `tw_id` 和 `epoch`。节点因存储拒绝它的 `epoch` 而停止时间轮时，输出 `timewheel.fenced`，不论由提交、投递还是后台任务发现，每个 `epoch` 一条；因 ETCD 中的分配改变或注册失效而停止时，输出 `timewheel.lost`。`controller.assigned` 在分配写入 ETCD 之后输出，每个时间轮一条，也包括新时间轮的第一次分配。
 
-**依赖故障**：`dependency.unavailable` 包含 `dependency`、`operation`、`error`（异常的类名）和 `suppressed`，对每个依赖每 10 秒最多输出一条，`suppressed` 是上一条之后省略的数量。输出过故障之后，第一次成功的调用输出一条 `dependency.recovered`。其他位置由依赖故障引起的日志降为 DEBUG，包括每个时间轮的重试和客户端库自身的重连日志，避免日志量随请求数、时间轮数和故障时长增长。
+**依赖故障**：`dependency.unavailable` 包含 `dependency`、`operation`、`error`（异常的类名）和 `suppressed`，对每个依赖每 10 秒最多输出一条，`suppressed` 是上一条之后省略的数量。输出过故障之后，第一次成功的调用输出一条 `dependency.recovered`；在最近一次失败之前就已开始的调用不算，它的成功不能说明依赖已经恢复。其他位置由依赖故障引起的日志降为 DEBUG，包括每个时间轮的重试和客户端库自身的重连日志，避免日志量随请求数、时间轮数和故障时长增长。
 
 ### 4.3 导出失败
 
@@ -136,7 +136,7 @@ SDK 属于进程，不属于节点：第一个节点启动时按它的配置创�
 
 ## 5. 接口
 
-`GET /metrics` 位于管理端口，返回 Prometheus 文本格式。指标的名称和标签以[技术方案 §13.1](../../init/03-technical-design.md#131-指标) 为准，另外输出 Micrometer 内置的 `jvm_*` 和 `process_*`。
+`GET /metrics` 位于管理端口，返回 Prometheus 文本格式。指标的名称和标签以[技术方案 §13.1](../../init/03-technical-design.md#131-指标) 为准，另外输出 Micrometer 内置的 `jvm_*`、`process_*` 和 `system_*`。Micrometer 还会为每个耗时指标附带一个 `_max`，不属于约定的指标，告警和面板不使用。
 
 `delaymesh_http_request_duration_seconds` 由 `server` 中的 HTTP 过滤器直接记录，不经过 `DelayMeshMetrics`，只统计业务端口。`delaymesh_telemetry_dropped_total` 也由 `server` 直接记录。
 
@@ -232,7 +232,7 @@ public final class MicrometerMetrics implements DelayMeshMetrics {
 | 4 | 每次投递是独立的链路，并关联到提交链路；下游收到的是本次投递的 `traceparent` | 用测试程序接收 OTLP 数据，采样比例为 1 |
 | 5 | 没有配置导出地址、没有被采样时，日志仍有 `trace_id` | 进程测试 |
 | 6 | 1,000 条消息并发处理后，日志中的 `message_id` 与 `trace_id` 对应正确 | 解析全部日志 |
-| 7 | 导出地址接受连接但不应答时，2,000 条消息仍全部送达，提交不等待导出，投递延迟的 P99 不超过 1 秒；丢弃的数量有计数；进程正常退出 | 进程测试，采样比例为 1 |
+| 7 | 导出地址接受连接但不应答时，4,000 条消息仍全部送达，提交不等待导出，99% 在到期后 5 秒内开始投递（这里只检查投递不等待导出，1 秒的精度由里程碑验收检查）；丢弃的数量有计数；进程正常退出 | 进程测试，采样比例为 1 |
 | 8 | 交接后只有新的 Leader 输出 `tw_id` 的指标 | 双节点 |
 | 9 | Redis 故障 1 分钟，持续请求时，每个节点 INFO 及以上的日志不超过 20 条；恢复后有一条 `dependency.recovered` | 进程测试 |
 | 10 | 面板和告警引用的指标都存在，告警规则通过 `promtool` 检查；每条告警在相应的数据下触发，正常时不触发 | `promtool test rules` |

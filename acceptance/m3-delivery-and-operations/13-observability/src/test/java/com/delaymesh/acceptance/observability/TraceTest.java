@@ -237,17 +237,20 @@ class TraceTest {
             Waiting.until(20, () -> node.log("delivery.succeeded").size() == 100);
             Exposition before = node.metrics();
             long begin = System.nanoTime();
-            submit(node, receiver, 2_000);
+            // Their spans are several times as many as the queue takes.
+            submit(node, receiver, 4_000);
             // If each request waited for an export, this would take minutes, and nothing be late.
             assertTrue(System.nanoTime() - begin < 30_000_000_000L);
-            Waiting.until(20, () -> node.log("delivery.succeeded").size() == 2_100);
+            Waiting.until(20, () -> node.log("delivery.succeeded").size() == 4_100);
             Exposition after = node.metrics();
             String lag = "delaymesh_delivery_lag_seconds";
             double all = after.sum(lag + "_count") - before.sum(lag + "_count");
             double inTime =
-                    after.sum(lag + "_bucket", "le", "1.0")
-                            - before.sum(lag + "_bucket", "le", "1.0");
-            assertEquals(2_000, all);
+                    after.sum(lag + "_bucket", "le", "5.0")
+                            - before.sum(lag + "_bucket", "le", "5.0");
+            assertEquals(4_000, all);
+            // A busy computer needs up to two seconds even without an export. Deliveries that wait
+            // for the export, which takes 3 seconds each time, need far more than five.
             assertTrue(inTime >= 0.99 * all, () -> inTime + " of " + all);
             assertFalse(sockets.isEmpty());
             Waiting.until(20, () -> node.metrics().sum("delaymesh_telemetry_dropped_total") > 0);
