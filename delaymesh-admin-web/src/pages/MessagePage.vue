@@ -4,7 +4,7 @@
 -->
 <script setup lang="ts">
 import { ElButton } from "element-plus";
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import { getMessage, type Attempt, type MessageDetail } from "../api/admin";
 import type { Reply } from "../api/client";
@@ -12,7 +12,7 @@ import ConfirmDialog from "../components/ConfirmDialog.vue";
 import QueryError from "../components/QueryError.vue";
 import StatusTag from "../components/StatusTag.vue";
 import TimeText from "../components/TimeText.vue";
-import { cancelMessage, redeliverMessage, runningOperation } from "../operations";
+import { cancelMessage, isRepeatedClick, redeliverMessage, runningOperation } from "../operations";
 import { useQuery } from "../query";
 import { labelOf, text } from "../text";
 
@@ -27,6 +27,8 @@ const { data, unsupported, problem, loading, load, clear } = useQuery({
   refresh,
   receive,
 });
+/** A state that is being replaced is outdated, so nothing is done with it any more. */
+const locked = computed(() => loading.value || runningOperation.value !== undefined);
 
 function refresh(): void {
   if (addressable) {
@@ -37,8 +39,10 @@ function refresh(): void {
 function receive(reply: Reply<MessageDetail>): boolean {
   notFound.value = reply.type === "problem" && reply.problem.code === "MESSAGE_NOT_FOUND";
   if (notFound.value) {
-    cancelling.value = false;
     clear();
+  }
+  if (notFound.value || (reply.type === "ok" && reply.data.message.status !== "pending")) {
+    cancelling.value = false;
   }
   return !notFound.value;
 }
@@ -56,6 +60,12 @@ function goBack(): void {
 function confirmCancel(): void {
   cancelling.value = false;
   void cancelMessage(props.id);
+}
+
+function redeliver(event: MouseEvent): void {
+  if (!isRepeatedClick(event)) {
+    void redeliverMessage(props.id);
+  }
 }
 
 function durationOf({ started_at: start, finished_at: end }: Attempt): string {
@@ -77,15 +87,15 @@ refresh();
       <ElButton
         v-if="data.message.status === 'pending'"
         data-testid="cancel"
-        :disabled="runningOperation !== undefined"
+        :disabled="locked"
         @click="cancelling = true"
         >{{ text.actions.cancel }}</ElButton
       >
       <ElButton
         v-if="data.message.status === 'failed'"
         data-testid="redeliver"
-        :disabled="runningOperation !== undefined"
-        @click="redeliverMessage(id)"
+        :disabled="locked"
+        @click="redeliver"
         >{{ text.actions.redeliver }}</ElButton
       >
     </div>

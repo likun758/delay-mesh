@@ -4,7 +4,7 @@
 -->
 <script setup lang="ts">
 import { ElButton } from "element-plus";
-import { ref, shallowRef } from "vue";
+import { computed, ref, shallowRef } from "vue";
 import { onBeforeRouteLeave, RouterLink } from "vue-router";
 import { listMessages, type MessageList } from "../api/admin";
 import type { Reply } from "../api/client";
@@ -12,6 +12,7 @@ import type { Filters } from "../filters";
 import { leaveList, markVisit, returnToList } from "../listVisits";
 import {
   cancelMessage,
+  isRepeatedClick,
   redeliverMessage,
   redeliverMessages,
   runningOperation,
@@ -32,6 +33,7 @@ const cursors = shallowRef(returnToList(visit));
 let requested = cursors.value;
 /** Always a part of the failed messages that are shown. */
 const selected = shallowRef<ReadonlySet<string>>(new Set());
+/** What the open dialog is about. It only refers to rows that are shown. */
 const cancelling = ref<string>();
 const redelivering = shallowRef<string[]>();
 
@@ -40,6 +42,8 @@ const { data, unsupported, problem, loading, load } = useQuery({
   refresh,
   receive,
 });
+/** Rows that are being replaced are outdated, so nothing is done with them any more. */
+const locked = computed(() => loading.value || runningOperation.value !== undefined);
 
 function receive(reply: Reply<MessageList>): boolean {
   if (reply.type === "ok") {
@@ -53,6 +57,7 @@ function receive(reply: Reply<MessageList>): boolean {
         })
         .map((message) => message.message_id),
     );
+    closeOutdatedDialogs(reply.data);
   } else if (
     reply.type === "problem" &&
     reply.problem.code === "INVALID_CURSOR" &&
@@ -62,6 +67,16 @@ function receive(reply: Reply<MessageList>): boolean {
     return false;
   }
   return true;
+}
+
+function closeOutdatedDialogs({ items }: MessageList): void {
+  const id = cancelling.value;
+  if (!items.some((item) => item.message_id === id && item.status === "pending")) {
+    cancelling.value = undefined;
+  }
+  if (!redelivering.value?.every((selectedId) => selected.value.has(selectedId))) {
+    redelivering.value = undefined;
+  }
 }
 
 function loadPage(wanted: string[]): void {
@@ -97,6 +112,12 @@ function confirmCancel(id: string): void {
   void cancelMessage(id);
 }
 
+function redeliver(event: MouseEvent, id: string): void {
+  if (!isRepeatedClick(event)) {
+    void redeliverMessage(id);
+  }
+}
+
 async function confirmRedeliver(ids: string[]): Promise<void> {
   redelivering.value = undefined;
   const notice = await redeliverMessages(ids);
@@ -124,7 +145,7 @@ void load();
   <div class="toolbar">
     <ElButton
       data-testid="redeliver-selected"
-      :disabled="selected.size === 0 || runningOperation !== undefined"
+      :disabled="selected.size === 0 || locked"
       @click="redelivering = [...selected]"
       >{{ text.actions.redeliverSelected }}</ElButton
     >
@@ -204,7 +225,7 @@ void load();
                 size="small"
                 data-testid="cancel"
                 :aria-label="text.actions.cancelOne(message.message_id)"
-                :disabled="runningOperation !== undefined"
+                :disabled="locked"
                 @click="cancelling = message.message_id"
                 >{{ text.actions.cancel }}</ElButton
               >
@@ -213,8 +234,8 @@ void load();
                 size="small"
                 data-testid="redeliver"
                 :aria-label="text.actions.redeliverOne(message.message_id)"
-                :disabled="runningOperation !== undefined"
-                @click="redeliverMessage(message.message_id)"
+                :disabled="locked"
+                @click="redeliver($event, message.message_id)"
                 >{{ text.actions.redeliver }}</ElButton
               >
             </td>

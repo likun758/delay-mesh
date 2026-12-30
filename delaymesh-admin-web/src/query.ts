@@ -69,7 +69,8 @@ export function useQuery<T>({ send, refresh, receive }: QueryOptions<T>) {
   }
 
   const repeat = refresh ?? load;
-  watch(finishedOperations, () => repeat());
+  // At once, so that there is no moment in which the data before the operation can be acted on.
+  watch(finishedOperations, () => repeat(), { flush: "sync" });
   watch(tokenRequired, (required) => {
     if (!required) {
       repeat();

@@ -66,6 +66,14 @@ function outcomeOfCode(code: string | null): Setback {
   }
 }
 
+/**
+ * Whether this is a further click of a double click. The answer to the first one can arrive in
+ * between, and move something else below the pointer. Keys are never further clicks.
+ */
+export function isRepeatedClick(event: MouseEvent): boolean {
+  return event.detail > 1;
+}
+
 function result(outcome: Outcome, explanation: string, answer: Partial<Problem> = {}): Result {
   return { outcome, text: explanation, details: describeAnswer(answer) };
 }

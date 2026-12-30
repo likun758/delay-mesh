@@ -127,8 +127,9 @@ test("is sent again if only its token was too old", async () => {
 test("is repeated after an operation, even if it is still running", async () => {
   const query = start();
   finishedOperations.value++;
-  await nextTick();
+  // Immediately: until then, the outdated data could be acted on.
   expect(sent).toHaveLength(2);
+  expect(query.loading.value).toBe(true);
   await request(0).answer(ok("before the operation"));
   await request(1).answer(ok("after it"));
   expect(query.data.value).toBe("after it");

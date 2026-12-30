@@ -191,6 +191,158 @@ test("reduces the time wheels", async ({ page, api }) => {
   ]);
 });
 
+function later(delay: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, delay));
+}
+
+test("a double click redelivers one message, however fast the answers are", async ({
+  page,
+  api,
+}) => {
+  for (const [operation, query] of [
+    [10, 150],
+    [10, 5],
+    [0, 0],
+  ] as const) {
+    const shown = list([
+      message("1-1", "failed"),
+      message("1-2", "failed"),
+      message("1-3", "failed"),
+    ]);
+    api
+      .on(LIST, async (route) => {
+        await later(query);
+        await ok(shown)(route);
+      })
+      .on(REDELIVER, async (route) => {
+        await later(operation);
+        await redelivered(...route.request().postDataJSON().message_ids)(route);
+      });
+    // The notice moves the rows down, so the second click can hit another one.
+    for (const id of ["1-1", "1-2", "1-3"]) {
+      await page.goto("about:blank");
+      await page.goto("/");
+      const box = await page.getByTestId(`message-${id}`).getByTestId("redeliver").boundingBox();
+      if (!box) {
+        throw new Error("There is no button");
+      }
+      api.requests.length = 0;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down({ clickCount: 1 });
+      await page.mouse.up({ clickCount: 1 });
+      await later(150);
+      await page.mouse.down({ clickCount: 2 });
+      await page.mouse.up({ clickCount: 2 });
+      await later(300);
+      expect(api.of(REDELIVER).map(({ body }) => body)).toEqual([{ message_ids: [id] }]);
+    }
+  }
+});
+
+test("nothing is done with rows that are being replaced", async ({ page, api }) => {
+  const waiting: Route[] = [];
+  api
+    .on(LIST, ok(list([message("1-1", "failed"), message("1-2", "pending")])))
+    .on("GET /messages/1-1", ok({ message: message("1-1", "failed"), attempts: [] }))
+    .on(REDELIVER, redelivered("1-1"));
+  const hold = (route: Route) => void waiting.push(route);
+  await page.goto("/");
+  await page.getByTestId("select-1-1").check();
+  api.on(LIST, hold);
+  await page.getByTestId("message-1-1").getByTestId("redeliver").press("Enter");
+  await expect(page.getByTestId("notice")).toHaveAttribute("data-value", "done");
+  await expect.poll(() => waiting.length).toBe(1);
+  await expect(page.getByTestId("message-1-1").getByTestId("redeliver")).toBeDisabled();
+  await expect(page.getByTestId("message-1-2").getByTestId("cancel")).toBeDisabled();
+  await expect(page.getByTestId("redeliver-selected")).toBeDisabled();
+  for (const route of waiting) {
+    await ok(list([message("1-1", "failed")]))(route);
+  }
+  // It has failed again. The keyboard still works, also twice in a row.
+  await page.getByTestId("message-1-1").getByTestId("redeliver").press("Enter");
+  await expect.poll(() => api.of(REDELIVER).length).toBe(2);
+
+  await page.goto("/#/messages/1-1");
+  await expect(page.getByTestId("message-detail").getByTestId("redeliver")).toBeEnabled();
+  waiting.length = 0;
+  api.on("GET /messages/1-1", hold);
+  await page.getByTestId("message-detail").getByTestId("redeliver").press("Space");
+  await expect.poll(() => waiting.length).toBe(1);
+  await expect(page.getByTestId("notice")).toHaveAttribute("data-value", "done");
+  await expect(page.getByTestId("message-detail").getByTestId("redeliver")).toBeDisabled();
+});
+
+test("a page turn takes the selection away before it can be sent", async ({ page, api }) => {
+  const waiting: Route[] = [];
+  api.on(LIST, pages);
+  await page.goto("/");
+  await page.getByTestId("select-a").check();
+  await expect(page.getByTestId("redeliver-selected")).toBeEnabled();
+  api.on(LIST, (route) => void waiting.push(route));
+  await page.getByTestId("page-next").click();
+  await expect.poll(() => waiting.length).toBe(1);
+  await expect(page.getByTestId("redeliver-selected")).toBeDisabled();
+  for (const route of waiting) {
+    await pages(route);
+  }
+  await expect(page.getByTestId("message-b")).toBeVisible();
+  await expect(page.getByTestId("redeliver-selected")).toBeDisabled();
+});
+
+test("a dialog ends with its rows, whatever loads them again", async ({ page, api }) => {
+  const before = [message("1-1", "failed"), message("1-2", "failed"), message("1-3", "pending")];
+  for (const batch of [true, false]) {
+    api.on(LIST, ok(list(before)));
+    await page.goto("about:blank");
+    await page.goto("/");
+    if (batch) {
+      await page.getByTestId("select-1-1").check();
+      await page.getByTestId("select-1-2").check();
+      await page.getByTestId("redeliver-selected").click();
+    } else {
+      await page.getByTestId("message-1-3").getByTestId("cancel").click();
+    }
+    await expect(page.getByTestId("confirm")).toBeVisible();
+    // The same rows keep it.
+    const sent = api.of(LIST).length;
+    await page.getByTestId("filter-search").dispatchEvent("click");
+    await expect.poll(() => api.of(LIST).length).toBe(sent + 1);
+    await expect(page.getByTestId("message-1-1").locator("xpath=ancestor::table")).toHaveAttribute(
+      "aria-busy",
+      "false",
+    );
+    await expect(page.getByTestId("confirm")).toBeVisible();
+    api.on(LIST, ok(list([message("1-1", "failed"), message("1-2", "delivered")])));
+    await page.getByTestId("filter-search").dispatchEvent("click");
+    await expect(page.getByTestId("confirm")).toBeHidden();
+  }
+});
+
+test("the only input of a dialog has the focus", async ({ page, api }) => {
+  api.on("GET /timewheels", ok(timeWheels)).on("GET /cluster", ok(cluster));
+  await page.goto("/#/timewheels");
+  await page.getByTestId("shrink").click();
+  await expect(page.getByTestId("shrink-node-count")).toBeFocused();
+  // It keeps the focus, also when the opening has ended.
+  await page.waitForTimeout(500);
+  await page.keyboard.type("2");
+  await expect(page.getByTestId("shrink-node-count")).toHaveValue("2");
+  await page.keyboard.press("Escape");
+  api.on("GET /cluster", refuse(401, "UNAUTHORIZED", "token"));
+  await page.getByTestId("nav-cluster").click();
+  await expect(page.getByTestId("token-input")).toBeFocused();
+  await page.waitForTimeout(500);
+  await page.keyboard.type("abc");
+  await expect(page.getByTestId("token-input")).toHaveValue("abc");
+});
+
+test("incomplete rows are an error instead of a broken table", async ({ page, api }) => {
+  api.on(LIST, ok({ items: [{ message_id: "1-1" }], next_cursor: null, has_more: false }));
+  await page.goto("/");
+  await expect(page.getByTestId("error")).toBeVisible();
+  await expect(page.getByTestId("message-1-1")).toHaveCount(0);
+});
+
 async function violations(page: Page) {
   // Animations change the contrast for a moment.
   await page.waitForTimeout(500);

@@ -7,7 +7,8 @@ import { ElDialog } from "element-plus";
 
 /**
  * A dialog that is open as long as it exists, so it disappears together with its page. Nothing in
- * it has the focus at first, so that pressing a key once too often confirms nothing.
+ * it has the focus at first, so that pressing a key once too often confirms nothing. The dialog
+ * takes the focus itself, so an input can only have it after `opened`.
  */
 defineProps<{ title: string; permanent?: boolean }>();
 const emit = defineEmits<{ close: []; opened: [] }>();
@@ -23,7 +24,7 @@ const emit = defineEmits<{ close: []; opened: [] }>();
     :before-close="() => emit('close')"
     width="min(520px, calc(100vw - 32px))"
     append-to-body
-    @open-auto-focus="emit('opened')"
+    @opened="emit('opened')"
   >
     <slot />
     <template v-if="$slots.footer" #footer><slot name="footer" /></template>
