@@ -22,8 +22,8 @@ final class CallProgress extends EventListener {
     private boolean isHandshakeStarted;
     private boolean isConnected;
 
-    /** 0 until the headers of the response are complete. */
-    private int status;
+    /** Null until the headers of the response are complete. */
+    private Integer status;
 
     @Override
     public void secureConnectStart(Call call) {
@@ -37,11 +37,14 @@ final class CallProgress extends EventListener {
 
     @Override
     public void responseHeadersEnd(Call call, Response response) {
-        status = response.code();
+        // OkHttp accepts any three digits, but a status below 100 is not HTTP.
+        if (response.code() >= 100) {
+            status = response.code();
+        }
     }
 
     boolean hasStatus() {
-        return status != 0;
+        return status != null;
     }
 
     /** Returns the result of a call with a status, whatever has happened afterwards. */

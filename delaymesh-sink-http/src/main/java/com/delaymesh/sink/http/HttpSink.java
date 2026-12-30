@@ -14,6 +14,7 @@ import java.net.InetAddress;
 import java.net.Proxy;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -128,7 +129,7 @@ public final class HttpSink implements Sink<HttpSinkConfig> {
     }
 
     /** Creates a client that never sends anything twice, or to a place that was not checked. */
-    private static OkHttpClient createClient(NameResolver resolver) {
+    static OkHttpClient createClient(NameResolver resolver) {
         return new OkHttpClient.Builder()
                 .retryOnConnectionFailure(false)
                 .followRedirects(false)
@@ -139,6 +140,7 @@ public final class HttpSink implements Sink<HttpSinkConfig> {
                 .dns(resolver)
                 // A proxy would look up the name itself.
                 .proxy(Proxy.NO_PROXY)
+                .socketFactory(new DirectSocketFactory())
                 // It would connect to all addresses of a name at once, with an unlimited number of
                 // threads. The addresses are tried one after the other instead.
                 .fastFallback(false)
@@ -235,10 +237,24 @@ public final class HttpSink implements Sink<HttpSinkConfig> {
                 return progress.resultOf(e);
             }
             // The receiver has answered. What follows its status does not matter.
+        } catch (RuntimeException e) {
+            // OkHttp throws it for some responses that are not HTTP, such as those with a negative
+            // length. As it can also be a defect, it is reported, but without its message, which
+            // may contain parts of the response.
+            LOG.warn("Unexpected exception while sending an HTTP request: {}", typesOf(e));
         } finally {
             resolver.clearDeadline();
         }
-        return progress.result();
+        return progress.hasStatus() ? progress.result() : HttpResults.IO_ERROR;
+    }
+
+    /** Returns the types of an exception and its causes, without their messages. */
+    private static List<String> typesOf(Throwable failure) {
+        List<String> types = new ArrayList<>();
+        for (Throwable e = failure; e != null; e = e.getCause()) {
+            types.add(e.getClass().getName());
+        }
+        return types;
     }
 
     private Request createRequest(

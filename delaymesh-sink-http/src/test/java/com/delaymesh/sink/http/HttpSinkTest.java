@@ -21,11 +21,13 @@ import com.delaymesh.spi.PluginContext;
 import com.delaymesh.spi.Sink;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.lang.reflect.Field;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.UnknownHostException;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -38,6 +40,9 @@ import java.util.concurrent.CountDownLatch;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
+import okhttp3.ConnectionPool;
+import okhttp3.OkHttpClient;
+import okhttp3.Protocol;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -159,6 +164,85 @@ class HttpSinkTest {
                 TestReceiver.text("HTTP/1.1 " + status + " Status\r\nContent-Length: 1\r\n\r\na");
         assertDelivered(null);
         assertEquals(1, receiver.requests.size());
+    }
+
+    /** OkHttp reports the status first, and then fails with an exception that is unchecked. */
+    @Test
+    void aStatusCountsAlsoIfTheClientFails() {
+        List<String> messages = new ArrayList<>();
+        for (int status : new int[] {200, 404}) {
+            receiver.reply =
+                    TestReceiver.text(
+                            "HTTP/1.1 " + status + " s3cret\r\nContent-Length: -5\r\n\r\n");
+            messages.addAll(logOf(() -> assertDelivered(status == 200 ? null : "HTTP_404")));
+        }
+        assertEquals(2, receiver.requests.size());
+        assertEquals(
+                List.of(
+                        "WARNING Unexpected exception while sending an HTTP request:"
+                                + " [java.lang.IllegalArgumentException]",
+                        "WARNING Unexpected exception while sending an HTTP request:"
+                                + " [java.lang.IllegalArgumentException]"),
+                messages);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-12", "000", "001", "+99", "099"})
+    void aStatusBelow100IsNotHttp(String status) {
+        receiver.reply =
+                TestReceiver.text("HTTP/1.1 " + status + " S\r\nContent-Length: 0\r\n\r\n");
+        DeliveryResult result = deliver(receiver.url(), LONG);
+        assertEquals(Type.RETRYABLE_FAILURE, result.type());
+        assertEquals("HTTP_IO_ERROR", result.errorCode());
+        assertEquals(1, receiver.requests.size());
+    }
+
+    /** Nobody listens at the port of the proxies, so that using one fails. */
+    @ParameterizedTest
+    @ValueSource(strings = {"http", "https", "socks"})
+    void theProxiesOfTheSystemAreNotUsed(String proxy) throws IOException {
+        // An empty list also sends requests for this computer to the proxy.
+        String exceptions = proxy.equals("socks") ? "socksNonProxyHosts" : "http.nonProxyHosts";
+        String prefix = proxy.equals("socks") ? "socksProxy" : proxy + ".proxy";
+        try (ServerSocket withoutTls = TestReceiver.listen()) {
+            Thread.ofPlatform().daemon().start(() -> answerWithoutTls(withoutTls));
+            int closed;
+            try (ServerSocket socket = TestReceiver.listen()) {
+                closed = socket.getLocalPort();
+            }
+            System.setProperty(prefix + "Host", "127.0.0.1");
+            System.setProperty(prefix + "Port", Integer.toString(closed));
+            System.setProperty(exceptions, "");
+            assertDelivered(null);
+            // It has reached the server, which does not speak TLS.
+            String url = "https://127.0.0.1:" + withoutTls.getLocalPort() + "/";
+            assertEquals("HTTP_TLS_FAILED", deliver(url, LONG).errorCode());
+        } finally {
+            System.clearProperty(prefix + "Host");
+            System.clearProperty(prefix + "Port");
+            System.clearProperty(exceptions);
+        }
+    }
+
+    /** What would need TLS, or minutes, to be seen from outside. */
+    @Test
+    void configuresTheClient() throws ReflectiveOperationException {
+        NameResolver resolver = new NameResolver(this::find, new TargetPolicy(null, false));
+        OkHttpClient client = HttpSink.createClient(resolver);
+        resolver.close();
+        assertEquals(List.of(Protocol.HTTP_1_1), client.protocols());
+        // OkHttp does not show these.
+        Field delegate = ConnectionPool.class.getDeclaredField("delegate");
+        delegate.setAccessible(true);
+        Object pool = delegate.get(client.connectionPool());
+        assertEquals(200, read(pool, "maxIdleConnections"));
+        assertEquals(Duration.ofMinutes(5).toNanos(), read(pool, "keepAliveDurationNs"));
+    }
+
+    private static Object read(Object object, String name) throws ReflectiveOperationException {
+        Field field = object.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(object);
     }
 
     @Test
@@ -442,6 +526,15 @@ class HttpSinkTest {
 
     @Test
     void warnsOnlyIfThereIsNoList() {
+        assertEquals(
+                List.of(), logOf(() -> create(Map.of("allowed-hosts", "example.com")).close()));
+        List<String> messages = logOf(() -> create(Map.of()).close());
+        assertEquals(1, messages.size());
+        assertTrue(messages.getFirst().startsWith("WARNING DELAYMESH_SINK_HTTP_ALLOWED_HOSTS "));
+    }
+
+    /** Returns what the sink has logged during an action in this thread. */
+    private static List<String> logOf(Runnable action) {
         List<String> messages = new ArrayList<>();
         Handler handler =
                 new Handler() {
@@ -459,13 +552,10 @@ class HttpSinkTest {
         Logger logger = Logger.getLogger(HttpSink.class.getName());
         logger.addHandler(handler);
         try {
-            create(Map.of("allowed-hosts", "example.com")).close();
-            assertEquals(List.of(), messages);
-            create(Map.of()).close();
+            action.run();
         } finally {
             logger.removeHandler(handler);
         }
-        assertEquals(1, messages.size());
-        assertTrue(messages.getFirst().startsWith("WARNING DELAYMESH_SINK_HTTP_ALLOWED_HOSTS "));
+        return messages;
     }
 }
