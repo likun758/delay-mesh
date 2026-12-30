@@ -77,4 +77,4 @@ For a minute, more than half of the requests of a node to Redis have failed, mea
 
 - Check Redis and the network. The event `dependency.unavailable` with the `dependency` `redis` contains the type of the error, and `suppressed` the number of further failures.
 - If Redis is reachable, check whether its memory is full, and that `maxmemory-policy` is `noeviction`.
-- The event `dependency.recovered` tells when it works again.
+- The event `dependency.recovered` only tells that one request has succeeded after a failure. If Redis works in part, for example if it answers reads but rejects writes because its memory is full, `dependency.unavailable` and `dependency.recovered` alternate. It works again when no new `dependency.unavailable` follows.
