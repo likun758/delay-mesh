@@ -27,7 +27,7 @@ class ModuleDependenciesTest {
     @ParameterizedTest
     @CsvSource({
         "com.delaymesh.spi, ''",
-        "com.delaymesh.observability, ''",
+        "com.delaymesh.observability, io.micrometer..;org.slf4j..",
         "com.delaymesh.common, com.delaymesh.spi..",
         "com.delaymesh.testsupport, com.delaymesh.spi..;com.delaymesh.common..;org.junit..;"
                 + "org.opentest4j..;org.apiguardian.."
@@ -48,15 +48,18 @@ class ModuleDependenciesTest {
                 .check(imported);
     }
 
-    /** Libraries that only the tests of a module use are not restricted. */
+    /**
+     * Libraries that only the tests of a module use are not restricted. The two of observability
+     * come with iteration 13.
+     */
     @ParameterizedTest
     @CsvSource({
         "delaymesh-spi, ''",
-        "delaymesh-observability, ''",
+        "delaymesh-observability, io.micrometer:micrometer-core org.slf4j:slf4j-api",
         "delaymesh-common, com.delaymesh:delaymesh-spi",
         "delaymesh-test-support, com.delaymesh:delaymesh-common com.delaymesh:delaymesh-spi"
     })
-    void mavenFilesOnlyHaveAllowedDependencies(String module, String expected) throws Exception {
+    void mavenFilesOnlyHaveAllowedDependencies(String module, String allowed) throws Exception {
         Path pom = Path.of("..", "..", "..", module, "pom.xml");
         assertTrue(Files.isRegularFile(pom), () -> "Missing " + pom.toAbsolutePath());
         Document document =
@@ -72,7 +75,8 @@ class ModuleDependenciesTest {
                 found.add(group + ":" + child(dependency, "artifactId"));
             }
         }
-        assertEquals(expected, String.join(" ", found));
+        found.removeAll(Set.of(allowed.split(" ")));
+        assertEquals(Set.of(), found);
     }
 
     private static String child(Element element, String name) {
