@@ -17,10 +17,10 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * Decides which paths exist on which port: one web server listens on both. The errors are written
  * in the format of the API.
  */
-@Order(Ordered.HIGHEST_PRECEDENCE + 1)
+@Order(Ordered.HIGHEST_PRECEDENCE + 2)
 final class PortFilter extends OncePerRequestFilter {
     private static final String BUSINESS_PATHS = "/api/v1/";
-    private static final Set<String> MANAGEMENT_PATHS = Set.of("/health", "/ready");
+    private static final Set<String> MANAGEMENT_PATHS = Set.of("/health", "/ready", "/metrics");
 
     private final int managementPort;
     private final RequestGate gate;

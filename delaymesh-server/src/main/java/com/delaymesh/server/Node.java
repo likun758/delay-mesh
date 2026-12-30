@@ -11,9 +11,12 @@ import com.delaymesh.common.MessageService;
 import com.delaymesh.delivery.DeliveryEngine;
 import com.delaymesh.delivery.RetryPolicy;
 import com.delaymesh.observability.DelayMeshMetrics;
+import com.delaymesh.observability.DependencyObserver;
 import com.delaymesh.router.RouterModule;
 import com.delaymesh.rpc.LeaderClients;
 import com.delaymesh.rpc.RpcServer;
+import com.delaymesh.spi.storage.StaleEpochException;
+import com.delaymesh.spi.storage.StorageException;
 import com.delaymesh.spi.storage.StoragePlugin;
 import com.delaymesh.storage.redis.RedisStoragePlugin;
 import com.delaymesh.timewheel.TimeWheelManager;
@@ -23,6 +26,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,6 +42,7 @@ final class Node {
     private static final Duration HANDOVER_TIMEOUT = Duration.ofSeconds(15);
 
     private final ServerSettings settings;
+    private final NodeMetrics metrics;
     private final Readiness readiness;
     private final DeliveryEngine delivery;
     private final ClusterModule cluster;
@@ -47,11 +52,13 @@ final class Node {
 
     private Node(
             ServerSettings settings,
+            NodeMetrics metrics,
             Readiness readiness,
             DeliveryEngine delivery,
             ClusterModule cluster,
             RouterModule router) {
         this.settings = settings;
+        this.metrics = metrics;
         this.readiness = readiness;
         this.delivery = delivery;
         this.cluster = cluster;
@@ -70,13 +77,23 @@ final class Node {
             Readiness readiness,
             Resources resources) {
         Clock clock = Clock.systemUTC();
-        DelayMeshMetrics metrics = DelayMeshMetrics.NOOP;
+        // First, because the modules use it from their creation until they are closed.
+        Tracing tracing =
+                resources.add("the export of traces", Tracing.start(settings.telemetry()));
+        NodeMetrics nodeMetrics =
+                resources.add(
+                        "the metrics",
+                        new NodeMetrics(settings.telemetry().metricsEnabled(), tracing));
         String clusterName = settings.cluster().clusterName();
-
-        StoragePlugin storage = resources.add("the storage", new RedisStoragePlugin());
-        storage.init(new ServerPluginContext(clusterName, settings.redis(), clock));
+        StoragePlugin redis = resources.add("the storage", new RedisStoragePlugin());
+        redis.init(new ServerPluginContext(clusterName, settings.redis(), clock));
         SinkPlugins sinks = resources.add("the sinks", new SinkPlugins());
         sinks.load(source, clusterName, clock);
+        DelayMeshMetrics metrics =
+                new InstalledSinkTypes(nodeMetrics.modules(), sinks::isInstalled);
+        StoragePlugin storage =
+                new DependencyObserver(redis.type(), Node::isFailureOfStorage, metrics)
+                        .observe(StoragePlugin.class, redis, Set.of("type", "init", "close"));
         // The time wheels and the delivery need each other. No message is due before this node has
         // become a Leader, which is long after both have been created.
         AtomicReference<DeliveryEngine> handler = new AtomicReference<>();
@@ -128,7 +145,12 @@ final class Node {
         resources
                 .add("the storage monitor", new StorageMonitor(storage))
                 .start(available -> reportStorage(available, readiness, cluster));
-        return new Node(settings, readiness, delivery, cluster, router);
+        return new Node(settings, nodeMetrics, readiness, delivery, cluster, router);
+    }
+
+    /** That the epoch of a write is over is an answer of the storage. */
+    private static boolean isFailureOfStorage(Throwable e) {
+        return e instanceof StorageException && !(e instanceof StaleEpochException);
     }
 
     /**
@@ -147,6 +169,10 @@ final class Node {
         target.registerBean(Node.class, () -> this);
         target.registerBean(MessageService.class, router::messageService);
         target.registerBean(Readiness.class, () -> readiness);
+        target.registerBean(NodeMetrics.class, () -> metrics);
+        target.registerBean(
+                RequestObserver.class,
+                () -> new RequestObserver(settings.managementPort(), metrics));
         target.registerBean(
                 PortFilter.class, () -> new PortFilter(settings.managementPort(), gate));
     }

@@ -51,6 +51,24 @@ class QuietLoggersTest {
         assertTrue(logger.isInfoEnabled());
     }
 
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "io.lettuce.core.protocol.ConnectionWatchdog",
+                "io.lettuce.core.protocol.ReconnectionHandler",
+                "io.lettuce.core.cluster.topology.DefaultClusterTopologyRefresh",
+                "io.etcd.jetcd.impl.WatchImpl",
+                "io.grpc.internal.ManagedChannelImpl"
+            })
+    void clientsOnlyLogErrorsWhileTheyConnect(String name) {
+        Logger logger = enabled(name);
+
+        assertFalse(logger.isDebugEnabled());
+        assertFalse(logger.isInfoEnabled());
+        assertFalse(logger.isWarnEnabled());
+        assertTrue(logger.isErrorEnabled());
+    }
+
     @Test
     void kafkaLogsNothing() {
         Logger logger = enabled("org.apache.kafka.clients.producer.ProducerConfig");

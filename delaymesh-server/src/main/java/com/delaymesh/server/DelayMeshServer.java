@@ -40,6 +40,10 @@ public final class DelayMeshServer implements AutoCloseable {
      * it on SIGTERM. If the start fails, the process ends by itself with the status 1.
      */
     public static void main(String[] args) {
+        // Otherwise, the JVM would write them to the console, and not in the format of the log. The
+        // exception of a start that has failed is one of them.
+        Thread.setDefaultUncaughtExceptionHandler(
+                (thread, e) -> LOG.error("Thread {} has failed", thread.getName(), e));
         DelayMeshServer server = create(Map.of());
         // Already now, because the start waits as long as ETCD is not available.
         Runtime.getRuntime().addShutdownHook(new Thread(server::close, "dm-server-stop"));
@@ -111,6 +115,7 @@ public final class DelayMeshServer implements AutoCloseable {
         ConfigurableEnvironment environment = context.getEnvironment();
         SettingsSource source = SettingsSource.of(environment, settings);
         ServerSettings server = ServerSettings.read(source);
+        JsonLogFormatter.setNodeId(server.cluster().nodeId());
         if (server.logLevel() != null) {
             LoggingSystem.get(getClass().getClassLoader())
                     .setLogLevel("com.delaymesh", LogLevel.valueOf(server.logLevel()));

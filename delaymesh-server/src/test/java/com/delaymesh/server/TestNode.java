@@ -126,13 +126,15 @@ final class TestNode implements AutoCloseable {
     }
 
     HttpResponse<String> submit(String body, String key) {
+        return submitWith(body, key == null ? Map.of() : Map.of("Idempotency-Key", key));
+    }
+
+    HttpResponse<String> submitWith(String body, Map<String, String> headers) {
         HttpRequest.Builder request =
                 HttpRequest.newBuilder()
                         .header("Content-Type", "application/json")
                         .POST(BodyPublishers.ofString(body));
-        if (key != null) {
-            request.header("Idempotency-Key", key);
-        }
+        headers.forEach(request::header);
         return send("DELAYMESH_HTTP_PORT", "/api/v1/messages", request);
     }
 

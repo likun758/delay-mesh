@@ -22,6 +22,11 @@ class ServerConfiguration {
         return new HealthController(readiness);
     }
 
+    @Bean
+    MetricsController metricsController(NodeMetrics metrics) {
+        return new MetricsController(metrics);
+    }
+
     /**
      * Sets what a node relies on, so that the environment cannot change it. The port of the web
      * server is the management port, because it is opened first and closed last; {@link

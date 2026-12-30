@@ -155,7 +155,7 @@ class DeliveryIT {
         assertEquals(List.of(1, 1), attempts());
         String log = Files.readString(log(first).toPath());
         assertTrue(log.contains("The time wheels are handed over"), log);
-        assertFalse(log.contains(" ERROR "), log);
+        assertFalse(log.contains("\"level\":\"ERROR\""), log);
     }
 
     @Test
