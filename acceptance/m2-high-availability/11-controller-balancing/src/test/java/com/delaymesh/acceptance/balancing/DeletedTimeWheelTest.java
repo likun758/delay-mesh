@@ -30,6 +30,7 @@ import com.delaymesh.spi.PluginContext;
 import com.delaymesh.spi.storage.CancelResult;
 import com.delaymesh.spi.storage.CreateCommand;
 import com.delaymesh.spi.storage.CreateResult;
+import com.delaymesh.spi.storage.RedeliverResult;
 import com.delaymesh.spi.storage.StoragePlugin;
 import com.delaymesh.spi.storage.TimeWheelMeta;
 import com.delaymesh.testsupport.FixedClusterView;
@@ -168,9 +169,19 @@ class DeletedTimeWheelTest {
     }
 
     private final class OtherNode implements LeaderClients {
+        // Belongs to the interface since iteration 14.
+        public List<String> shrink(NodeEndpoint controller, int nodeCount) {
+            throw new UnsupportedOperationException();
+        }
+
         @Override
         public LeaderOperations forNode(NodeEndpoint endpoint) {
             return new LeaderOperations() {
+                // Belongs to the interface since iteration 14.
+                public RedeliverResult redeliver(MessageRef ref) {
+                    throw new UnsupportedOperationException();
+                }
+
                 @Override
                 public CreateResult create(CreateCommand command) {
                     if (storage.loadMeta().timeWheels().stream()

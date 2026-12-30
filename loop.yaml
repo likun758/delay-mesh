@@ -194,7 +194,7 @@ iterations:
   - id: "13"
     name: observability
     milestone: m3-delivery-and-operations
-    status: ready
+    status: done
     execution: loop
     spec: docs/specs/m3-delivery-and-operations/13-observability.md
     depends_on: ["12"]
@@ -206,7 +206,7 @@ iterations:
   - id: "14"
     name: admin-api
     milestone: m3-delivery-and-operations
-    status: draft
+    status: ready
     execution: loop
     spec: docs/specs/m3-delivery-and-operations/14-admin-api.md
     depends_on: ["13"]

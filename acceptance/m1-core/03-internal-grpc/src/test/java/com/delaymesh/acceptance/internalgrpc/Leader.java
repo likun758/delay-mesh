@@ -8,6 +8,7 @@ import com.delaymesh.spi.MessageRef;
 import com.delaymesh.spi.storage.CancelResult;
 import com.delaymesh.spi.storage.CreateCommand;
 import com.delaymesh.spi.storage.CreateResult;
+import com.delaymesh.spi.storage.RedeliverResult;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -60,5 +61,10 @@ final class Leader implements LeaderOperations {
         } catch (InterruptedException e) {
             throw new IllegalStateException("the operation was interrupted", e);
         }
+    }
+
+    // Belongs to the interface since iteration 14.
+    public RedeliverResult redeliver(MessageRef ref) {
+        throw new UnsupportedOperationException();
     }
 }
