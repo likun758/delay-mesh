@@ -599,8 +599,8 @@ class PerformanceCheck {
             assertTrue(repair.isDone(), "the index was not written during the load");
             long seconds = repair.get();
             assertEquals(List.of(), timeWheels(a, "b"), "a does not lead all time wheels");
-            assertTrue(index(cluster, later, moved) >= missing, "other messages were indexed");
             Waiting.until(60, () -> arrived.size() >= count);
+            assertTrue(index(cluster, later, moved) >= missing, "other messages were indexed");
             List<Long> late = new ArrayList<>();
             due.forEach((id, time) -> late.add(arrived.get(id) - time));
             require(
