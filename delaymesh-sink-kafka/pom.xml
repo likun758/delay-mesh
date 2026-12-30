@@ -18,10 +18,38 @@
   <name>DelayMesh :: sink-kafka</name>
   <description>Built-in Kafka sink</description>
 
+  <properties>
+    <delaymesh.coverage.skip>false</delaymesh.coverage.skip>
+  </properties>
+
   <dependencies>
     <dependency>
       <groupId>com.delaymesh</groupId>
       <artifactId>delaymesh-spi</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.kafka</groupId>
+      <artifactId>kafka-clients</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-api</artifactId>
+    </dependency>
+
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-jdk14</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>testcontainers</artifactId>
+      <scope>test</scope>
     </dependency>
   </dependencies>
 </project>

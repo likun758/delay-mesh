@@ -22,6 +22,9 @@ import org.slf4j.Marker;
  * <ul>
  *   <li>The DEBUG and TRACE output of those that log the content of messages: complete frames,
  *       requests and replies. No setting can enable it, not even one for a single logger.
+ *   <li>All output of the Kafka client. It logs the parameters of its producers at INFO, and
+ *       servers and topics in warnings and errors. The Kafka sink itself reports why a delivery
+ *       failed.
  *   <li>The error of the web server that {@link BusinessPort} has closed its port while the web
  *       server waited for connections. If a port is closed for any other reason, the error is the
  *       only sign of it and remains.
@@ -32,6 +35,8 @@ final class QuietLoggers extends TurboFilter {
             List.of(
                     // Also io.grpc.netty.shaded
                     "io.grpc.netty", "io.lettuce", "org.apache.coyote", "org.apache.tomcat");
+
+    private static final String KAFKA = "org.apache.kafka";
 
     private static final String ACCEPTOR = "org.apache.tomcat.util.net.Acceptor";
 
@@ -73,7 +78,9 @@ final class QuietLoggers extends TurboFilter {
             Object[] arguments,
             Throwable failure) {
         boolean hasContent = !level.isGreaterOrEqual(Level.INFO) && isQuiet(logger.getName());
-        return hasContent || isClosedOnPurpose(logger, failure)
+        return hasContent
+                        || logger.getName().startsWith(KAFKA)
+                        || isClosedOnPurpose(logger, failure)
                 ? FilterReply.DENY
                 : FilterReply.NEUTRAL;
     }
