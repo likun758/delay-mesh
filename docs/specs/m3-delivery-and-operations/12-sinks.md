@@ -265,7 +265,7 @@ delaymesh-server/**
 
 ## 9. 附加约束
 
-- 两个 Sink 模块只依赖 `spi` 和各自的客户端，不依赖 `common`。
+- 两个 Sink 模块只依赖 `spi`、各自的客户端和日志接口 `slf4j-api`，不依赖 `common`。
 - `validate` 不访问网络。
 - 示例插件放在测试代码中，不发布。
 
