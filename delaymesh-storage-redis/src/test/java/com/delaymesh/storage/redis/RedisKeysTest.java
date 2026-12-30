@@ -80,4 +80,19 @@ class RedisKeysTest {
         assertEquals(TIME + 1, RedisKeys.startOfHour(TIME + 1));
         assertEquals(TIME + 1 - RedisKeys.HOUR, RedisKeys.startOfHour(TIME));
     }
+
+    /**
+     * A tag of its own, so that a cluster can spread the shards. The parts are in the same slot.
+     */
+    @Test
+    void anHourHasSixteenShardsOfTheListIndex() {
+        List<RedisKeys.IndexShard> shards = keys.indexShards(TIME);
+        assertEquals(16, shards.size());
+        assertEquals("delaymesh:orders:adm:{2026122623:15}:3", shards.getLast().part(3));
+        assertEquals(
+                List.of(
+                        "delaymesh:orders:adm:{2026122623:10}:0",
+                        "delaymesh:orders:adm:{2026122623:10}:1"),
+                keys.indexShard("12-7312094817263616", TIME).parts(2));
+    }
 }

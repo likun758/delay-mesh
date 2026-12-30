@@ -8,6 +8,7 @@ import com.delaymesh.spi.MessageStatus;
 import com.delaymesh.spi.storage.ClaimedMessage;
 import com.delaymesh.spi.storage.CreateCommand;
 import com.delaymesh.spi.storage.DeliveryOutcome;
+import com.delaymesh.spi.storage.MessageQueries.AttemptRecord;
 import com.delaymesh.spi.storage.MessageState;
 import com.delaymesh.spi.storage.StorageTimeoutException;
 import java.util.LinkedHashMap;
@@ -126,6 +127,24 @@ final class MessageCodec {
                 .put("finished_at", recoveredAt)
                 .put("result", "interrupted")
                 .toString();
+    }
+
+    /** Reads the entry of a delivery. */
+    static AttemptRecord attemptRecord(String entry) {
+        JsonNode json = JSON.readTree(entry);
+        JsonNode startedAt = json.get("started_at");
+        return new AttemptRecord(
+                json.required("attempt").intValue(),
+                startedAt == null ? null : startedAt.longValue(),
+                json.required("finished_at").longValue(),
+                json.required("result").stringValue(),
+                text(json, "error_code"),
+                text(json, "error_summary"));
+    }
+
+    private static String text(JsonNode json, String field) {
+        JsonNode value = json.get(field);
+        return value == null ? null : value.stringValue();
     }
 
     /** Returns null if there was no error. */

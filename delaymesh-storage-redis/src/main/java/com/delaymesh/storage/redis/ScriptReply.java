@@ -3,7 +3,9 @@
 
 package com.delaymesh.storage.redis;
 
+import com.delaymesh.spi.storage.MessageQueries.Position;
 import com.delaymesh.spi.storage.StaleEpochException;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +36,17 @@ record ScriptReply(List<Object> items) {
             hash.put((String) list.get(i), (String) list.get(i + 1));
         }
         return hash;
+    }
+
+    /** Reads members of an index with their scores, which Lua returns as a flat list. */
+    List<Position> positions(int index) {
+        List<?> list = (List<?>) items.get(index);
+        List<Position> positions = new ArrayList<>();
+        for (int i = 0; i < list.size(); i += 2) {
+            positions.add(
+                    new Position(Long.parseLong((String) list.get(i + 1)), (String) list.get(i)));
+        }
+        return positions;
     }
 
     /** Returns this, unless the script has rejected the epoch. */

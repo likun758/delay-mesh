@@ -98,6 +98,13 @@ final class RedisRequest<T> extends AsyncCommand<String, String, T> {
                         .add(count));
     }
 
+    static RedisRequest<List<String>> lrange(String key, long first, long last) {
+        return of(
+                CommandType.LRANGE,
+                new ValueListOutput<>(StringCodec.UTF8),
+                args().addKey(key).add(first).add(last));
+    }
+
     /** Runs a script that Redis has loaded. */
     static RedisRequest<List<Object>> evalsha(
             RedisScript script, List<String> keys, List<String> values) {

@@ -9,6 +9,7 @@ import io.lettuce.core.RedisURI;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.codec.StringCodec;
 import io.lettuce.core.resource.ClientResources;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -16,6 +17,9 @@ import java.util.List;
  * it connects.
  */
 final class SingleMasterConnector implements RedisConnector {
+    /** Those of a {@link RedisSession}. */
+    private static final int CONNECTIONS = 3;
+
     private final ClientResources resources = LettuceClients.newResources();
     private final RedisClient client = RedisClient.create(resources);
     private final RedisURI uri;
@@ -46,13 +50,17 @@ final class SingleMasterConnector implements RedisConnector {
 
     @Override
     public RedisSession connect() {
-        StatefulRedisConnection<String, String> main = client.connect(StringCodec.UTF8, uri);
+        List<StatefulRedisConnection<String, String>> opened = new ArrayList<>();
         try {
-            return new RedisSession(main, client.connect(StringCodec.UTF8, uri), List.of(main));
+            for (int i = 0; i < CONNECTIONS; i++) {
+                opened.add(client.connect(StringCodec.UTF8, uri));
+            }
         } catch (RuntimeException e) {
-            main.closeAsync();
+            opened.forEach(StatefulRedisConnection::closeAsync);
             throw e;
         }
+        return new RedisSession(
+                opened.get(0), opened.get(1), opened.get(2), List.of(opened.get(0)));
     }
 
     @Override

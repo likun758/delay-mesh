@@ -24,7 +24,9 @@ enum RedisScript {
     FORGET("forget"),
     TAKE_OVER("takeOver"),
     RECOUNT("recount"),
-    SAVE_TIME_WHEEL("saveTimeWheel");
+    SAVE_TIME_WHEEL("saveTimeWheel"),
+    INDEX("index"),
+    PAGE("page");
 
     private final String title;
     private final String text;
