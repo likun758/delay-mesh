@@ -52,7 +52,7 @@ Settings that are marked as secret do not belong into a repository or an image. 
 |---|---|---|
 | `DELAYMESH_API_TOKENS` | empty | Secret. The tokens of the business API, separated by commas, 16 to 256 visible ASCII characters each. If it is empty, no token is required |
 | `DELAYMESH_ADMIN_TOKENS` | empty | Secret. The tokens of the admin API, with the same rules |
-| `DELAYMESH_ADMIN_CORS_ORIGINS` | empty | The origins of web pages that may use the admin API from another address, such as `https://console.example.com`. `*` is not allowed |
+| `DELAYMESH_ADMIN_CORS_ORIGINS` | empty | The origins of web pages that may use the admin API from another address, such as `https://console.example.com`, separated by commas. `*` is not allowed |
 
 ### ETCD
 
@@ -88,7 +88,7 @@ Settings that are marked as secret do not belong into a repository or an image. 
 | `DELAYMESH_DELIVERY_MAX_INFLIGHT` | `1000` | How many deliveries of a node run at the same time |
 | `DELAYMESH_DELIVERY_MAX_INFLIGHT_PER_DESTINATION` | `200` | The same for a single target |
 | `DELAYMESH_SINK_HTTP_ALLOWED_HOSTS` | empty | Where messages can be sent with HTTP, separated by commas: host names, `*.example.com`, addresses and networks. If it is empty, everywhere. See [Security](security.md) |
-| `DELAYMESH_SINK_HTTP_ALLOW_LOOPBACK` | `false` | Whether HTTP requests can be sent to the computer of the node itself. Only for development |
+| `DELAYMESH_SINK_HTTP_ALLOW_LOOPBACK` | `false` | Whether HTTP requests can be sent to loopback addresses such as `127.0.0.1`. Only for development. Other addresses of the nodes are not blocked, see [Security](security.md) |
 | `DELAYMESH_SINK_KAFKA_ALLOWED_BOOTSTRAP` | empty | The Kafka servers that messages can be sent to, as `host:port`, separated by commas. If it is empty, all of them |
 | `DELAYMESH_SINK_KAFKA_CLIENT_CONFIG` | empty | The absolute path of a properties file for the Kafka producer, for example to log in. It is used for all Kafka targets |
 | `DELAYMESH_SINK_SIGNING_KEY` | empty | Secret. If it is set, HTTP requests are signed with it |

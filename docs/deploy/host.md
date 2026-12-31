@@ -10,7 +10,7 @@ Install a node of DelayMesh from its package, and let systemd run it. Repeat thi
 - Redis and ETCD that all nodes can reach. Read [what they have to provide](requirements.md) first: wrong settings of Redis can lose messages.
 - The files of the release in the current directory: `delaymesh-server-1.0.0-SNAPSHOT.tgz`, `SHA256SUMS`, and `delaymesh-admin-web-1.0.0-SNAPSHOT.tgz` for the admin console.
 
-Run the commands as `root`. They replace nothing that exists already.
+Run the commands as `root`. **They are only for the first installation on a host**, and each one is only run once. If DelayMesh is already installed, [upgrade it](operations.md) instead.
 
 ## Install
 
@@ -23,9 +23,14 @@ sha256sum --check --ignore-missing SHA256SUMS
 Unpack the package, and create a user for DelayMesh that cannot log in:
 
 ```bash
-tar -xzf delaymesh-server-1.0.0-SNAPSHOT.tgz -C /opt
-ln -s delaymesh-server-1.0.0-SNAPSHOT /opt/delaymesh
-useradd --system --user-group --no-create-home --shell /usr/sbin/nologin delaymesh
+if [ -e /opt/delaymesh ] || [ -e /opt/delaymesh-server-1.0.0-SNAPSHOT ]; then
+  echo 'DelayMesh is already installed in /opt' >&2
+  false
+else
+  tar -xzf delaymesh-server-1.0.0-SNAPSHOT.tgz -C /opt
+  ln -s delaymesh-server-1.0.0-SNAPSHOT /opt/delaymesh
+  useradd --system --user-group --no-create-home --shell /usr/sbin/nologin delaymesh
+fi
 ```
 
 The files belong to `root`, so the node cannot change its own program.
@@ -35,6 +40,8 @@ The files belong to `root`, so the node cannot change its own program.
 Add the settings to `conf/application.yml`. Replace the addresses with your own. The two tokens are random; use the same ones on all nodes, so copy them from the first host to the others.
 
 ```bash
+chown root:delaymesh /opt/delaymesh/conf/application.yml
+chmod 640 /opt/delaymesh/conf/application.yml
 cat >> /opt/delaymesh/conf/application.yml << END
 
 DELAYMESH_REDIS_NODES: "redis.example.internal:6379"
@@ -44,11 +51,9 @@ DELAYMESH_ADMIN_TOKENS: "$(head -c 32 /dev/urandom | base64)"
 DELAYMESH_SINK_HTTP_ALLOWED_HOSTS: "orders.example.internal"
 DELAYMESH_SINK_KAFKA_ALLOWED_BOOTSTRAP: "kafka.example.internal:9092"
 END
-chown root:delaymesh /opt/delaymesh/conf/application.yml
-chmod 640 /opt/delaymesh/conf/application.yml
 ```
 
-The last two lines are the only targets that messages can be sent to, see [Security](security.md). The file contains secrets, therefore only `root` and the node can read it. Environment variables with the same names take precedence over the file. [Configuration](configuration.md) explains all settings.
+The file contains secrets, so the first two commands let only `root` and the node read it. The last two settings are the only targets that messages can be sent to, see [Security](security.md). Environment variables with the same names take precedence over the file. [Configuration](configuration.md) explains all settings.
 
 Every node tells the others the name of its host. If they cannot resolve this name, set `DELAYMESH_ADVERTISED_HOST` to an address that they can reach.
 
@@ -157,7 +162,7 @@ DELAYMESH_GRPC_PORT: "19080"
 The console is a static web page. The package contains an example of a configuration for Nginx, which also passes requests for `/admin/v1` on to a node. On a host with Nginx whose configuration includes `/etc/nginx/conf.d/*.conf`, this serves the console on port 8088:
 
 ```console
-mkdir -p /usr/share/nginx/delaymesh
+install -d -m 755 /usr/share/nginx/delaymesh
 tar -xzf delaymesh-admin-web-1.0.0-SNAPSHOT.tgz -C /usr/share/nginx/delaymesh --strip-components 1
 sed -e 's#http://delaymesh:8081#http://127.0.0.1:8081#' \
   -e 's#/usr/share/nginx/html#/usr/share/nginx/delaymesh#' \
@@ -176,8 +181,8 @@ systemctl reload nginx
 Put the JARs of a plugin into a directory of its own below `plugins`, on **all** nodes, and restart them one after the other:
 
 ```console
-mkdir /opt/delaymesh/plugins/example
-cp example-sink.jar /opt/delaymesh/plugins/example/
+install -d -m 755 /opt/delaymesh/plugins/example
+install -m 644 example-sink.jar /opt/delaymesh/plugins/example/
 systemctl restart delaymesh
 ```
 

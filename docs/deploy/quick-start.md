@@ -26,7 +26,8 @@ Or take them from a release: unpack the admin console into `target/dist/admin-we
 
 ```console
 mkdir -p target/dist/admin-web
-tar -xzf delaymesh-admin-web-1.0.0-SNAPSHOT.tgz -C target/dist/admin-web --strip-components 1
+chmod 755 target/dist/admin-web
+tar -xpzf delaymesh-admin-web-1.0.0-SNAPSHOT.tgz -C target/dist/admin-web --strip-components 1
 export DELAYMESH_IMAGE=registry.example.internal/delaymesh-server:1.0.0-SNAPSHOT
 ```
 

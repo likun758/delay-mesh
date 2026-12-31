@@ -10,7 +10,7 @@
 - 所有节点都能访问的 Redis 和 ETCD。请先阅读[对它们的要求](requirements.zh-CN.md)：Redis 配置错误会丢失消息。
 - 当前目录中有发布的文件：`delaymesh-server-1.0.0-SNAPSHOT.tgz` 和 `SHA256SUMS`；需要管理台时，还有 `delaymesh-admin-web-1.0.0-SNAPSHOT.tgz`。
 
-以 `root` 用户执行命令。它们不会替换已有的内容。
+以 `root` 用户执行命令。**它们只用于在主机上首次安装**，每条只执行一次。已经安装了 DelayMesh 时，请改为[升级](operations.zh-CN.md)。
 
 ## 安装
 
@@ -23,9 +23,14 @@ sha256sum --check --ignore-missing SHA256SUMS
 解压安装包，并为 DelayMesh 创建一个不能登录的用户：
 
 ```bash
-tar -xzf delaymesh-server-1.0.0-SNAPSHOT.tgz -C /opt
-ln -s delaymesh-server-1.0.0-SNAPSHOT /opt/delaymesh
-useradd --system --user-group --no-create-home --shell /usr/sbin/nologin delaymesh
+if [ -e /opt/delaymesh ] || [ -e /opt/delaymesh-server-1.0.0-SNAPSHOT ]; then
+  echo 'DelayMesh is already installed in /opt' >&2
+  false
+else
+  tar -xzf delaymesh-server-1.0.0-SNAPSHOT.tgz -C /opt
+  ln -s delaymesh-server-1.0.0-SNAPSHOT /opt/delaymesh
+  useradd --system --user-group --no-create-home --shell /usr/sbin/nologin delaymesh
+fi
 ```
 
 文件属于 `root`，因此节点不能修改自己的程序。
@@ -35,6 +40,8 @@ useradd --system --user-group --no-create-home --shell /usr/sbin/nologin delayme
 把配置写入 `conf/application.yml`，地址换成实际的地址。两个 Token 是随机生成的；所有节点必须相同，因此其他主机应从第一台复制。
 
 ```bash
+chown root:delaymesh /opt/delaymesh/conf/application.yml
+chmod 640 /opt/delaymesh/conf/application.yml
 cat >> /opt/delaymesh/conf/application.yml << END
 
 DELAYMESH_REDIS_NODES: "redis.example.internal:6379"
@@ -44,11 +51,9 @@ DELAYMESH_ADMIN_TOKENS: "$(head -c 32 /dev/urandom | base64)"
 DELAYMESH_SINK_HTTP_ALLOWED_HOSTS: "orders.example.internal"
 DELAYMESH_SINK_KAFKA_ALLOWED_BOOTSTRAP: "kafka.example.internal:9092"
 END
-chown root:delaymesh /opt/delaymesh/conf/application.yml
-chmod 640 /opt/delaymesh/conf/application.yml
 ```
 
-最后两行是允许投递的全部目标，见[安全](security.zh-CN.md)。文件中有敏感内容，因此只有 `root` 和节点可以读取。同名的环境变量优先于这个文件。全部配置项见[配置](configuration.zh-CN.md)。
+文件中有敏感内容，因此前两条命令先限制只有 `root` 和节点可以读取。最后两项配置是允许投递的全部目标，见[安全](security.zh-CN.md)。同名的环境变量优先于这个文件。全部配置项见[配置](configuration.zh-CN.md)。
 
 每个节点把自己的主机名告诉其他节点。如果其他节点不能解析这个名称，请把 `DELAYMESH_ADVERTISED_HOST` 设为它们能访问的地址。
 
@@ -157,7 +162,7 @@ DELAYMESH_GRPC_PORT: "19080"
 管理台是静态网页。安装包中有 Nginx 配置示例，它同时把 `/admin/v1` 的请求转发给节点。在装有 Nginx、并且其配置包含 `/etc/nginx/conf.d/*.conf` 的主机上执行以下命令，管理台的端口为 8088：
 
 ```console
-mkdir -p /usr/share/nginx/delaymesh
+install -d -m 755 /usr/share/nginx/delaymesh
 tar -xzf delaymesh-admin-web-1.0.0-SNAPSHOT.tgz -C /usr/share/nginx/delaymesh --strip-components 1
 sed -e 's#http://delaymesh:8081#http://127.0.0.1:8081#' \
   -e 's#/usr/share/nginx/html#/usr/share/nginx/delaymesh#' \
@@ -176,8 +181,8 @@ systemctl reload nginx
 在**所有**节点上，把插件的 JAR 放入 `plugins` 下单独的目录，然后逐个重启节点：
 
 ```console
-mkdir /opt/delaymesh/plugins/example
-cp example-sink.jar /opt/delaymesh/plugins/example/
+install -d -m 755 /opt/delaymesh/plugins/example
+install -m 644 example-sink.jar /opt/delaymesh/plugins/example/
 systemctl restart delaymesh
 ```
 

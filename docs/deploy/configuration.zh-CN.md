@@ -88,7 +88,7 @@ DELAYMESH_API_TOKENS: "<token>,<another token>"
 | `DELAYMESH_DELIVERY_MAX_INFLIGHT` | `1000` | 单个节点同时进行的投递数 |
 | `DELAYMESH_DELIVERY_MAX_INFLIGHT_PER_DESTINATION` | `200` | 单个节点对同一个目标同时进行的投递数 |
 | `DELAYMESH_SINK_HTTP_ALLOWED_HOSTS` | 空 | 允许的 HTTP 目标，用逗号分隔：域名、`*.example.com`、IP 地址或网段。为空时不限制。见[安全](security.zh-CN.md) |
-| `DELAYMESH_SINK_HTTP_ALLOW_LOOPBACK` | `false` | 是否允许投递到节点所在的主机本身。只用于开发 |
+| `DELAYMESH_SINK_HTTP_ALLOW_LOOPBACK` | `false` | 是否允许投递到 `127.0.0.1` 等回环地址。只用于开发。节点的其他地址不会被拦截，见[安全](security.zh-CN.md) |
 | `DELAYMESH_SINK_KAFKA_ALLOWED_BOOTSTRAP` | 空 | 允许的 Kafka 地址，格式为 `host:port`，用逗号分隔。为空时不限制 |
 | `DELAYMESH_SINK_KAFKA_CLIENT_CONFIG` | 空 | Kafka Producer 配置文件（properties 格式）的绝对路径，例如用于登录。所有 Kafka 目标共用 |
 | `DELAYMESH_SINK_SIGNING_KEY` | 空 | 敏感。设置后，用它对 HTTP 请求签名 |

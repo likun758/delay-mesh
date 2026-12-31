@@ -40,7 +40,8 @@ HTTP:
 
 - An entry is a host name, `*.` with a domain, an address or a network. It has no port. `*.example.com` does not contain `example.com` itself.
 - With a host name, the target is allowed at whichever address the name has. With a network, all addresses of the target have to be in it.
-- Link-local addresses are always rejected, among them `169.254.169.254`, where clouds offer credentials. Addresses of the node itself are only allowed with `DELAYMESH_SINK_HTTP_ALLOW_LOOPBACK`.
+- Link-local addresses are always rejected, among them `169.254.169.254`, where clouds offer credentials.
+- Loopback addresses such as `127.0.0.1` are only allowed with `DELAYMESH_SINK_HTTP_ALLOW_LOOPBACK`. **Other addresses of the nodes are not blocked.** The list must therefore not contain the nodes: neither their names nor a network that they are in. Otherwise, a message can reach their APIs.
 - Redirects are not followed.
 
 Kafka:

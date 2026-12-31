@@ -26,7 +26,8 @@ Docker Compose 使用本机上的服务端镜像和管理台。可以自己构�
 
 ```console
 mkdir -p target/dist/admin-web
-tar -xzf delaymesh-admin-web-1.0.0-SNAPSHOT.tgz -C target/dist/admin-web --strip-components 1
+chmod 755 target/dist/admin-web
+tar -xpzf delaymesh-admin-web-1.0.0-SNAPSHOT.tgz -C target/dist/admin-web --strip-components 1
 export DELAYMESH_IMAGE=registry.example.internal/delaymesh-server:1.0.0-SNAPSHOT
 ```
 

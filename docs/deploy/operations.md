@@ -38,6 +38,7 @@ On one node after the other:
 
 ```console
 tar -xzf delaymesh-server-<version>.tgz -C /opt
+mv /opt/delaymesh-server-<version>/conf/application.yml /opt/delaymesh-server-<version>/conf/application.yml.default
 cp -p /opt/delaymesh/conf/application.yml /opt/delaymesh-server-<version>/conf/
 cp -Rp /opt/delaymesh/plugins/. /opt/delaymesh-server-<version>/plugins/
 systemctl stop delaymesh
@@ -45,7 +46,7 @@ ln -sfn delaymesh-server-<version> /opt/delaymesh
 systemctl start delaymesh
 ```
 
-Then wait until the cluster is in order again, see above, before you continue with the next node. Compare the new `conf/application.yml` in the package with yours: it may have new settings.
+Then wait until the cluster is in order again, see above, before you continue with the next node. The file of the new package is now called `conf/application.yml.default`. Compare it with yours: it may have new settings.
 
 To go back, let the link `/opt/delaymesh` point to the old directory again, and restart the node. The release notes tell if this is not possible.
 

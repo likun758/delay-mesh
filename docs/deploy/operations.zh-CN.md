@@ -38,6 +38,7 @@ curl -fsS -H "Authorization: Bearer $admin_token" http://node-1.example.internal
 
 ```console
 tar -xzf delaymesh-server-<version>.tgz -C /opt
+mv /opt/delaymesh-server-<version>/conf/application.yml /opt/delaymesh-server-<version>/conf/application.yml.default
 cp -p /opt/delaymesh/conf/application.yml /opt/delaymesh-server-<version>/conf/
 cp -Rp /opt/delaymesh/plugins/. /opt/delaymesh-server-<version>/plugins/
 systemctl stop delaymesh
@@ -45,7 +46,7 @@ ln -sfn delaymesh-server-<version> /opt/delaymesh
 systemctl start delaymesh
 ```
 
-等待集群恢复正常（见上文），再继续下一个节点。新安装包中的 `conf/application.yml` 可能有新的配置项，请与自己的文件比较。
+等待集群恢复正常（见上文），再继续下一个节点。新安装包中的配置文件现在名为 `conf/application.yml.default`，其中可能有新的配置项，请与自己的文件比较。
 
 需要回退时，把链接 `/opt/delaymesh` 重新指向原来的目录，并重启节点。不能回退的版本会在发布说明中注明。
 
