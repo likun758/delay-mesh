@@ -5,7 +5,7 @@ English | [简体中文](README.zh-CN.md)
 DelayMesh is an open-source, self-hosted delayed delivery service. Submit a message with a due time and a target, and DelayMesh is designed to store it durably and deliver it when it is due.
 
 > [!WARNING]
-> **DelayMesh is under development and not ready for production.** A node can store messages and trigger them when they are due, but there is no HTTP or Kafka delivery yet, and nothing has been released.
+> **DelayMesh is under development and not ready for production.** A cluster stores messages, delivers them over HTTP and Kafka when they are due, and has an admin console. Packages and images are still being worked on, and nothing has been released.
 
 ## Current status
 
@@ -13,9 +13,9 @@ DelayMesh is an open-source, self-hosted delayed delivery service. Submit a mess
 |---|---|---|
 | M0 | Engineering baseline: build, rules, CI | Done |
 | M1 | Core: submit, query, cancel and deliver on a single node | Done |
-| M2 | High availability: failover, handover, balancing | In progress |
-| M3 | HTTP and Kafka delivery, observability, admin console | Specs drafted |
-| M4 | Packaging, deployment and the 1.0 release | Specs drafted |
+| M2 | High availability: failover, handover, balancing | Done |
+| M3 | HTTP and Kafka delivery, observability, admin console | Done |
+| M4 | Packaging, deployment and the 1.0 release | In progress |
 
 The [requirements](docs/init/02-requirements.md) describe what 1.0 will and will not do.
 
