@@ -171,7 +171,7 @@ delaymesh-server-<version>/
 | `operations` | 升级、扩容和缩容 |
 | `security` | Token、投递目标的名单、签名、网络隔离 |
 
-需要执行的命令写在标记为 `bash` 的代码块中，验收脚本直接从文档提取 `quick-start`、`host` 和 `kubernetes` 的命令并执行。只作说明、不应执行的命令使用标记 `console`。
+需要执行的命令写在标记为 `bash` 的代码块中，验收脚本直接从文档提取 `quick-start`、`host` 和 `kubernetes` 的命令并执行。只作说明、不应执行的命令使用标记 `console`。`host` 中提交消息的 `console` 代码块是例外：它以一行包含 `<message_id>` 的 `curl` 结束，验收填入真实的 ID 后执行，直到消息送达。
 
 - 每篇的全部 `bash` 代码块按顺序在同一个 Shell 中执行，前一条失败时停止。`quick-start` 和 `kubernetes` 从仓库的根目录开始，`host` 从下载产物的目录开始；`quick-start` 最后清理全部容器和数据。
 - 示例地址使用 `redis.example.internal:6379` 和 `http://etcd.example.internal:2379`，验收环境提供这两个名称。
@@ -228,7 +228,7 @@ delaymesh-server-<version>/
 | 3 | TGZ 在只有 JRE 的环境中，四个命令的行为和退出码符合 §4.2，包括提前结束、未就绪、PID 被其他进程使用、路径含有空格和重复启动 | 容器中执行 |
 | 4 | 镜像以非 root 用户、只读根文件系统、去掉全部 capabilities 运行；收到 SIGTERM 后正常退出，退出码 143；`JAVA_OPTS` 可以替换。两种架构都能构建 | 容器中执行；另一种架构只检查架构和内容 |
 | 5 | 清单通过 `kubectl apply --dry-run=server`，按文档在 kind 中部署三个节点并投递一条消息，节点所在的命名空间使用 `restricted` 级别 | kind |
-| 6 | 持续提交和投递时删除一个 Pod：完成交接，消息全部送达，没有重复投递；退出耗时小于 60 秒 | kind |
+| 6 | 持续提交和投递时删除一个 Pod，之后再滚动替换全部 Pod：完成交接，消息全部送达，没有重复投递；退出耗时小于 60 秒 | kind |
 | 7 | 停止 Redis 2 分钟：Pod 没有重启，变为未就绪；恢复后自动就绪 | kind |
 | 8 | 每个配置项在环境变量和 `conf/application.yml` 中的名称和效果相同，环境变量优先 | 对全部配置项执行：两种方式各设置一个有效值和一个无效值 |
 | 9 | `docker compose up --wait` 后，快速开始中的命令可以直接执行；对外的端口只绑定 `127.0.0.1` | 从文档中提取命令 |
