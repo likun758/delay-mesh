@@ -99,32 +99,42 @@ find_node() {
   fi
 }
 
+# Prints the highest number of the links run/lock.<number>, or 0 if there is none.
+highest_lock() {
+  local link highest=0
+  for link in "$home"/run/lock.*; do
+    link=${link##*.}
+    if [[ $link =~ ^[0-9]+$ ]] && ((link > highest)); then
+      highest=$link
+    fi
+  done
+  printf '%s\n' "$highest"
+}
+
 # Lets only one "start" at a time go on. The lock is the link run/lock.<number> with the highest
 # number, and its target names the process that holds it. A new link with the next number takes over
 # the lock of a process that has ended, also if that was killed. Creating a link is atomic, and the
 # highest one is never removed, so nobody can remove or replace a lock that another process has just
 # taken.
 lock() {
-  local link number=0 owner
-  for link in "$home"/run/lock.*; do
-    link=${link##*.}
-    if [[ $link =~ ^[0-9]+$ ]] && ((link > number)); then
-      number=$link
-    fi
-  done
+  local error link number owner start
+  start=$(started_at $$)
+  # Without it, nobody else would respect the lock.
+  [[ -n $start ]] || fail 'The start time of a process cannot be read'
+  number=$(highest_lock)
   owner=$(readlink "$home/run/lock.$number") || owner=''
   if [[ $owner =~ ^([0-9]+)\ (.+)$ && $(started_at "${BASH_REMATCH[1]}") == "${owner#* }" ]]; then
     return 1
   fi
   lock_number=$((number + 1))
-  ln -s "$$ $(started_at $$)" "$home/run/lock.$lock_number" 2> /dev/null || return 1
+  link=$home/run/lock.$lock_number
+  if ! error=$(ln -s "$$ $start" "$link" 2>&1); then
+    # If the link exists, another process was faster. Otherwise, the disk may be full.
+    [[ -L $link ]] || fail "$error"
+    return 1
+  fi
   # The link can have existed before. Then there is a higher one now, and this one has no effect.
-  for link in "$home"/run/lock.*; do
-    link=${link##*.}
-    if [[ $link =~ ^[0-9]+$ ]] && ((link > lock_number)); then
-      return 1
-    fi
-  done
+  [[ $(highest_lock) == "$lock_number" ]] || return 1
   for link in "$home"/run/lock.*; do
     if ((${link##*.} < lock_number)); then
       rm -f "$link"
@@ -132,9 +142,9 @@ lock() {
   done
 }
 
-# While this process goes on. If it ends, its lock has no effect any more.
+# While this process goes on. If it ends, its lock has no effect any more, so this may fail.
 unlock() {
-  ln -s released "$home/run/lock.$((lock_number + 1))"
+  ln -s released "$home/run/lock.$((lock_number + 1))" || true
 }
 
 # The first one of the environment, the file and the default, as the node itself does it.
@@ -209,10 +219,14 @@ start() {
   node=$!
   exec 4>&- 6<&-
   start=$(started_at "$node")
+  # The end of this process closes the pipe.
+  [[ -n $start ]] || fail 'The start time of the node cannot be read, so it has not been started'
   # Renamed, so that nobody reads one half of it.
   printf '%s\n%s\n' "$node" "$start" > "$pid_file.new"
   mv -f "$pid_file.new" "$pid_file"
-  printf '\n' >&7
+  # If the node has been stopped already, SIGPIPE only ends the shell in the brackets, and the loop
+  # below reports the end.
+  (printf '\n' >&7) 2> /dev/null || true
   exec 7>&-
   unlock
   end=$((SECONDS + START_SECONDS))
