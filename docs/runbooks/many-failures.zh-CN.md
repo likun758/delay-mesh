@@ -21,12 +21,12 @@
 以下命令统计最近 24 小时内到期的失败消息，最多 10,000 条，按 Sink、`business_tag` 和错误分组：
 
 ```bash
-now=$(($(date +%s) * 1000))
+to=$((($(date +%s) + 60) * 1000))
 failed=$(
   cursor=
   for _ in $(seq 100); do
     page=$(curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" \
-      "$DELAYMESH_ADMIN_URL/admin/v1/messages?status=failed&from=$((now - 86400000))&to=$now&limit=100$cursor")
+      "$DELAYMESH_ADMIN_URL/admin/v1/messages?status=failed&from=$((to - 86400000))&to=$to&limit=100$cursor")
     echo "$page" | jq -c '.items[]'
     cursor=$(echo "$page" | jq -r 'if .has_more then "&cursor=" + (.next_cursor | @uri) else "" end')
     if [ -z "$cursor" ]; then break; fi
@@ -62,12 +62,12 @@ echo "$failed" | jq -es 'length > 10'
 
 全部错误码见 [Sink](../guide/sinks.zh-CN.md#投递错误)。管理台显示每条消息的投递记录。
 
-**2. 收集消息。** 请在原因消除之后执行。只处理一部分时，把 `error` 设为错误的开头，例如 `HTTP_503`，或把 `tag` 设为消息的 `business_tag`。两者都留空时，选择最近 24 小时的全部失败消息。处理更早的消息时修改 `from`，最多比 `to` 早 7 天。
+**2. 收集消息。** 请在原因消除之后执行。只处理一部分时，把 `error` 设为错误的开头，例如 `HTTP_503`，或把 `tag` 设为消息的 `business_tag`。两者都留空时，选择最近 24 小时的全部失败消息。处理更早的消息时修改 `from`，最多比 `to` 早 7 天。时间范围的终点在一分钟之后，这样即使时钟略有偏差，也不会漏掉消息。
 
 ```bash
 error=
 tag=
-to=$(($(date +%s) * 1000))
+to=$((($(date +%s) + 60) * 1000))
 from=$((to - 86400000))
 ids=$(mktemp)
 cursor=
@@ -80,8 +80,10 @@ while :; do
   cursor=$(echo "$page" | jq -r 'if .has_more then "&cursor=" + (.next_cursor | @uri) else "" end')
   if [ -z "$cursor" ]; then break; fi
 done
-echo "$(wc -l < "$ids") messages in $ids"
+echo "messages: $(($(wc -l < "$ids")))"
 ```
+
+如果数量为 0，说明没有需要重新投递的消息。
 
 **3. 先试一条消息。** 以下命令重新投递第一条，最多等待一分钟：
 
@@ -114,6 +116,7 @@ tail -n +2 "$ids" |
       | {result: .[0].result, error_code: .[0].error_code, count: length}'
     sleep 1
   done
+rm "$ids"
 ```
 
 每条消息都从头开始，重新拥有全部重试次数。如果有消息因为 `LEADER_UNAVAILABLE`、`STORAGE_UNAVAILABLE` 或 `CAPACITY_EXCEEDED` 被拒绝，请一分钟后重复第 2 ~ 4 步。`MESSAGE_STATE_CONFLICT` 表示已经有其他人重新投递了这条消息。
@@ -123,12 +126,12 @@ tail -n +2 "$ids" |
 ## 怎样确认已经恢复
 
 ```bash
-now=$(($(date +%s) * 1000))
+to=$((($(date +%s) + 60) * 1000))
 cursor=
 failed=0
 for _ in $(seq 100); do
   page=$(curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" \
-    "$DELAYMESH_ADMIN_URL/admin/v1/messages?status=failed&from=$((now - 86400000))&to=$now&limit=100$cursor")
+    "$DELAYMESH_ADMIN_URL/admin/v1/messages?status=failed&from=$((to - 86400000))&to=$to&limit=100$cursor")
   failed=$((failed + $(echo "$page" | jq '.items | length')))
   cursor=$(echo "$page" | jq -r 'if .has_more then "&cursor=" + (.next_cursor | @uri) else "" end')
   if [ -z "$cursor" ]; then break; fi

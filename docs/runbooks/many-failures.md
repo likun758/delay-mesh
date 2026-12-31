@@ -21,12 +21,12 @@ Messages have the status `failed`: the target has refused them, or all retries h
 This counts the failed messages that were due in the last 24 hours, up to 10,000, by sink, `business_tag` and error:
 
 ```bash
-now=$(($(date +%s) * 1000))
+to=$((($(date +%s) + 60) * 1000))
 failed=$(
   cursor=
   for _ in $(seq 100); do
     page=$(curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" \
-      "$DELAYMESH_ADMIN_URL/admin/v1/messages?status=failed&from=$((now - 86400000))&to=$now&limit=100$cursor")
+      "$DELAYMESH_ADMIN_URL/admin/v1/messages?status=failed&from=$((to - 86400000))&to=$to&limit=100$cursor")
     echo "$page" | jq -c '.items[]'
     cursor=$(echo "$page" | jq -r 'if .has_more then "&cursor=" + (.next_cursor | @uri) else "" end')
     if [ -z "$cursor" ]; then break; fi
@@ -62,12 +62,12 @@ echo "$failed" | jq -es 'length > 10'
 
 [Sinks](../guide/sinks.md#errors-of-deliveries) explains all codes. The admin console shows each delivery of a message.
 
-**2. Collect the messages.** Do this when the cause is removed. To choose only some, set `error` to the beginning of their error, such as `HTTP_503`, or `tag` to their `business_tag`. If you leave them empty, all failed messages of the last 24 hours are chosen. For older ones, change `from`, at most 7 days before `to`.
+**2. Collect the messages.** Do this when the cause is removed. To choose only some, set `error` to the beginning of their error, such as `HTTP_503`, or `tag` to their `business_tag`. If you leave them empty, all failed messages of the last 24 hours are chosen. For older ones, change `from`, at most 7 days before `to`. The time range ends a minute in the future, so that a small difference between the clocks does not leave out any message.
 
 ```bash
 error=
 tag=
-to=$(($(date +%s) * 1000))
+to=$((($(date +%s) + 60) * 1000))
 from=$((to - 86400000))
 ids=$(mktemp)
 cursor=
@@ -80,8 +80,10 @@ while :; do
   cursor=$(echo "$page" | jq -r 'if .has_more then "&cursor=" + (.next_cursor | @uri) else "" end')
   if [ -z "$cursor" ]; then break; fi
 done
-echo "$(wc -l < "$ids") messages in $ids"
+echo "messages: $(($(wc -l < "$ids")))"
 ```
+
+If the number is 0, there is nothing to deliver again.
 
 **3. Try it with one message.** This delivers the first one again, and waits up to a minute:
 
@@ -114,6 +116,7 @@ tail -n +2 "$ids" |
       | {result: .[0].result, error_code: .[0].error_code, count: length}'
     sleep 1
   done
+rm "$ids"
 ```
 
 Each message starts from the beginning, with all of its retries. If some were rejected with `LEADER_UNAVAILABLE`, `STORAGE_UNAVAILABLE` or `CAPACITY_EXCEEDED`, repeat steps 2 to 4 after a minute. `MESSAGE_STATE_CONFLICT` means that somebody else has delivered the message again already.
@@ -123,12 +126,12 @@ Each message starts from the beginning, with all of its retries. If some were re
 ## How to confirm the recovery
 
 ```bash
-now=$(($(date +%s) * 1000))
+to=$((($(date +%s) + 60) * 1000))
 cursor=
 failed=0
 for _ in $(seq 100); do
   page=$(curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" \
-    "$DELAYMESH_ADMIN_URL/admin/v1/messages?status=failed&from=$((now - 86400000))&to=$now&limit=100$cursor")
+    "$DELAYMESH_ADMIN_URL/admin/v1/messages?status=failed&from=$((to - 86400000))&to=$to&limit=100$cursor")
   failed=$((failed + $(echo "$page" | jq '.items | length')))
   cursor=$(echo "$page" | jq -r 'if .has_more then "&cursor=" + (.next_cursor | @uri) else "" end')
   if [ -z "$cursor" ]; then break; fi

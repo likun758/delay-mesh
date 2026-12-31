@@ -6,7 +6,7 @@ Redis contains all messages. Without it, DelayMesh accepts and delivers nothing.
 
 ## Symptoms and alerts
 
-- Submissions, queries and cancellations get the status 503 with `STORAGE_UNAVAILABLE` or `NODE_NOT_READY`.
+- Submissions, queries and cancellations get the status 503 with `STORAGE_UNAVAILABLE`.
 - `/ready` returns 503 on all nodes, so a load balancer has no node left.
 - The alert `DelayMeshRedisUnavailable` fires. If it lasts longer, `DelayMeshLoadingBehind` follows.
 - The logs contain the event `dependency.unavailable` with the `dependency` `redis`.

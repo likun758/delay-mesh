@@ -6,7 +6,7 @@
 
 ## 现象和告警
 
-- 提交、查询和取消返回 503，错误码为 `STORAGE_UNAVAILABLE` 或 `NODE_NOT_READY`。
+- 提交、查询和取消返回 503，错误码为 `STORAGE_UNAVAILABLE`。
 - 所有节点的 `/ready` 返回 503，负载均衡器没有可用的节点。
 - 触发告警 `DelayMeshRedisUnavailable`；持续较久时，还会触发 `DelayMeshLoadingBehind`。
 - 日志中有事件 `dependency.unavailable`，其中 `dependency` 为 `redis`。
