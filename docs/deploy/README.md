@@ -22,8 +22,9 @@ Run at least three nodes in production. A single node works, but nothing is deli
 2. [Security](security.md): tokens, the lists of allowed targets, signatures and the isolation of the network. **Without tokens and lists, everything is open.**
 3. [Configuration](configuration.md): all settings.
 4. [Operations](operations.md): upgrades, more nodes and fewer nodes.
+5. [Runbooks](../runbooks/README.md): what to do when something fails. Read them before you need them.
 
-Alerts and a dashboard for Prometheus and Grafana are in [`observability/`](../../observability/README.md).
+Alerts and a dashboard for Prometheus and Grafana are in [`observability/`](../../observability/README.md). How applications use DelayMesh is described in the [guide](../guide/README.md).
 
 ## What a release contains
 

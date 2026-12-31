@@ -186,6 +186,6 @@ install -m 644 example-sink.jar /opt/delaymesh/plugins/example/
 systemctl restart delaymesh
 ```
 
-它的配置项名称为 `DELAYMESH_SINK_<TYPE>_<NAME>`。插件拥有节点的全部权限，只应安装可信的插件。`plugins` 下的目录中没有插件时，节点无法启动。
+编写插件的方法见[插件](../guide/plugins.zh-CN.md)。插件的配置项名称为 `DELAYMESH_SINK_<TYPE>_<NAME>`。插件拥有节点的全部权限，只应安装可信的插件。`plugins` 下的目录中没有插件时，节点无法启动。
 
 升级和增减节点见[运维](operations.zh-CN.md)。

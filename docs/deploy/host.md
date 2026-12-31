@@ -186,6 +186,6 @@ install -m 644 example-sink.jar /opt/delaymesh/plugins/example/
 systemctl restart delaymesh
 ```
 
-Settings for it are called `DELAYMESH_SINK_<TYPE>_<NAME>`. A plugin has all permissions of the node, so only install those that you trust. If a directory below `plugins` contains no plugin, the node does not start.
+How to write one is described in [Plugins](../guide/plugins.md). Settings for it are called `DELAYMESH_SINK_<TYPE>_<NAME>`. A plugin has all permissions of the node, so only install those that you trust. If a directory below `plugins` contains no plugin, the node does not start.
 
 For upgrades and for adding or removing nodes, see [Operations](operations.md).

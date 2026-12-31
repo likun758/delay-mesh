@@ -4,6 +4,8 @@ English | [简体中文](quick-start.zh-CN.md)
 
 Start DelayMesh with Docker Compose, let it deliver a message, and look at the result. This takes a few minutes.
 
+Delivery is **at least once**: a target can get the same message more than once, and has to recognize it by its ID. See [Receive messages](../guide/receiving.md).
+
 > **Only for trying it out and for development.** There are no passwords, no tokens and no replicas. For everything else, see [the other ways to deploy](README.md).
 
 ## Prepare
@@ -88,7 +90,7 @@ docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh \
   --bootstrap-server kafka:9092 --topic orders --from-beginning --max-messages 1
 ```
 
-Other targets are rejected, because `docker-compose.yml` only allows `echo` and `kafka:9092`. The HTTP API is described in [`openapi/delaymesh-v1.yaml`](../../openapi/delaymesh-v1.yaml).
+Other targets are rejected, because `docker-compose.yml` only allows `echo` and `kafka:9092`. The [guide](../guide/README.md) continues from here: the API, idempotent submissions, receivers and plugins.
 
 ## Stop
 
