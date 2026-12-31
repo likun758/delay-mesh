@@ -27,7 +27,7 @@ milestones:
     spec: docs/specs/m3-delivery-and-operations/README.md
     acceptance: acceptance/m3-delivery-and-operations/e2e/run.sh
   - id: m4-release
-    status: draft
+    status: ready
     spec: docs/specs/m4-release/README.md
     acceptance: acceptance/m4-release/e2e/run.sh
 iterations:
@@ -236,7 +236,7 @@ iterations:
   - id: "16"
     name: packaging
     milestone: m4-release
-    status: draft
+    status: ready
     execution: loop
     spec: docs/specs/m4-release/16-packaging.md
     depends_on: ["15"]
