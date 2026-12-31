@@ -68,8 +68,8 @@ echo "$result"
 
 `unknown`：找到的迟到消息不超过 20 条，但没有检查完。`not complete` 说明原因：
 
-- `failed`：有请求失败，请检查地址和 Token。
-- `stopped`：消息太多，90 秒内没有检查完。DelayMesh 没有单独的迟到消息列表，只能从最新的开始，读取这段时间的所有消息。如果已经检查的小时数（examined）不是 0，请把 `hours` 设为它。其余的时间用下面的指标判断：如果**所有**节点的 `delaymesh_delivery_waiting` 都接近 0，并且 Prometheus 中首次投递没有迟到，那么除了等待重试的消息，没有积压。
+- `failed`：有请求失败，请检查地址和 Token。错误为 `503` 时，见 [Redis 不可用](redis-unavailable.zh-CN.md)。
+- `stopped`：消息太多，90 秒内没有检查完。DelayMesh 没有单独的迟到消息列表，只能从最新的开始，读取这段时间的所有消息。如果已经检查的小时数（examined）不是 0，请把 `hours` 设为它。其余的时间用下面的指标判断：如果**所有**节点的 `delaymesh_delivery_waiting` 都接近 0，Prometheus 中首次投递没有迟到，并且**每个时间轮的状态都是 `running`、都有 Leader**，那么除了等待重试的消息，没有积压。指标反映不出没有 Leader 的时间轮中的消息；查看时间轮的命令在[处理步骤](#处理步骤)中。
 
 以下是这个节点上各种 Sink 的投递情况。请逐个节点查看：
 

@@ -53,7 +53,7 @@ echo "$result"
 
 `true`：失败的消息超过 10 条。前面几行列出各种错误、这些消息的到期时间，以及其中一条的 ID。`-` 表示消息没有 `business_tag`。
 
-`unknown`：有请求失败，或者没有检查完全部消息，而找到的不超过 10 条。请检查地址和 Token，或调小 `hours`。
+`unknown`：有请求失败，或者没有检查完全部消息，而找到的不超过 10 条。请检查地址和 Token，或调小 `hours`。错误为 `503` 时，见 [Redis 不可用](redis-unavailable.zh-CN.md)。
 
 ## 处理步骤
 
@@ -120,15 +120,20 @@ redeliver() {
     -H 'Content-Type: application/json' -d "$1"
 }
 first=$(head -n 1 "$ids")
-redeliver "$(jq -nc --arg id "$first" '{message_ids: [$id]}')" | jq -c .
+answer=$(redeliver "$(jq -nc --arg id "$first" '{message_ids: [$id]}')") || answer=
+printf '%s' "$answer" | jq -c .
 result=
-for _ in $(seq 30); do
-  sleep 2
-  message=$(admin "/messages/$first") || message=
-  result=$(printf '%s' "$message" | jq -r '.message.status') || result=
-  if [ "$result" = delivered ] || [ "$result" = failed ]; then break; fi
-done
-printf '%s' "$message" | jq -c '.message | {status, last_error}'
+if [ "$(printf '%s' "$answer" | jq -r '.results[0].result')" = redelivered ]; then
+  for _ in $(seq 30); do
+    sleep 2
+    message=$(admin "/messages/$first") || message=
+    result=$(printf '%s' "$message" | jq -r '.message.status') || result=
+    if [ "$result" = delivered ] || [ "$result" = failed ]; then break; fi
+  done
+  printf '%s' "$message" | jq -c '.message | {status, last_error}'
+else
+  echo 'No confirmation that the message is delivered again.'
+fi
 case "$result" in
   delivered) result=true ;;
   failed) result=false ;;
@@ -138,7 +143,7 @@ echo "$result"
 [ "$result" = true ]
 ```
 
-**只有最后输出 `true` 时才继续。** 输出 `false` 说明原因还没有消除，见 `last_error`。输出 `unknown` 说明消息在一分钟内没有结束，或者有请求失败，请在管理台中查看这条消息。
+**只有最后输出 `true` 时才继续。** 输出 `false` 说明原因还没有消除，见 `last_error`。输出 `unknown` 说明消息在一分钟内没有结束、有请求失败，或者重新投递被拒绝，例如它的时间轮暂时没有 Leader；这不能说明原因是否已经消除。前面的输出是收到的回答。请在管理台中查看这条消息，然后从第 2 步重新开始。
 
 **4. 重新投递其余的消息**，每次 100 条，间隔一秒。目标的处理能力较弱时，请加长间隔。
 

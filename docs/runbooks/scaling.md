@@ -63,7 +63,7 @@ Also check why there are so many messages. If deliveries fail or are late, their
 
 ### Remove nodes
 
-**1. Check that the remaining nodes can carry the whole load**, also if one of them fails: their CPU and memory, and the pending messages, see [Requirements](../deploy/requirements.md#estimate-the-capacity). Each node leads about four time wheels, with up to 500,000 pending messages each.
+**1. Check that the remaining nodes can carry the whole load**, also if one of them fails: their CPU and memory, and the pending messages, see [Requirements](../deploy/requirements.md#estimate-the-capacity). To estimate the pending messages of each node, divide those of **all** time wheels by the number of remaining nodes. The number of time wheels does not shrink with the nodes: the surplus ones stay until their messages are finished.
 
 **2. Stop the nodes** one at a time, and wait after each one until all others are ready and every time wheel is `running`, see [Operations](../deploy/operations.md#remove-nodes).
 

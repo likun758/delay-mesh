@@ -44,7 +44,8 @@ export DELAYMESH_ADMIN_TOKEN=replace-with-an-admin-token
 | `DELAYMESH_URL` | 业务 API 的地址，8080 端口。只有[使用文档](../guide/README.zh-CN.md)需要 |
 | `DELAYMESH_TOKEN` | 业务 API 的 Token。只有使用文档需要 |
 
-- 每篇手册中，“怎样确认”和“怎样确认已经恢复”的命令最后都输出 `true`、`false` 或 `unknown`。`true` 分别表示故障存在，或已经恢复。**`unknown` 两者都不表示**：有请求失败，或者没有检查完全部内容，原因见它前面的输出。请检查地址和 Token，或换一个节点再试。
+- 除了[扩容和缩容](scaling.zh-CN.md)只有最后的检查如此，每篇手册中，“怎样确认”和“怎样确认已经恢复”的命令最后都输出 `true`、`false` 或 `unknown`。`true` 分别表示故障存在，或已经恢复。**`unknown` 两者都不表示**：有请求失败，或者没有检查完全部内容，原因见它前面的输出。请检查地址和 Token，或换一个节点再试。
+- 请把命令粘贴到 zsh 或较新的 Bash 中。粘贴较长的命令时，macOS 自带的 Bash 3.2 可能会损坏内容，这时请把命令保存为文件，再用 `source <文件>` 执行，这样变量会保留给后面的命令。
 - 同一节的命令请在同一个终端里从上到下执行。
 - `/ready` 和 `/metrics` 只反映所访问的节点。如果结果与现象不符，请再检查其他节点。`/admin/v1` 下的接口反映整个集群。
 - 在 Kubernetes 中，见[怎样访问管理 API](../deploy/kubernetes.zh-CN.md)。

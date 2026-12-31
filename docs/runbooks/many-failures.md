@@ -53,7 +53,7 @@ echo "$result"
 
 `true`: more than 10 messages have failed. The lines before show each error with the times when its messages were due, and an example. `-` means that the messages have no `business_tag`.
 
-`unknown`: a request has failed, or not all messages were examined, and at most 10 were found. Check the address and the token, or set `hours` lower.
+`unknown`: a request has failed, or not all messages were examined, and at most 10 were found. Check the address and the token, or set `hours` lower. With `503`, see [Redis is not available](redis-unavailable.md).
 
 ## What to do
 
@@ -118,15 +118,20 @@ redeliver() {
     -H 'Content-Type: application/json' -d "$1"
 }
 first=$(head -n 1 "$ids")
-redeliver "$(jq -nc --arg id "$first" '{message_ids: [$id]}')" | jq -c .
+answer=$(redeliver "$(jq -nc --arg id "$first" '{message_ids: [$id]}')") || answer=
+printf '%s' "$answer" | jq -c .
 result=
-for _ in $(seq 30); do
-  sleep 2
-  message=$(admin "/messages/$first") || message=
-  result=$(printf '%s' "$message" | jq -r '.message.status') || result=
-  if [ "$result" = delivered ] || [ "$result" = failed ]; then break; fi
-done
-printf '%s' "$message" | jq -c '.message | {status, last_error}'
+if [ "$(printf '%s' "$answer" | jq -r '.results[0].result')" = redelivered ]; then
+  for _ in $(seq 30); do
+    sleep 2
+    message=$(admin "/messages/$first") || message=
+    result=$(printf '%s' "$message" | jq -r '.message.status') || result=
+    if [ "$result" = delivered ] || [ "$result" = failed ]; then break; fi
+  done
+  printf '%s' "$message" | jq -c '.message | {status, last_error}'
+else
+  echo 'No confirmation that the message is delivered again.'
+fi
 case "$result" in
   delivered) result=true ;;
   failed) result=false ;;
@@ -136,7 +141,7 @@ echo "$result"
 [ "$result" = true ]
 ```
 
-**Continue only if this ends with `true`.** With `false`, `last_error` shows that the cause is still there. With `unknown`, the message has not ended within a minute, or a request has failed: look at it in the admin console.
+**Continue only if this ends with `true`.** With `false`, `last_error` shows that the cause is still there. With `unknown`, the message has not ended within a minute, a request has failed, or the message was rejected, for example because its time wheel has no Leader at the moment: this says nothing about the cause. The lines before show the answer. Look at the message in the admin console, and begin with step 2 again.
 
 **4. Deliver the others again**, 100 at a time with a pause of a second. Make the pause longer if the target is weak.
 

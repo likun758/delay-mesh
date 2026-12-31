@@ -68,8 +68,8 @@ echo "$result"
 
 `unknown`: at most 20 late messages were found, but not everything was examined. `not complete` tells why:
 
-- `failed`: a request has failed. Check the address and the token.
-- `stopped`: there are too many messages for 90 seconds. DelayMesh has no list of the late ones alone, so all messages of this time are read, the newest first. Set `hours` to the number of hours that were examined, if it is not 0. For the rest, use the metrics below: if `delaymesh_delivery_waiting` stays near 0 on **all** nodes, and the first deliveries are not late in Prometheus, there is no backlog except messages that wait for a retry.
+- `failed`: a request has failed. Check the address and the token. With `503`, see [Redis is not available](redis-unavailable.md).
+- `stopped`: there are too many messages for 90 seconds. DelayMesh has no list of the late ones alone, so all messages of this time are read, the newest first. Set `hours` to the number of hours that were examined, if it is not 0. For the rest, use the metrics below: if `delaymesh_delivery_waiting` stays near 0 on **all** nodes, the first deliveries are not late in Prometheus, and **every time wheel is `running` and has a Leader**, there is no backlog except messages that wait for a retry. The metrics do not see the messages of a time wheel without a Leader; [What to do](#what-to-do) has the command that shows the time wheels.
 
 These are the deliveries on this node, by sink. Look at each node:
 
