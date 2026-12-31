@@ -1,0 +1,13 @@
+# Copyright The DelayMesh Authors
+# SPDX-License-Identifier: Apache-2.0
+
+# A target for the first message in Kubernetes. See docs/deploy/kubernetes.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: delaymesh-example
+resources:
+  - receiver.yaml
+configMapGenerator:
+  - name: receiver
+    files:
+      - default.conf

@@ -1,0 +1,50 @@
+# Copyright The DelayMesh Authors
+# SPDX-License-Identifier: Apache-2.0
+
+# The business API.
+apiVersion: v1
+kind: Service
+metadata:
+  name: delaymesh
+  labels:
+    app.kubernetes.io/name: delaymesh
+spec:
+  selector:
+    app.kubernetes.io/name: delaymesh
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+# The admin API and the metrics. The NetworkPolicy decides who can reach it.
+apiVersion: v1
+kind: Service
+metadata:
+  name: delaymesh-management
+  labels:
+    app.kubernetes.io/name: delaymesh
+spec:
+  selector:
+    app.kubernetes.io/name: delaymesh
+  ports:
+    - name: management
+      port: 8081
+      targetPort: management
+---
+# Gives every Pod a name of its own, with which the other nodes find it.
+apiVersion: v1
+kind: Service
+metadata:
+  name: delaymesh-nodes
+  labels:
+    app.kubernetes.io/name: delaymesh
+spec:
+  clusterIP: None
+  # The nodes need each other before they are ready.
+  publishNotReadyAddresses: true
+  selector:
+    app.kubernetes.io/name: delaymesh
+  ports:
+    - name: grpc
+      port: 9080
+      targetPort: grpc

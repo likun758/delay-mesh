@@ -1,0 +1,13 @@
+# Copyright The DelayMesh Authors
+# SPDX-License-Identifier: Apache-2.0
+
+# DelayMesh without its addresses and secrets. It needs an overlay that adds a ConfigMap called
+# "delaymesh", and a Secret with the same name in the namespace. See overlays/example.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - serviceaccount.yaml
+  - services.yaml
+  - statefulset.yaml
+  - poddisruptionbudget.yaml
+  - networkpolicy.yaml

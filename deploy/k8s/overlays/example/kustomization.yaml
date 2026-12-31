@@ -1,0 +1,35 @@
+# Copyright The DelayMesh Authors
+# SPDX-License-Identifier: Apache-2.0
+
+# An example of an overlay. Copy it and change the addresses. All settings are explained in
+# docs/deploy/configuration.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: delaymesh
+resources:
+  - ../../base
+
+# The image in your registry: add "newName: registry.example.internal/delaymesh-server".
+images:
+  - name: delaymesh-server
+    newTag: 1.0.0-SNAPSHOT
+
+replicas:
+  - name: delaymesh
+    count: 3
+
+# The name of the ConfigMap gets a hash of its content, so changing a setting restarts the Pods one
+# after the other.
+configMapGenerator:
+  - name: delaymesh
+    literals:
+      - DELAYMESH_REDIS_NODES=redis.example.internal:6379
+      - DELAYMESH_ETCD_ENDPOINTS=http://etcd.example.internal:2379
+      # Messages can only be sent to these targets. The first one is that of deploy/receiver.
+      - DELAYMESH_SINK_HTTP_ALLOWED_HOSTS=receiver.delaymesh-example.svc
+      - DELAYMESH_SINK_KAFKA_ALLOWED_BOOTSTRAP=kafka.example.internal:9092
+
+# Passwords and tokens do not belong into this file. They come from a Secret called "delaymesh",
+# which has to exist in the namespace. Its keys are the names of the settings, for example
+# DELAYMESH_API_TOKENS, DELAYMESH_ADMIN_TOKENS and DELAYMESH_REDIS_PASSWORD. Changing it does not
+# restart the Pods.
