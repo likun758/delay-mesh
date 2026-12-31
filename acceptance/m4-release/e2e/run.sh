@@ -34,12 +34,14 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/delaymesh-artifacts.XXXXXX")
 name=delaymesh-server:$version
 id_of() { docker image inspect "$1" --format '{{.Id}}' 2> /dev/null || true; }
 old=$(id_of "$name")
+container=
 # shellcheck disable=SC2329 # used by the trap
 clean() {
   if [[ $old != "$(id_of "$name")" ]]; then
     docker rmi "$name" > /dev/null 2>&1 || true
     [[ -z $old ]] || docker tag "$old" "$name" || true
   fi
+  [[ -z $container ]] || docker rm "$container" > /dev/null 2>&1 || true
   rm -rf "$work"
 }
 trap clean EXIT
@@ -61,8 +63,7 @@ git -C "$root" cat-file -e "$commit^{commit}" 2> /dev/null || die "$EXIT_FAILED"
 # What is in the image has to be the same program.
 container=$(docker create "$DELAYMESH_IMAGE")
 docker cp "$container:/opt/delaymesh" "$work/image" > /dev/null
-docker rm "$container" > /dev/null
-diff -r "$work/server/lib" "$work/image/lib" && cmp "$work/server/VERSION" "$work/image/VERSION" ||
+diff -r "$work/server" "$work/image" ||
   die "$EXIT_FAILED" 'The image contains another program than the package'
 
 printf '==> E6 and E7: results\n'
@@ -74,4 +75,13 @@ printf '==> E2 and E4: Kubernetes\n'
 "$directory/../16-packaging/kubernetes.sh" "$copy"
 printf '==> E5: the scenarios of iteration 17\n'
 "$directory/../17-acceptance/run.sh"
+report=$root/target/verify/acceptance-1.0.md
+{
+  printf '\n**M4 has passed**: the packages and the image, the installation on a host, with Docker Compose and in Kubernetes.\n'
+  for file in performance trials; do
+    printf '\n## %s.json\n\n```json\n' "$file"
+    node -p 'JSON.stringify(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")), null, 2)' "$DELAYMESH_RESULTS/$file.json"
+    printf '```\n'
+  done
+} >> "$report"
 printf 'M4 has passed with version %s, commit %s\n' "$version" "$commit"

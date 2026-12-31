@@ -24,7 +24,7 @@ compose() { (cd "$copy" && docker compose "$@" < /dev/null); }
 # shellcheck disable=SC2329 # used by the trap
 clean() {
   compose down --volumes > /dev/null 2>&1 || true
-  docker rm -f "$id-redis" "$id-etcd" "$id-host" > /dev/null 2>&1 || true
+  docker rm -f "$id-redis" "$id-etcd" "$id-orders" "$id-host" > /dev/null 2>&1 || true
   docker network rm "$id" > /dev/null 2>&1 || true
   rm -rf "$work"
 }
@@ -120,7 +120,22 @@ docker network create "$id" > /dev/null
 docker run -d --name "$id-redis" --network "$id" --network-alias redis.example.internal redis:8.12.2 > /dev/null
 docker run -d --name "$id-etcd" --network "$id" --network-alias etcd.example.internal quay.io/coreos/etcd:v3.7.5 \
   etcd --listen-client-urls http://0.0.0.0:2379 --advertise-client-urls http://etcd.example.internal:2379 > /dev/null
+docker run -d --name "$id-orders" --network "$id" --network-alias orders.example.internal \
+  -v "$copy/deploy/receiver/default.conf:/etc/nginx/conf.d/default.conf:ro" nginx:1.29.4-alpine > /dev/null
 node "$directory/docs.mjs" commands "$copy" host > "$work/host.sh"
+# The message is in a block with console, because its last command needs the ID.
+node - "$copy/docs/deploy/host.md" >> "$work/host.sh" << 'END' || fail 'docs/deploy/host.md does not show how to deliver a message'
+const text = require('fs').readFileSync(process.argv[2], 'utf8');
+const block = [...text.matchAll(/^```console\n([\s\S]*?)^```$/gm)].map((m) => m[1]).find((b) => b.includes('<message_id>'));
+const [, submit, query] = /^([\s\S]*\n)(curl .*<message_id>.*)\n$/.exec(block);
+console.log(`{\n${submit}} > /tmp/answer
+id=$(sed 's/.*"message_id":"\\([^"]*\\)".*/\\1/' /tmp/answer)
+for _ in $(seq 60); do
+  ${query.replace('<message_id>', '"$id"')} | tee /tmp/state
+  ! grep -q '"status":"delivered"' /tmp/state || break
+  sleep 0.5
+done`);
+END
 [[ -s $work/host.sh ]] || fail 'docs/deploy/host.md has no commands'
 chmod 755 "$work"
 chmod 644 "$work/host.sh"
@@ -132,3 +147,7 @@ limited 300 docker run --rm --name "$id-host" --network "$id" -v "$work/host.sh:
 }
 grep -q "delaymesh-server-$version" "$work/host.sh" || fail "docs/deploy/host.md is for another version than $version"
 grep -q '^Ready, process ' "$work/host.log" || fail 'The commands in docs/deploy/host.md do not start a node'
+grep -q '"status":"delivered"' "$work/host.log" || {
+  tail -n 5 "$work/host.log"
+  fail 'The message in docs/deploy/host.md is not delivered'
+}

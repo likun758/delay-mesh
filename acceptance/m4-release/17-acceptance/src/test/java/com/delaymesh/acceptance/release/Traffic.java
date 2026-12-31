@@ -9,7 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
 /**
@@ -21,9 +23,10 @@ final class Traffic implements AutoCloseable {
     private final Cluster cluster;
     private final Supplier<Node> target;
 
-    /** When each message was accepted at the latest. */
+    /** When each message is due. */
     private final Map<String, Long> accepted = new ConcurrentHashMap<>();
 
+    private final AtomicLong longestAnswer = new AtomicLong();
     private final AtomicInteger refused = new AtomicInteger();
     private final Thread thread;
     private volatile boolean stopped;
@@ -40,9 +43,13 @@ final class Traffic implements AutoCloseable {
     private void run() {
         String body = Node.body(1, cluster.http("traffic"), "aGk=");
         while (!stopped) {
-            Node.Reply reply = target.get().submit(body);
+            Node node = target.get();
+            long begin = System.nanoTime();
+            Node.Reply reply = node.submit(body);
+            longestAnswer.accumulateAndGet(
+                    TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - begin), Math::max);
             if (reply.status() == 201) {
-                accepted.put(reply.id(), System.currentTimeMillis());
+                accepted.put(reply.id(), reply.body().get("deliver_at").asLong());
             } else {
                 // Refused, or it is unknown whether it was accepted. No other answer is right.
                 assertEquals(503, reply.status(), () -> reply.body().toString());
@@ -66,10 +73,14 @@ final class Traffic implements AutoCloseable {
         return accepted.entrySet().stream()
                 .mapToLong(message ->
                         cluster.receiver.of(message.getKey()).getFirst().time()
-                                - message.getValue()
-                                - 1_000)
+                                - message.getValue())
                 .max()
                 .getAsLong();
+    }
+
+    /** The longest time that a submission took, in milliseconds. */
+    long longestAnswer() {
+        return longestAnswer.get();
     }
 
     /** Ends the traffic, and waits until everything that was accepted has been delivered. */

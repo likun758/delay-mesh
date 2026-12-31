@@ -148,8 +148,13 @@ for (const [folder, names] of Object.entries(documents)) {
       check(!/^```\s*$[\s\S]*?^```$/m.test(text.replace(/^```\S+\n[\s\S]*?^```$/gm, '')), `${where} has code without a language`);
       const languages = ['bash', 'console', 'java', 'js', 'json', 'properties', 'promql', 'text', 'xml', 'yaml'];
       for (const { language } of blocks(text)) check(languages.includes(language), `${where} has a block with ${language}, not one of ${languages}`);
-      // Neither the comparison nor the execution would find it.
-      check(!/^[ \t>]+(```|~~~)|^~~~/m.test(text), `${where} has a block of code that is indented or not marked with \`\`\``);
+      // Neither the comparison nor the execution would find a block that is marked in another way.
+      let inside = false;
+      for (const line of text.split('\n').filter((l) => /`{3}|~{3}/.test(l))) {
+        check(inside ? line === '```' : /^```[a-z]+$/.test(line), `${where} has a block of code that begins or ends with "${line}"`);
+        inside = !inside;
+      }
+      check(!inside, `${where} has a block of code without an end`);
       check(!blocks(text).some((b) => b.language === 'bash' && /\b(docker|kubectl|systemctl)\b/.test(b.text)), `${where} has commands for one way to deploy that are marked with bash`);
       if (n === 'README') check(!blocks(text).some((b) => b.language === 'bash'), `${where} has commands with bash, but nothing runs them`);
       check(!/^\$ /m.test(blocks(text).map((b) => b.text).join('\n')), `The commands in ${where} start with a prompt`);

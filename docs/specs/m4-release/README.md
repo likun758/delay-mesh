@@ -36,8 +36,8 @@
 
 | 变量 | 内容 |
 |---|---|
-| `DELAYMESH_DIST` | 从 Release 下载的文件所在的目录 |
-| `DELAYMESH_IMAGE` | 同一版本的镜像。脚本检查其中的程序与 TGZ 相同 |
+| `DELAYMESH_DIST` | 从 Release 下载的文件所在的目录，不能位于 `target/` 中，`verify.sh` 会清空它 |
+| `DELAYMESH_IMAGE` | 同一版本的镜像。脚本检查其中 `/opt/delaymesh` 的内容与 TGZ 相同 |
 | `DELAYMESH_RESULTS` | 包含 `performance.json`（§5）和 `trials.json`（§6）的目录 |
 
 | 编号 | 场景 | 通过标准 |
@@ -50,7 +50,7 @@
 | E6 | 检查性能测试的结果，见 §5 | AC-8 的全部基线达到，环境信息齐全，版本与产物一致 |
 | E7 | 检查试用记录：3 名未参与开发的人按文档操作三种部署形态 | AC-11：每种形态都不超过 30 分钟，试用的是同一版本或它的试用版本，遇到的问题都已处理 |
 
-E1 ~ E5 沿用 16 和 17 的验收脚本，只更换产物的来源。E6 和 E7 由维护者事先执行，脚本检查结果文件的内容。
+E1 ~ E5 沿用 16 和 17 的验收脚本，只更换产物的来源。`verify.sh` 会先运行全部迭代的验收，其中 16 和 17 仍使用自己构建的产物。E6 和 E7 由维护者事先执行，脚本检查结果文件的内容。
 
 ---
 
@@ -95,13 +95,14 @@ E1 ~ E5 沿用 16 和 17 的验收脚本，只更换产物的来源。E6 和 E7 
 - 先单独测量压测客户端和接收端的上限，至少为所需速率的 2 倍，否则结果无效。
 - 各主机的时钟偏差在测试前后各测量一次，超过 100 毫秒时结果无效。
 
-`performance.json` 的格式如下。`role` 为 `delaymesh`、`redis-leader`、`redis-follower`、`etcd`、`client` 或 `receiver`，每台主机一项；一台主机担任多个角色时写多项：
+`performance.json` 的格式如下，数值为示意，`...` 和 0 毫秒不会被接受。`clock_offset_millis` 为各主机偏差的绝对值的最大值。`role` 为 `delaymesh`、`redis-leader`、`redis-follower`、`etcd`、`client` 或 `receiver`，每台主机一项；一台主机担任多个角色时写多项：
 
 ```json
 {
   "version": "1.0.0", "commit": "...", "date": "2027-01-31",
   "hosts": [{"role": "delaymesh", "name": "host-1", "cpu": "...", "memory": "...", "disk": "...", "network": "...", "system": "..."}],
   "versions": {"java": "...", "redis": "...", "etcd": "..."},
+  "conditions": {"redis_aof": true, "payload_bytes": 1024},
   "results": {
     "submissions": {"per_second_per_node": 1000, "seconds": 300, "p99_millis": 0},
     "deliveries": {"per_second_per_node": 1000, "seconds": 300},

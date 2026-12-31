@@ -208,6 +208,9 @@ class ClusterTest {
                 traffic.finish();
                 assertTrue(
                         traffic.longestDelay() <= PAUSE, () -> traffic.longestDelay() + " ms late");
+                assertTrue(
+                        traffic.longestAnswer() <= PAUSE,
+                        () -> traffic.longestAnswer() + " ms for an answer");
             }
             Waiting.until(
                     20,
@@ -276,7 +279,8 @@ class ClusterTest {
                                 .filter(id -> retiring.contains(wheel(id)))
                                 .findFirst()
                                 .orElseThrow(() -> new AssertionError("nothing in " + retiring));
-                Set<String> cancelled = Set.of(early.getFirst(), waiting);
+                // The first one may be the same.
+                Set<String> cancelled = new HashSet<>(List.of(early.getFirst(), waiting));
                 for (String id : cancelled) {
                     node.cancel(id);
                     assertEquals("cancelled", node.status(id));
@@ -328,6 +332,9 @@ class ClusterTest {
                 assertOnce(cluster, slow);
                 assertTrue(
                         traffic.longestDelay() <= PAUSE, () -> traffic.longestDelay() + " ms late");
+                assertTrue(
+                        traffic.longestAnswer() <= PAUSE,
+                        () -> traffic.longestAnswer() + " ms for an answer");
             }
         }
     }

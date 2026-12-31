@@ -169,7 +169,7 @@ runbook() {
   until_true 60 commands "runbooks/$name" 3 || succeeds "runbooks/$name" 3
   fails "runbooks/$name" 5
   finish
-  until_true 60 repaired || die "$EXIT_ENVIRONMENT" "The cause of $name could not be removed"
+  until_true 60 repaired || fail "The nodes are not ready again after the failure for $name"
   because='the cause has been removed'
   succeeds "runbooks/$name" 4
   until_true 120 commands "runbooks/$name" 5 || {

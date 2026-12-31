@@ -9,7 +9,10 @@ import { join } from 'node:path';
 
 const [, , directory, version, commit] = process.argv;
 const problems = [];
-const check = (condition, problem) => condition || problems.push(problem);
+const check = (condition, problem) => {
+  if (!condition) problems.push(problem);
+  return condition;
+};
 const read = (name) => {
   try {
     return JSON.parse(readFileSync(join(directory, name), 'utf8'));
@@ -18,9 +21,11 @@ const read = (name) => {
     return null;
   }
 };
-const text = (value) => typeof value === 'string' && value.trim() !== '';
+const text = (value) => typeof value === 'string' && value.trim() !== '' && !value.includes('...');
 const least = (where, value, limit) => check(typeof value === 'number' && value >= limit, `${where} is ${value}, not at least ${limit}`);
 const most = (where, value, limit) => check(typeof value === 'number' && value >= 0 && value <= limit, `${where} is ${value}, not at most ${limit}`);
+// Zero is what nobody has filled in.
+const positive = (where, value, limit) => most(where, value, limit) && check(value > 0, `${where} is 0`);
 
 const performance = read('performance.json');
 if (performance) {
@@ -41,13 +46,15 @@ if (performance) {
     for (const key of ['name', 'cpu', 'memory', 'disk', 'network', 'system']) check(text(host[key]), `A host with the role ${host.role} has no ${key}`);
   }
   for (const key of ['java', 'redis', 'etcd']) check(text(performance.versions?.[key]), `performance.json does not tell the version of ${key}`);
+  check(performance.conditions?.redis_aof === true, 'Redis has to use AOF');
+  least('conditions.payload_bytes', performance.conditions?.payload_bytes, 1000);
   const r = performance.results ?? {};
   least('submissions.per_second_per_node', r.submissions?.per_second_per_node, 1000);
   least('submissions.seconds', r.submissions?.seconds, 300);
-  most('submissions.p99_millis', r.submissions?.p99_millis, 100);
+  positive('submissions.p99_millis', r.submissions?.p99_millis, 100);
   least('deliveries.per_second_per_node', r.deliveries?.per_second_per_node, 1000);
   least('deliveries.seconds', r.deliveries?.seconds, 300);
-  most('precision.p99_millis', r.precision?.p99_millis, 1000);
+  positive('precision.p99_millis', r.precision?.p99_millis, 1000);
   least('precision.messages', r.precision?.messages, 1);
   least('backlog.messages_per_node', r.backlog?.messages_per_node, 1_000_000);
   least('backlog.hours', r.backlog?.hours, 4);
@@ -68,7 +75,7 @@ if (trials) {
     check(text(p.person) && !p.person.includes('@'), 'A trial has no name or alias, or one with an e-mail address');
     check(p.involved_in_development === false, `${p.person} was involved in the development`);
     check(p.version === version || (typeof p.version === 'string' && p.version.startsWith(`${release}-`)), `${p.person} tried the version ${p.version}`);
-    for (const way of ['compose', 'host', 'kubernetes']) most(`${p.person}: minutes.${way}`, p.minutes?.[way], 30);
+    for (const way of ['compose', 'host', 'kubernetes']) positive(`${p.person}: minutes.${way}`, p.minutes?.[way], 30);
     check(Array.isArray(p.problems) && p.problems.every((q) => text(q.description) && text(q.resolution)), `Not every problem of ${p.person} has a description and a resolution`);
   }
 }
