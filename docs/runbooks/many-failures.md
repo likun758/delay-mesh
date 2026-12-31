@@ -18,26 +18,42 @@ Messages have the status `failed`: the target has refused them, or all retries h
 
 ## How to confirm
 
-This counts the failed messages that were due in the last 24 hours, up to 10,000, by sink, `business_tag` and error:
+This counts the failed messages that were due in the last 24 hours, by sink, `business_tag` and error. For older ones, set `hours` to up to 168, which are 7 days. It stops after about 90 seconds.
 
 ```bash
+admin() {
+  curl -fsS --max-time 15 -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1$1"
+}
+hours=24
 to=$((($(date +%s) + 60) * 1000))
-failed=$(
-  cursor=
-  for _ in $(seq 100); do
-    page=$(curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" \
-      "$DELAYMESH_ADMIN_URL/admin/v1/messages?status=failed&from=$((to - 86400000))&to=$to&limit=100$cursor")
-    echo "$page" | jq -c '.items[]'
-    cursor=$(echo "$page" | jq -r 'if .has_more then "&cursor=" + (.next_cursor | @uri) else "" end')
-    if [ -z "$cursor" ]; then break; fi
-  done
-)
-echo "$failed" | jq -rs 'group_by([.sink_type, .business_tag, .last_error])[]
-  | "\(length)  \(.[0].sink_type)  \(.[0].business_tag // "-")  \(.[0].last_error)  for example \(.[0].message_id)"'
-echo "$failed" | jq -es 'length > 10'
+deadline=$((SECONDS + 90))
+failed=$(mktemp)
+cursor=
+result=
+while [ -z "$result" ] && [ "$cursor" != end ]; do
+  page=$(admin "/messages?status=failed&from=$((to - hours * 3600000))&to=$to&limit=100$cursor") || page=
+  cursor=$(printf '%s' "$page" | jq -r 'if .has_more then "&cursor=" + (.next_cursor | @uri)
+    elif .has_more == false then "end" else empty end') || cursor=
+  if [ -z "$cursor" ]; then result="a request has failed"; break; fi
+  printf '%s' "$page" | jq -c '.items[]' >> "$failed"
+  if [ "$SECONDS" -ge "$deadline" ] && [ "$cursor" != end ]; then result="stopped after 90 seconds"; fi
+done
+number=$(($(wc -l < "$failed")))
+jq -rs 'group_by([.sink_type, .business_tag, .last_error])[]
+  | "\(length)  \(.[0].sink_type)  \(.[0].business_tag // "-")  \(.[0].last_error)
+      due \(map(.deliver_at) | min / 1000 | floor | todate) to \(map(.deliver_at) | max / 1000 | floor | todate), for example \(.[0].message_id)"' "$failed"
+rm "$failed"
+echo "failed: $number${result:+, not complete: $result}"
+if [ "$number" -gt 10 ]; then result=true
+elif [ -z "$result" ]; then result=false
+else result=unknown; fi
+echo "$result"
+[ "$result" = true ]
 ```
 
-`true`: more than 10 messages have failed. The lines before show the errors with an example of each.
+`true`: more than 10 messages have failed. The lines before show each error with the times when its messages were due, and an example. `-` means that the messages have no `business_tag`.
+
+`unknown`: a request has failed, or not all messages were examined, and at most 10 were found. Check the address and the token, or set `hours` lower.
 
 ## What to do
 
@@ -46,6 +62,7 @@ echo "$failed" | jq -es 'length > 10'
 - Do not deliver the messages again before the cause is removed. They fail again, and the target gets even more requests.
 - Do not submit them again as new messages. They would have new IDs, and the target could not recognize those that it has processed already.
 - Do not wait too long. After 7 days, they are gone.
+- Do not deliver messages again whose action is not wanted any more. **They are hours or days late by now**: a reminder may be pointless, and an order may have been paid meanwhile. If the target does not check this itself, ask those who are responsible for it first. Leave the messages that are not wanted: they are deleted after 7 days.
 
 **1. Find the cause.** The error begins with a code:
 
@@ -62,25 +79,32 @@ echo "$failed" | jq -es 'length > 10'
 
 [Sinks](../guide/sinks.md#errors-of-deliveries) explains all codes. The admin console shows each delivery of a message.
 
-**2. Collect the messages.** Do this when the cause is removed. To choose only some, set `error` to the beginning of their error, such as `HTTP_503`, or `tag` to their `business_tag`. If you leave them empty, all failed messages of the last 24 hours are chosen. For older ones, change `from`, at most 7 days before `to`. The time range ends a minute in the future, so that a small difference between the clocks does not leave out any message.
+**2. Collect the messages.** Do this when the cause is removed. **Go through steps 2 to 4 once for each line that "How to confirm" has shown**, because step 3 only tests a single message. Set `error` to the beginning of the error in this line, such as `HTTP_503`, and `tag` to its `business_tag`, or to `-` if it has none. Only leave them empty if the causes of **all** lines are removed: all failed messages of the last 24 hours are chosen then.
+
+If messages in one line go to several targets, they cannot be told apart here. Check that all of these targets work. For older ones, change `from`, at most 7 days before `to`. The time range ends a minute in the future, so that a small difference between the clocks does not leave out any message.
 
 ```bash
+admin() {
+  curl -fsS --max-time 15 -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1$1"
+}
 error=
 tag=
 to=$((($(date +%s) + 60) * 1000))
 from=$((to - 86400000))
 ids=$(mktemp)
 cursor=
-while :; do
-  page=$(curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" \
-    "$DELAYMESH_ADMIN_URL/admin/v1/messages?status=failed&from=$from&to=$to&limit=100$cursor")
-  echo "$page" | jq -r --arg error "$error" --arg tag "$tag" '.items[]
-    | select((.last_error // "" | startswith($error)) and ($tag == "" or .business_tag == $tag))
-    | .message_id' >> "$ids"
-  cursor=$(echo "$page" | jq -r 'if .has_more then "&cursor=" + (.next_cursor | @uri) else "" end')
+while [ "$cursor" != end ]; do
+  page=$(admin "/messages?status=failed&from=$from&to=$to&limit=100$cursor") || page=
+  cursor=$(printf '%s' "$page" | jq -r 'if .has_more then "&cursor=" + (.next_cursor | @uri)
+    elif .has_more == false then "end" else empty end') || cursor=
   if [ -z "$cursor" ]; then break; fi
+  printf '%s' "$page" | jq -r --arg error "$error" --arg tag "$tag" '.items[]
+    | select((.last_error // "" | startswith($error)) and ($tag == "" or (.business_tag // "-") == $tag))
+    | .message_id' >> "$ids"
 done
+if [ -z "$cursor" ]; then echo 'A request has failed. Run this step again.'; fi
 echo "messages: $(($(wc -l < "$ids")))"
+[ "$cursor" = end ]
 ```
 
 If the number is 0, there is nothing to deliver again.
@@ -89,22 +113,30 @@ If the number is 0, there is nothing to deliver again.
 
 ```bash
 redeliver() {
-  curl -fsS "$DELAYMESH_ADMIN_URL/admin/v1/messages/redeliver" \
+  curl -fsS --max-time 35 "$DELAYMESH_ADMIN_URL/admin/v1/messages/redeliver" \
     -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" \
     -H 'Content-Type: application/json' -d "$1"
 }
 first=$(head -n 1 "$ids")
 redeliver "$(jq -nc --arg id "$first" '{message_ids: [$id]}')" | jq -c .
+result=
 for _ in $(seq 30); do
   sleep 2
-  message=$(curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" \
-    "$DELAYMESH_ADMIN_URL/admin/v1/messages/$first" | jq -c '.message')
-  if echo "$message" | jq -e '.status == "delivered" or .status == "failed"' > /dev/null; then break; fi
+  message=$(admin "/messages/$first") || message=
+  result=$(printf '%s' "$message" | jq -r '.message.status') || result=
+  if [ "$result" = delivered ] || [ "$result" = failed ]; then break; fi
 done
-echo "$message" | jq -e '{status, last_error}, .status == "delivered"'
+printf '%s' "$message" | jq -c '.message | {status, last_error}'
+case "$result" in
+  delivered) result=true ;;
+  failed) result=false ;;
+  *) result=unknown ;;
+esac
+echo "$result"
+[ "$result" = true ]
 ```
 
-**Continue only if this ends with `true`.** Otherwise, `last_error` shows that the cause is still there.
+**Continue only if this ends with `true`.** With `false`, `last_error` shows that the cause is still there. With `unknown`, the message has not ended within a minute, or a request has failed: look at it in the admin console.
 
 **4. Deliver the others again**, 100 at a time with a pause of a second. Make the pause longer if the target is weak.
 
@@ -112,7 +144,9 @@ echo "$message" | jq -e '{status, last_error}, .status == "delivered"'
 tail -n +2 "$ids" |
   jq -Rnc '[inputs] as $all | range(0; $all | length; 100) | {message_ids: $all[. : . + 100]}' |
   while read -r batch; do
-    redeliver "$batch" | jq -c '.results | group_by([.result, .error_code])[]
+    answer=$(redeliver "$batch") || answer=
+    if [ -z "$answer" ]; then echo 'No answer for up to 100 messages. Repeat steps 2 to 4.'; fi
+    printf '%s' "$answer" | jq -c '.results | group_by([.result, .error_code])[]
       | {result: .[0].result, error_code: .[0].error_code, count: length}'
     sleep 1
   done
@@ -126,21 +160,36 @@ Each message starts from the beginning, with all of its retries. If some were re
 ## How to confirm the recovery
 
 ```bash
+admin() {
+  curl -fsS --max-time 15 -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1$1"
+}
+hours=24
 to=$((($(date +%s) + 60) * 1000))
+deadline=$((SECONDS + 90))
+failed=$(mktemp)
 cursor=
-failed=0
-for _ in $(seq 100); do
-  page=$(curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" \
-    "$DELAYMESH_ADMIN_URL/admin/v1/messages?status=failed&from=$((to - 86400000))&to=$to&limit=100$cursor")
-  failed=$((failed + $(echo "$page" | jq '.items | length')))
-  cursor=$(echo "$page" | jq -r 'if .has_more then "&cursor=" + (.next_cursor | @uri) else "" end')
-  if [ -z "$cursor" ]; then break; fi
+result=
+while [ -z "$result" ] && [ "$cursor" != end ]; do
+  page=$(admin "/messages?status=failed&from=$((to - hours * 3600000))&to=$to&limit=100$cursor") || page=
+  cursor=$(printf '%s' "$page" | jq -r 'if .has_more then "&cursor=" + (.next_cursor | @uri)
+    elif .has_more == false then "end" else empty end') || cursor=
+  if [ -z "$cursor" ]; then result="a request has failed"; break; fi
+  printf '%s' "$page" | jq -c '.items[]' >> "$failed"
+  if [ "$SECONDS" -ge "$deadline" ] && [ "$cursor" != end ]; then result="stopped after 90 seconds"; fi
 done
-echo "failed: $failed"
-jq -ne --argjson failed "$failed" '$failed == 0'
+number=$(($(wc -l < "$failed")))
+rm "$failed"
+echo "failed: $number${result:+, not complete: $result}"
+if [ "$number" -gt 0 ]; then result=false
+elif [ -z "$result" ]; then result=true
+else result=unknown; fi
+echo "$result"
+[ "$result" = true ]
 ```
 
-`true`: no message of the last 24 hours is `failed`. If you had to leave some, the result stays `false`. Then check that the number does not grow.
+`true`: no message of the last 24 hours is `failed`. If you had to leave some, the result stays `false`. Then check that the number does not grow. If the failure began earlier, raise `hours`.
+
+`unknown`: **this is not a recovery.** A request has failed, or not all messages were examined.
 
 A message that fails again can need about 16 minutes for it. Repeat the check after that time.
 

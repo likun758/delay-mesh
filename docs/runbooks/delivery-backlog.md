@@ -20,32 +20,56 @@ If `DelayMeshRedisUnavailable` or `DelayMeshFrequentFailovers` fires too, begin 
 
 ## How to confirm
 
-This counts messages that were due between 30 seconds and one hour ago and have not ended yet. It examines up to 2,000 of them.
+This counts messages that were due between 30 seconds and 24 hours ago and have not ended yet. If the backlog can be older, set `hours` to up to 168, which are 7 days. It stops after 1,000 late messages, or after about 90 seconds.
 
 ```bash
-now=$(($(date +%s) * 1000))
-late=$(
-  for status in pending delivering; do
+admin() {
+  curl -fsS --max-time 15 -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1$1"
+}
+hours=24
+latest=$((($(date +%s) - 30) * 1000))
+deadline=$((SECONDS + 90))
+late=$(mktemp)
+examined=0
+result=
+while [ -z "$result" ] && [ "$examined" -lt "$hours" ]; do
+  to=$((latest - examined * 3600000))
+  for state in pending delivering; do
     cursor=
-    for _ in $(seq 10); do
-      page=$(curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" \
-        "$DELAYMESH_ADMIN_URL/admin/v1/messages?status=$status&from=$((now - 3600000))&to=$((now - 30000))&limit=100$cursor")
-      echo "$page" | jq -c '.items[]'
-      cursor=$(echo "$page" | jq -r 'if .has_more then "&cursor=" + (.next_cursor | @uri) else "" end')
-      if [ -z "$cursor" ]; then break; fi
+    while [ -z "$result" ] && [ "$cursor" != end ]; do
+      page=$(admin "/messages?status=$state&from=$((to - 3600000))&to=$to&limit=100$cursor") || page=
+      cursor=$(printf '%s' "$page" | jq -r 'if .has_more then "&cursor=" + (.next_cursor | @uri)
+        elif .has_more == false then "end" else empty end') || cursor=
+      if [ -z "$cursor" ]; then result=failed; break; fi
+      printf '%s' "$page" | jq -c '.items[]' >> "$late"
+      if [ $(($(wc -l < "$late"))) -ge 1000 ]; then result=many
+      elif [ "$SECONDS" -ge "$deadline" ]; then result=stopped; fi
     done
   done
-)
-echo "$late" | jq -rs --argjson now "$now" '
-  group_by([.sink_type, .business_tag, .status, .next_attempt_at > $now, .last_error])[]
+  if [ -z "$result" ]; then examined=$((examined + 1)); fi
+done
+number=$(($(wc -l < "$late")))
+jq -rs --argjson now "$(date +%s)" '
+  group_by([.sink_type, .business_tag, .status, .next_attempt_at > $now * 1000, .last_error])[]
   | "\(length)  \(.[0].sink_type)  \(.[0].business_tag // "-")  \(
       if .[0].status == "delivering" then "being delivered"
-      elif .[0].next_attempt_at > $now then "waits for a retry"
-      else "waits for its turn" end)  \(.[0].last_error // "-")"'
-echo "$late" | jq -es 'length > 20'
+      elif .[0].next_attempt_at > $now * 1000 then "waits for a retry"
+      else "waits for its turn" end)  \(.[0].last_error // "-")"' "$late"
+rm "$late"
+echo "late: $number, examined: $examined of $hours hours${result:+, not complete: $result}"
+if [ "$number" -gt 20 ]; then result=true
+elif [ -z "$result" ] && [ "$examined" -gt 0 ]; then result=false
+else result=unknown; fi
+echo "$result"
+[ "$result" = true ]
 ```
 
-`true`: more than 20 messages are late. The lines before show how many, with their sink, their `business_tag`, what they wait for, and their last error. If your cluster always has some retries, compare the number with a normal day.
+`true`: more than 20 messages are late. The lines before show the late messages that were found, by number, with their sink, their `business_tag`, what they wait for, and their last error. If your cluster always has some retries, compare the number with a normal day.
+
+`unknown`: at most 20 late messages were found, but not everything was examined. `not complete` tells why:
+
+- `failed`: a request has failed. Check the address and the token.
+- `stopped`: there are too many messages for 90 seconds. DelayMesh has no list of the late ones alone, so all messages of this time are read, the newest first. Set `hours` to the number of hours that were examined, if it is not 0. For the rest, use the metrics below: if `delaymesh_delivery_waiting` stays near 0 on **all** nodes, and the first deliveries are not late in Prometheus, there is no backlog except messages that wait for a retry.
 
 These are the deliveries on this node, by sink. Look at each node:
 
@@ -61,6 +85,12 @@ curl -fsS "$DELAYMESH_ADMIN_URL/metrics" |
 | Many wait for their turn, `delaymesh_delivery_inflight` is low, and the CPU of the nodes is busy | **The nodes have too little capacity** |
 
 The average duration of a delivery is `sum` divided by `count`, in seconds.
+
+This is how late the first deliveries begin, in seconds, 99 % of them, over all nodes:
+
+```promql
+histogram_quantile(0.99, sum by (le) (rate(delaymesh_delivery_lag_seconds_bucket[5m])))
+```
 
 ## What to do
 
@@ -88,23 +118,44 @@ A time wheel without a Leader delivers nothing, see [Frequent changes of the Lea
 ## How to confirm the recovery
 
 ```bash
-now=$(($(date +%s) * 1000))
-late=0
-for status in pending delivering; do
-  cursor=
-  for _ in $(seq 10); do
-    page=$(curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" \
-      "$DELAYMESH_ADMIN_URL/admin/v1/messages?status=$status&from=$((now - 3600000))&to=$((now - 30000))&limit=100$cursor")
-    late=$((late + $(echo "$page" | jq '.items | length')))
-    cursor=$(echo "$page" | jq -r 'if .has_more then "&cursor=" + (.next_cursor | @uri) else "" end')
-    if [ -z "$cursor" ]; then break; fi
+admin() {
+  curl -fsS --max-time 15 -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1$1"
+}
+hours=24
+latest=$((($(date +%s) - 30) * 1000))
+deadline=$((SECONDS + 90))
+late=$(mktemp)
+examined=0
+result=
+while [ -z "$result" ] && [ "$examined" -lt "$hours" ]; do
+  to=$((latest - examined * 3600000))
+  for state in pending delivering; do
+    cursor=
+    while [ -z "$result" ] && [ "$cursor" != end ]; do
+      page=$(admin "/messages?status=$state&from=$((to - 3600000))&to=$to&limit=100$cursor") || page=
+      cursor=$(printf '%s' "$page" | jq -r 'if .has_more then "&cursor=" + (.next_cursor | @uri)
+        elif .has_more == false then "end" else empty end') || cursor=
+      if [ -z "$cursor" ]; then result=failed; break; fi
+      printf '%s' "$page" | jq -c '.items[]' >> "$late"
+      if [ $(($(wc -l < "$late"))) -ge 1000 ]; then result=many
+      elif [ "$SECONDS" -ge "$deadline" ]; then result=stopped; fi
+    done
   done
+  if [ -z "$result" ]; then examined=$((examined + 1)); fi
 done
-echo "late: $late"
-jq -ne --argjson late "$late" '$late <= 20'
+number=$(($(wc -l < "$late")))
+rm "$late"
+echo "late: $number, examined: $examined of $hours hours${result:+, not complete: $result}"
+if [ "$number" -gt 20 ]; then result=false
+elif [ -z "$result" ] && [ "$examined" -gt 0 ]; then result=true
+else result=unknown; fi
+echo "$result"
+[ "$result" = true ]
 ```
 
-`true`: at most 20 messages are late. While it is `false`, repeat it every minute. The number has to get smaller. The last messages wait for their next retry, so this can take some minutes after the target has recovered.
+`true`: all messages of the last 24 hours were examined, and at most 20 are late. If the failure began earlier, raise `hours`. While it is `false`, repeat it every minute. The number has to get smaller. The last messages wait for their next retry, so this can take some minutes after the target has recovered.
+
+`unknown`: **this is not a recovery.** A request has failed, or there are too many messages for 90 seconds, see [How to confirm](#how-to-confirm). Then set `hours` lower, as long as it still covers the whole failure. If that is not possible, look at the two metrics there instead, and at the messages with the errors that you have seen in the admin console.
 
 Then check whether messages have failed for good meanwhile: [Many failures](many-failures.md).
 

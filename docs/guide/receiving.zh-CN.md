@@ -42,7 +42,7 @@
 
 如果处理失败，ID 会随事务回滚，下一次投递仍可成功。如果在事务之外先写入 ID、再处理业务，两步之间程序崩溃会丢失这条消息。
 
-- ID 的保留时间要长于失败消息可以重新投递的时间。`DELAYMESH_STATUS_RETENTION` 为默认的 7 天时，保留 8 天即可。
+- ID 的保留时间要长于失败消息可以重新投递的时间。`DELAYMESH_STATUS_RETENTION` 为默认的 7 天时，如果失败的消息最多重新投递一次，保留 8 天即可。每次再失败，都会重新计算 7 天，因此可能多次重新投递时，需要保留更久。
 - 还要检查操作是否仍然需要执行，例如订单是否仍未支付。
 - 没有携带 [`Idempotency-Key`](idempotency.zh-CN.md) 的两次提交是两条消息，ID 不同。
 
@@ -111,8 +111,14 @@ function handle(headers, body) {
     return 401;
   }
   if (!processed.has(id)) {
-    // Do the work here. If it fails, answer with 503, and do not remember the ID.
-    console.log(`processed ${id}`);
+    try {
+      // Do the work here.
+      console.log(`processed ${id}`);
+    } catch (error) {
+      // The ID is not remembered, so that the next delivery can succeed.
+      console.error(`failed ${id}`, error);
+      return 503;
+    }
     processed.add(id);
   }
   return 200;
@@ -137,6 +143,8 @@ createServer(async (request, response) => {
   response.writeHead(handle(request.headers, Buffer.concat(chunks))).end();
 }).listen(Number(PORT), () => console.log(`listening on port ${PORT}`));
 ```
+
+检查 ID 和处理业务之间，不能被同一条消息的第二次投递打断。这里的处理没有 `await`，因此满足这一点。如果你的处理是异步的，第二个请求可能在 `has` 和 `add` 之间到达，请改用[上文](#识别重复)的数据库表和事务。
 
 启动：
 

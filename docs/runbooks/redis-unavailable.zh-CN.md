@@ -27,8 +27,12 @@
 ## 怎样确认
 
 ```bash
-curl -sS "$DELAYMESH_ADMIN_URL/ready" | jq -c .
-curl -sS "$DELAYMESH_ADMIN_URL/ready" | jq -e 'any(.reasons[]?; . == "REDIS_UNAVAILABLE")'
+ready=$(curl -sS --max-time 10 "$DELAYMESH_ADMIN_URL/ready") || ready=
+printf '%s\n' "$ready"
+result=$(printf '%s' "$ready" | jq 'if .status == "ready" or .status == "not_ready"
+  then any(.reasons[]?; . == "REDIS_UNAVAILABLE") else empty end') || result=
+echo "${result:-unknown}"
+[ "$result" = true ]
 ```
 
 `true`：这个节点无法读取 Redis。请再检查其他节点。如果只有一个节点有问题，检查它的网络和 Redis 配置。
@@ -40,6 +44,8 @@ redis-cli -h redis.example.internal ping
 redis-cli -h redis.example.internal info memory | grep -E '^(used_memory_human|maxmemory_human|maxmemory_policy):'
 redis-cli -h redis.example.internal info replication
 ```
+
+`unknown`：节点没有正常响应，这不能说明 Redis 的状态。请检查地址，以及节点是否在运行。
 
 ## 处理步骤
 
@@ -68,7 +74,7 @@ curl -fsS "$DELAYMESH_ADMIN_URL/metrics" |
   awk '/^delaymesh_dependency_requests_total[{]/ && /dependency="redis"/'
 ```
 
-**3. 如果发生了主从切换**，或者 Redis 是从较早的数据启动的，请通知提交消息的应用：用**相同的 `Idempotency-Key`** 重新提交故障前最后几秒的消息。仍然存在的消息不会因此创建两次，见[幂等提交](../guide/idempotency.zh-CN.md)。
+**3. 如果发生了主从切换**，或者 Redis 是从较早的数据启动的，请通知提交消息的应用：用**相同的 `Idempotency-Key`** 重新提交故障前最后几秒的消息。如果 key 的记录还在，不会产生第二条消息。**如果恰好只丢失了这条记录，就会有两条 ID 不同的消息**：在 Redis Cluster 中，记录和消息可能位于不同的主节点。这时接收方需要根据内容识别重复，例如订单号。见[幂等提交](../guide/idempotency.zh-CN.md)。
 
 **4. 如果 Redis 的数据已经丢失，但有备份**，请停止全部节点，恢复备份，再启动节点。备份之后送达的消息会再次投递，备份之后提交的消息则已丢失。
 
@@ -78,19 +84,28 @@ curl -fsS "$DELAYMESH_ADMIN_URL/metrics" |
 
 ```bash
 failures() {
-  curl -fsS "$DELAYMESH_ADMIN_URL/metrics" |
-    awk '/^delaymesh_dependency_requests_total[{]/ && /dependency="redis"/ && /result="failure"/ { sum += $NF } END { print sum + 0 }'
+  curl -fsS --max-time 10 "$DELAYMESH_ADMIN_URL/metrics" |
+    awk '/^delaymesh_dependency_requests_total[{]/ && /dependency="redis"/ {
+        found = 1
+        if (/result="failure"/) sum += $NF
+      }
+      END { if (found) print sum + 0 }'
 }
-before=$(failures)
+before=$(failures) || before=
 sleep 10
-after=$(failures)
-status=$(curl -sS "$DELAYMESH_ADMIN_URL/ready" | jq -r '.status')
-echo "status: $status, failed requests before and after 10 seconds: $before, $after"
-jq -ne --arg status "$status" --arg before "$before" --arg after "$after" \
-  '$status == "ready" and $before != "" and $before == $after'
+after=$(failures) || after=
+ready=$(curl -sS --max-time 10 "$DELAYMESH_ADMIN_URL/ready" | jq -r '.status // empty') || ready=
+echo "status: ${ready:-unknown}, failed requests before and after 10 seconds: ${before:-unknown}, ${after:-unknown}"
+if [ -z "$ready" ] || [ -z "$before" ] || [ -z "$after" ]; then result=unknown
+elif [ "$ready" = ready ] && [ "$before" = "$after" ]; then result=true
+else result=false; fi
+echo "$result"
+[ "$result" = true ]
 ```
 
 `true`：这个节点可以读取 Redis，并且这段时间没有失败的请求。请再检查其他节点，并确认真实的提交能够成功：如果没有写入，就看不出内存已满。
+
+`unknown`：**这不代表已经恢复。** 节点没有响应，或者它的 `/metrics` 为空。
 
 接下来会集中投递大量已经到期的消息，用[投递积压](delivery-backlog.zh-CN.md)中的方法查看它们是否在减少。
 

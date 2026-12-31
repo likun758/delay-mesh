@@ -25,8 +25,12 @@ So there is no hurry for the messages, but there is no protection against a seco
 ## How to confirm
 
 ```bash
-curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" \
-  "$DELAYMESH_ADMIN_URL/admin/v1/cluster" | jq -e '.connected == false'
+admin() {
+  curl -fsS --max-time 15 -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1$1"
+}
+result=$(admin /cluster | jq 'if .connected == null then empty else .connected == false end') || result=
+echo "${result:-unknown}"
+[ "$result" = true ]
 ```
 
 `true`: this node has no connection to ETCD. Ask the other nodes as well:
@@ -40,6 +44,8 @@ etcdctl endpoint health
 etcdctl endpoint status --write-out=table
 etcdctl alarm list
 ```
+
+`unknown`: the node has not answered. This says nothing about ETCD. Check the address and the token, and ask another node.
 
 ## What to do
 
@@ -61,13 +67,15 @@ etcdctl alarm list
 **2. Wait until the nodes are connected again.** They do it by themselves within a few seconds. This waits up to 100 seconds:
 
 ```bash
+admin() {
+  curl -fsS --max-time 15 -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1$1"
+}
 for _ in $(seq 50); do
-  connected=$(curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" \
-    "$DELAYMESH_ADMIN_URL/admin/v1/cluster" | jq '.connected')
+  connected=$(admin /cluster | jq '.connected') || connected=
   if [ "$connected" = true ]; then break; fi
   sleep 2
 done
-echo "connected: $connected"
+echo "connected: ${connected:-unknown}"
 ```
 
 **3. Check that no node is missing.** All nodes register again within about 10 seconds. After that, others take over the time wheels of a missing one.
@@ -77,21 +85,37 @@ curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_UR
   jq -r '.nodes[] | "\(.node_id)  \(.status)  leads \(.leaders), follows \(.followers)"'
 ```
 
-**If the data of ETCD is lost, or was restored from a backup**, stop **all** nodes, let ETCD run, and start all nodes again. No message is lost: the first node restores the time wheels from Redis. The nodes must not keep running, because they remember a newer state than the one in ETCD. Nothing is delivered in between. If you had reduced the number of time wheels before, [do it again](scaling.md).
+**4. Check whether ETCD has lost data.** This is the case if a member was started with an empty data directory or from a backup while there was no majority of members with the old data. The log of the Controller also shows it: the time wheels that were missing in ETCD appear with this text, usually directly after the event `controller.elected`:
+
+```console
+grep 'missing in ETCD, but not in the storage' delaymesh.log
+```
+
+An older backup may contain all time wheels, so that this text does not appear. **If the data of ETCD is lost, or was restored from a backup**, stop **all** nodes, let ETCD run, and start all nodes again. No message is lost: the first node restores the time wheels from Redis. The nodes must not keep running, because they remember a newer state than the one in ETCD. Nothing is delivered in between. If you had reduced the number of time wheels before, [do it again](scaling.md).
 
 ## How to confirm the recovery
 
 ```bash
-cluster=$(curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1/cluster")
-wheels=$(curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1/timewheels")
-echo "$cluster" | jq -r '"connected: \(.connected), nodes: \(.nodes | length)"'
-echo "$wheels" | jq -r '"time wheels: \(.items | length), running: \([.items[] | select(.status == "running")] | length)"'
-jq -ne --argjson cluster "$cluster" --argjson wheels "$wheels" '
-  $cluster.connected and all($cluster.nodes[]; .status == "ready")
-  and ($wheels.items | length) > 0
-  and all($wheels.items[]; .status == "running" and .leader != null
-    and (.follower != null or ($cluster.nodes | length) == 1))'
+admin() {
+  curl -fsS --max-time 15 -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1$1"
+}
+cluster=$(admin /cluster) || cluster=
+wheels=$(admin /timewheels) || wheels=
+printf '%s' "$cluster" | jq -r '"connected: \(.connected), nodes: \(.nodes | length)"' || true
+printf '%s' "$wheels" | jq -r '"time wheels: \(.items | length), running: \([.items[] | select(.status == "running")] | length)"' || true
+result=
+if [ -n "$cluster" ] && [ -n "$wheels" ]; then
+  result=$(jq -n --argjson cluster "$cluster" --argjson wheels "$wheels" '
+    $cluster.connected and all($cluster.nodes[]; .status == "ready")
+    and ($wheels.items | length) > 0
+    and all($wheels.items[]; .status == "running" and .leader != null
+      and (.follower != null or ($cluster.nodes | length) == 1))') || result=
+fi
+echo "${result:-unknown}"
+[ "$result" = true ]
 ```
+
+`unknown`: **this is not a recovery.** A request has failed.
 
 `true`: the node is connected, all registered nodes are ready, and every time wheel has a Leader and a Follower. **Compare the number of nodes with the one you expect**: a node that is gone does not appear here. `false` directly after the recovery is normal, repeat it for a minute or two.
 

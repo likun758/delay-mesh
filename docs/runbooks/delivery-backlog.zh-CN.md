@@ -20,32 +20,56 @@
 
 ## 怎样确认
 
-以下命令统计在 30 秒 ~ 1 小时前到期、至今没有结束的消息，最多检查 2,000 条。
+以下命令统计在 30 秒 ~ 24 小时前到期、至今没有结束的消息。如果积压可能更早开始，调大 `hours`，最大 168，即 7 天。找到 1,000 条迟到的消息，或运行约 90 秒后，命令会停止。
 
 ```bash
-now=$(($(date +%s) * 1000))
-late=$(
-  for status in pending delivering; do
+admin() {
+  curl -fsS --max-time 15 -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1$1"
+}
+hours=24
+latest=$((($(date +%s) - 30) * 1000))
+deadline=$((SECONDS + 90))
+late=$(mktemp)
+examined=0
+result=
+while [ -z "$result" ] && [ "$examined" -lt "$hours" ]; do
+  to=$((latest - examined * 3600000))
+  for state in pending delivering; do
     cursor=
-    for _ in $(seq 10); do
-      page=$(curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" \
-        "$DELAYMESH_ADMIN_URL/admin/v1/messages?status=$status&from=$((now - 3600000))&to=$((now - 30000))&limit=100$cursor")
-      echo "$page" | jq -c '.items[]'
-      cursor=$(echo "$page" | jq -r 'if .has_more then "&cursor=" + (.next_cursor | @uri) else "" end')
-      if [ -z "$cursor" ]; then break; fi
+    while [ -z "$result" ] && [ "$cursor" != end ]; do
+      page=$(admin "/messages?status=$state&from=$((to - 3600000))&to=$to&limit=100$cursor") || page=
+      cursor=$(printf '%s' "$page" | jq -r 'if .has_more then "&cursor=" + (.next_cursor | @uri)
+        elif .has_more == false then "end" else empty end') || cursor=
+      if [ -z "$cursor" ]; then result=failed; break; fi
+      printf '%s' "$page" | jq -c '.items[]' >> "$late"
+      if [ $(($(wc -l < "$late"))) -ge 1000 ]; then result=many
+      elif [ "$SECONDS" -ge "$deadline" ]; then result=stopped; fi
     done
   done
-)
-echo "$late" | jq -rs --argjson now "$now" '
-  group_by([.sink_type, .business_tag, .status, .next_attempt_at > $now, .last_error])[]
+  if [ -z "$result" ]; then examined=$((examined + 1)); fi
+done
+number=$(($(wc -l < "$late")))
+jq -rs --argjson now "$(date +%s)" '
+  group_by([.sink_type, .business_tag, .status, .next_attempt_at > $now * 1000, .last_error])[]
   | "\(length)  \(.[0].sink_type)  \(.[0].business_tag // "-")  \(
       if .[0].status == "delivering" then "being delivered"
-      elif .[0].next_attempt_at > $now then "waits for a retry"
-      else "waits for its turn" end)  \(.[0].last_error // "-")"'
-echo "$late" | jq -es 'length > 20'
+      elif .[0].next_attempt_at > $now * 1000 then "waits for a retry"
+      else "waits for its turn" end)  \(.[0].last_error // "-")"' "$late"
+rm "$late"
+echo "late: $number, examined: $examined of $hours hours${result:+, not complete: $result}"
+if [ "$number" -gt 20 ]; then result=true
+elif [ -z "$result" ] && [ "$examined" -gt 0 ]; then result=false
+else result=unknown; fi
+echo "$result"
+[ "$result" = true ]
 ```
 
-`true`：迟到的消息超过 20 条。前面几行列出数量、Sink、`business_tag`、在等什么（being delivered：正在投递；waits for a retry：等待重试；waits for its turn：排队），以及最近的错误。如果你的集群平时就有一些重试，请与正常时的数量比较。
+`true`：迟到的消息超过 20 条。前面几行列出找到的迟到消息：数量、Sink、`business_tag`、在等什么（being delivered：正在投递；waits for a retry：等待重试；waits for its turn：排队），以及最近的错误。如果你的集群平时就有一些重试，请与正常时的数量比较。
+
+`unknown`：找到的迟到消息不超过 20 条，但没有检查完。`not complete` 说明原因：
+
+- `failed`：有请求失败，请检查地址和 Token。
+- `stopped`：消息太多，90 秒内没有检查完。DelayMesh 没有单独的迟到消息列表，只能从最新的开始，读取这段时间的所有消息。如果已经检查的小时数（examined）不是 0，请把 `hours` 设为它。其余的时间用下面的指标判断：如果**所有**节点的 `delaymesh_delivery_waiting` 都接近 0，并且 Prometheus 中首次投递没有迟到，那么除了等待重试的消息，没有积压。
 
 以下是这个节点上各种 Sink 的投递情况。请逐个节点查看：
 
@@ -61,6 +85,12 @@ curl -fsS "$DELAYMESH_ADMIN_URL/metrics" |
 | 大量消息在排队，`delaymesh_delivery_inflight` 很低，节点的 CPU 繁忙 | **节点的处理能力不足** |
 
 投递的平均耗时为 `sum` 除以 `count`，单位为秒。
+
+以下查询得到所有节点上 99% 的首次投递最多晚多少秒：
+
+```promql
+histogram_quantile(0.99, sum by (le) (rate(delaymesh_delivery_lag_seconds_bucket[5m])))
+```
 
 ## 处理步骤
 
@@ -88,23 +118,44 @@ curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_UR
 ## 怎样确认已经恢复
 
 ```bash
-now=$(($(date +%s) * 1000))
-late=0
-for status in pending delivering; do
-  cursor=
-  for _ in $(seq 10); do
-    page=$(curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" \
-      "$DELAYMESH_ADMIN_URL/admin/v1/messages?status=$status&from=$((now - 3600000))&to=$((now - 30000))&limit=100$cursor")
-    late=$((late + $(echo "$page" | jq '.items | length')))
-    cursor=$(echo "$page" | jq -r 'if .has_more then "&cursor=" + (.next_cursor | @uri) else "" end')
-    if [ -z "$cursor" ]; then break; fi
+admin() {
+  curl -fsS --max-time 15 -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1$1"
+}
+hours=24
+latest=$((($(date +%s) - 30) * 1000))
+deadline=$((SECONDS + 90))
+late=$(mktemp)
+examined=0
+result=
+while [ -z "$result" ] && [ "$examined" -lt "$hours" ]; do
+  to=$((latest - examined * 3600000))
+  for state in pending delivering; do
+    cursor=
+    while [ -z "$result" ] && [ "$cursor" != end ]; do
+      page=$(admin "/messages?status=$state&from=$((to - 3600000))&to=$to&limit=100$cursor") || page=
+      cursor=$(printf '%s' "$page" | jq -r 'if .has_more then "&cursor=" + (.next_cursor | @uri)
+        elif .has_more == false then "end" else empty end') || cursor=
+      if [ -z "$cursor" ]; then result=failed; break; fi
+      printf '%s' "$page" | jq -c '.items[]' >> "$late"
+      if [ $(($(wc -l < "$late"))) -ge 1000 ]; then result=many
+      elif [ "$SECONDS" -ge "$deadline" ]; then result=stopped; fi
+    done
   done
+  if [ -z "$result" ]; then examined=$((examined + 1)); fi
 done
-echo "late: $late"
-jq -ne --argjson late "$late" '$late <= 20'
+number=$(($(wc -l < "$late")))
+rm "$late"
+echo "late: $number, examined: $examined of $hours hours${result:+, not complete: $result}"
+if [ "$number" -gt 20 ]; then result=false
+elif [ -z "$result" ] && [ "$examined" -gt 0 ]; then result=true
+else result=unknown; fi
+echo "$result"
+[ "$result" = true ]
 ```
 
-`true`：迟到的消息不超过 20 条。结果为 `false` 时，每分钟重复一次，数量应当不断减少。最后一些消息要等到下一次重试，所以目标恢复后可能还需要几分钟。
+`true`：最近 24 小时的消息已全部检查，迟到的不超过 20 条。如果故障开始得更早，请调大 `hours`。结果为 `false` 时，每分钟重复一次，数量应当不断减少。最后一些消息要等到下一次重试，所以目标恢复后可能还需要几分钟。
+
+`unknown`：**这不代表已经恢复。** 可能是请求失败，或者消息太多、90 秒内没有检查完，见[怎样确认](#怎样确认)。这时可以调小 `hours`，但必须仍然覆盖整个故障期间。如果做不到，请改用那里的两项指标，并在管理台中查看出现过那些错误的消息。
 
 然后检查这段时间是否有消息最终失败：[大量投递失败](many-failures.zh-CN.md)。
 

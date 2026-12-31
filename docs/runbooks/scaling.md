@@ -63,9 +63,11 @@ Also check why there are so many messages. If deliveries fail or are late, their
 
 ### Remove nodes
 
-**1. Stop the nodes** one at a time, and wait after each one until all others are ready and every time wheel is `running`, see [Operations](../deploy/operations.md#remove-nodes).
+**1. Check that the remaining nodes can carry the whole load**, also if one of them fails: their CPU and memory, and the pending messages, see [Requirements](../deploy/requirements.md#estimate-the-capacity). Each node leads about four time wheels, with up to 500,000 pending messages each.
 
-**2. Compare the number of nodes** with the one that you want to keep. All of them have to be ready:
+**2. Stop the nodes** one at a time, and wait after each one until all others are ready and every time wheel is `running`, see [Operations](../deploy/operations.md#remove-nodes).
+
+**3. Compare the number of nodes** with the one that you want to keep. All of them have to be ready:
 
 ```bash
 nodes=$(curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1/cluster" |
@@ -75,16 +77,16 @@ echo "ready nodes: $nodes"
 
 **Only continue if this is the number of nodes that are to stay.** If one of them is just missing, wait for it.
 
-**3. Reduce the time wheels.** The answer contains those that accept no new messages from now on. If it is empty, there was nothing to do.
+**4. Reduce the time wheels.** The answer contains those that accept no new messages from now on. If it is empty, there was nothing to do.
 
 ```bash
-curl -fsS "$DELAYMESH_ADMIN_URL/admin/v1/timewheels/shrink" \
+curl -sS "$DELAYMESH_ADMIN_URL/admin/v1/timewheels/shrink" \
   -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" \
   -H 'Content-Type: application/json' \
-  -d "{\"node_count\": $nodes}" | jq -c .
+  -d "{\"node_count\": $nodes}" | jq -c 'if .tw_ids then . else ., error("the request was rejected") end'
 ```
 
-If the answer is an error with the code `NODE_COUNT_MISMATCH`, a node has come or gone meanwhile. Nothing has changed. Begin again with step 2.
+If the answer is an error with the code `NODE_COUNT_MISMATCH`, a node has come or gone meanwhile. Nothing has changed. Begin again with step 3.
 
 You can run this again at any time. If you add nodes later, retiring time wheels are used again before new ones are created.
 
@@ -107,20 +109,31 @@ curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_UR
 This waits up to a minute until all nodes are ready and every time wheel is running with a Leader and a Follower:
 
 ```bash
-for _ in $(seq 30); do
-  cluster=$(curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1/cluster")
-  wheels=$(curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1/timewheels")
-  stable=$(jq -n --argjson cluster "$cluster" --argjson wheels "$wheels" '
-    $cluster.connected and all($cluster.nodes[]; .status == "ready")
-    and all($wheels.items[]; .status == "running" and .leader != null
-      and (.follower != null or ($cluster.nodes | length) == 1))')
-  if [ "$stable" = true ]; then break; fi
-  sleep 2
+admin() {
+  curl -fsS --max-time 15 -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1$1"
+}
+deadline=$((SECONDS + 60))
+result=
+while [ "$result" != true ] && [ "$SECONDS" -lt "$deadline" ]; do
+  result=
+  cluster=$(admin /cluster) || cluster=
+  wheels=$(admin /timewheels) || wheels=
+  if [ -n "$cluster" ] && [ -n "$wheels" ]; then
+    result=$(jq -n --argjson cluster "$cluster" --argjson wheels "$wheels" '
+      $cluster.connected and all($cluster.nodes[]; .status == "ready")
+      and ($wheels.items | length) > 0
+      and all($wheels.items[]; .status == "running" and .leader != null
+        and (.follower != null or ($cluster.nodes | length) == 1))') || result=
+  fi
+  if [ "$result" != true ]; then sleep 2; fi
 done
-echo "$wheels" | jq -r --argjson cluster "$cluster" '"nodes: \($cluster.nodes | length)",
-  (.items | group_by(.lifecycle)[] | "\(.[0].lifecycle): \(length)")'
-jq -ne --argjson stable "$stable" '$stable'
+printf '%s' "$cluster" | jq -r '"nodes: \(.nodes | length)"' || true
+printf '%s' "$wheels" | jq -r '.items | group_by(.lifecycle)[] | "\(.[0].lifecycle): \(length)"' || true
+echo "${result:-unknown}"
+[ "$result" = true ]
 ```
+
+`unknown`: a request has failed. Check the address and the token.
 
 `true`: the cluster is stable. The number of `active` time wheels should be four for each node. After nodes have been added, it takes some minutes until all of them have time wheels.
 

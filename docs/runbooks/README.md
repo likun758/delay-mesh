@@ -44,7 +44,7 @@ export DELAYMESH_ADMIN_TOKEN=replace-with-an-admin-token
 | `DELAYMESH_URL` | The address of the business API, port 8080. Only the [guide](../guide/README.md) needs it |
 | `DELAYMESH_TOKEN` | A token of the business API. Only the guide needs it |
 
-- In each runbook, the commands under "How to confirm" and "How to confirm the recovery" end with `true` or `false`. `true` means that the failure is there, or that it is over.
+- In each runbook, the commands under "How to confirm" and "How to confirm the recovery" end with `true`, `false` or `unknown`. `true` means that the failure is there, or that it is over. **`unknown` means neither**: a request has failed, or not everything could be examined. The line before says what happened. Check the address and the token, or ask another node.
 - Run the commands of a section from top to bottom in the same terminal.
 - `/ready` and `/metrics` only tell about the node that you ask. If its answer does not fit what you see, ask the other nodes as well. Everything below `/admin/v1` is about the whole cluster.
 - In Kubernetes, see [how to reach the admin API](../deploy/kubernetes.md).

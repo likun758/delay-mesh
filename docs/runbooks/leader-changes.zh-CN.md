@@ -24,22 +24,32 @@
 每次更换 Leader，时间轮的 `epoch` 都会增大，在任何节点上都能看到。以下命令最多观察 90 秒，发现第一次变化就结束：
 
 ```bash
-leaders() {
-  curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1/timewheels" |
-    jq -r '.items[] | "time wheel \(.tw_id): epoch \(.epoch), Leader \(.leader // "none")"' | sort
+admin() {
+  curl -fsS --max-time 15 -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1$1"
 }
-before=$(leaders)
+leaders() {
+  admin /timewheels | jq -r '.items[] | "time wheel \(.tw_id): epoch \(.epoch), Leader \(.leader // "none")"' | sort
+}
+before=$(leaders) || before=
 after=$before
-for _ in $(seq 18); do
+failed=
+deadline=$((SECONDS + 90))
+while [ -n "$before" ] && [ "$before" = "$after" ] && [ "$SECONDS" -lt "$deadline" ]; do
   sleep 5
-  after=$(leaders)
-  if [ "$before" != "$after" ]; then break; fi
+  now=$(leaders) || now=
+  if [ -z "$now" ]; then failed=yes; else after=$now; fi
 done
 diff <(echo "$before") <(echo "$after") || true
-jq -ne --arg before "$before" --arg after "$after" '$before != $after'
+if [ "$before" != "$after" ]; then result=true
+elif [ -z "$before" ] || [ -n "$failed" ]; then result=unknown
+else result=false; fi
+echo "$result"
+[ "$result" = true ]
 ```
 
 `true`：有时间轮更换了 Leader，或 `epoch` 增大了。`<` 开头的行是之前的状态，`>` 开头的行是之后的状态。从中消失的节点就是要检查的节点。如果只看到一次变化，请几分钟后再执行一次，确认切换仍在继续。
+
+`unknown`：没有看到变化，但至少有一个请求失败。请检查地址和 Token，或换一个节点再试。
 
 切换的次数和原因只由 Controller（其中一个节点）记录。它的日志中也有每次切换前后的节点和原因。在 Prometheus 中请查询所有节点：
 
@@ -88,25 +98,35 @@ curl -fsS "$DELAYMESH_ADMIN_URL/metrics" |
 以下命令观察集群 90 秒，发现变化时提前结束：
 
 ```bash
-leaders() {
-  curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1/timewheels" |
-    jq -r '.items[] | "time wheel \(.tw_id): epoch \(.epoch), Leader \(.leader // "none"), \(.status)"' | sort
+admin() {
+  curl -fsS --max-time 15 -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1$1"
 }
-before=$(leaders)
+leaders() {
+  admin /timewheels | jq -r '.items[] | "time wheel \(.tw_id): epoch \(.epoch), Leader \(.leader // "none"), \(.status)"' | sort
+}
+before=$(leaders) || before=
 after=$before
-for _ in $(seq 18); do
+failed=
+deadline=$((SECONDS + 90))
+while [ -n "$before" ] && [ "$before" = "$after" ] && [ "$SECONDS" -lt "$deadline" ]; do
   sleep 5
-  after=$(leaders)
-  if [ "$before" != "$after" ]; then break; fi
+  now=$(leaders) || now=
+  if [ -z "$now" ]; then failed=yes; break; else after=$now; fi
 done
 diff <(echo "$before") <(echo "$after") || true
-curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1/cluster" |
-  jq -e --arg before "$before" --arg after "$after" '
-    $before != "" and $before == $after and ($before | contains("Leader none") | not)
-    and .connected and all(.nodes[]; .status == "ready")'
+cluster=$(admin /cluster | jq '.connected and all(.nodes[]; .status == "ready")') || cluster=
+echo "connected, and all nodes ready: ${cluster:-unknown}"
+if [ "$before" != "$after" ] || [ "$cluster" = false ]; then result=false
+elif [ -z "$before" ] || [ -n "$failed" ] || [ -z "$cluster" ]; then result=unknown
+elif printf '%s' "$before" | grep -q 'Leader none'; then result=false
+else result=true; fi
+echo "$result"
+[ "$result" = true ]
 ```
 
 `true`：Leader 没有变化，每个时间轮都有 Leader，所有已注册的节点都已就绪。请核对节点数量是否与预期一致。
+
+`unknown`：**这不代表已经恢复。** 有请求失败。
 
 节点恢复后，集群会先等待 30 秒，再把时间轮分给它，每次两个。在此之前结果为 `false`，请在几分钟内重复执行。
 

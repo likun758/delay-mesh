@@ -63,9 +63,11 @@ curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_UR
 
 ### 减少节点
 
-**1. 停止节点**，每次一个。每次停止后，等待其他节点全部就绪、每个时间轮的状态都是 `running`，见[运维](../deploy/operations.zh-CN.md#减少节点)。
+**1. 确认剩下的节点能承担全部负载**，并且其中一个故障时仍然足够：检查 CPU、内存和待投递的消息数，见[运行要求](../deploy/requirements.zh-CN.md#容量估算)。每个节点负责约 4 个时间轮，每个时间轮最多 50 万条待投递消息。
 
-**2. 核对节点数量**，确认与希望保留的数量一致。所有节点都必须就绪：
+**2. 停止节点**，每次一个。每次停止后，等待其他节点全部就绪、每个时间轮的状态都是 `running`，见[运维](../deploy/operations.zh-CN.md#减少节点)。
+
+**3. 核对节点数量**，确认与希望保留的数量一致。所有节点都必须就绪：
 
 ```bash
 nodes=$(curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1/cluster" |
@@ -75,16 +77,16 @@ echo "ready nodes: $nodes"
 
 **只有与希望保留的节点数量一致时才继续。** 如果只是有节点暂时缺席，请等它回来。
 
-**3. 减少时间轮。** 返回的时间轮从现在起不再接收新消息。如果为空，说明没有需要减少的时间轮。
+**4. 减少时间轮。** 返回的时间轮从现在起不再接收新消息。如果为空，说明没有需要减少的时间轮。
 
 ```bash
-curl -fsS "$DELAYMESH_ADMIN_URL/admin/v1/timewheels/shrink" \
+curl -sS "$DELAYMESH_ADMIN_URL/admin/v1/timewheels/shrink" \
   -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" \
   -H 'Content-Type: application/json' \
-  -d "{\"node_count\": $nodes}" | jq -c .
+  -d "{\"node_count\": $nodes}" | jq -c 'if .tw_ids then . else ., error("the request was rejected") end'
 ```
 
-如果返回错误码 `NODE_COUNT_MISMATCH`，说明期间有节点加入或离开，没有做任何修改。请从第 2 步重新开始。
+如果返回错误码 `NODE_COUNT_MISMATCH`，说明期间有节点加入或离开，没有做任何修改。请从第 3 步重新开始。
 
 这个操作可以随时重复。以后再增加节点时，会优先重新启用 `retiring` 的时间轮，然后才创建新的。
 
@@ -107,20 +109,31 @@ curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_UR
 以下命令最多等待一分钟，直到所有节点就绪，并且每个时间轮都在运行，有 Leader 和 Follower：
 
 ```bash
-for _ in $(seq 30); do
-  cluster=$(curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1/cluster")
-  wheels=$(curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1/timewheels")
-  stable=$(jq -n --argjson cluster "$cluster" --argjson wheels "$wheels" '
-    $cluster.connected and all($cluster.nodes[]; .status == "ready")
-    and all($wheels.items[]; .status == "running" and .leader != null
-      and (.follower != null or ($cluster.nodes | length) == 1))')
-  if [ "$stable" = true ]; then break; fi
-  sleep 2
+admin() {
+  curl -fsS --max-time 15 -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1$1"
+}
+deadline=$((SECONDS + 60))
+result=
+while [ "$result" != true ] && [ "$SECONDS" -lt "$deadline" ]; do
+  result=
+  cluster=$(admin /cluster) || cluster=
+  wheels=$(admin /timewheels) || wheels=
+  if [ -n "$cluster" ] && [ -n "$wheels" ]; then
+    result=$(jq -n --argjson cluster "$cluster" --argjson wheels "$wheels" '
+      $cluster.connected and all($cluster.nodes[]; .status == "ready")
+      and ($wheels.items | length) > 0
+      and all($wheels.items[]; .status == "running" and .leader != null
+        and (.follower != null or ($cluster.nodes | length) == 1))') || result=
+  fi
+  if [ "$result" != true ]; then sleep 2; fi
 done
-echo "$wheels" | jq -r --argjson cluster "$cluster" '"nodes: \($cluster.nodes | length)",
-  (.items | group_by(.lifecycle)[] | "\(.[0].lifecycle): \(length)")'
-jq -ne --argjson stable "$stable" '$stable'
+printf '%s' "$cluster" | jq -r '"nodes: \(.nodes | length)"' || true
+printf '%s' "$wheels" | jq -r '.items | group_by(.lifecycle)[] | "\(.[0].lifecycle): \(length)"' || true
+echo "${result:-unknown}"
+[ "$result" = true ]
 ```
+
+`unknown`：有请求失败，请检查地址和 Token。
 
 `true`：集群已经稳定。`active` 的时间轮应为每个节点 4 个。增加节点后，需要几分钟才能让所有节点都分到时间轮。
 

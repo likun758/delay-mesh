@@ -68,15 +68,22 @@ curl -sS -w '\nstatus %{http_code}\n' "$DELAYMESH_URL/api/v1/messages" \
 
 以下情况无法确定消息是否已经保存：没有响应、连接中断、返回 500，或返回 503 和 `STORAGE_UNAVAILABLE`。
 
-**携带了 key**：用相同的 key 和内容重复请求，直到返回 200 或 201。等待时间见 [API](api.zh-CN.md#何时重试请求)。`curl` 可以自动重试：
+**携带了 key**：用相同的 key 和内容重复请求，直到得到明确的结果：
+
+- 200 或 201：消息已经存在。
+- 400 ~ 499：停止重试，相同的请求不会成功。使用 `deliver_at` 时，`INVALID_DELIVER_AT` 也可能表示重试期间投递时间已过。这时 key 没有登记，说明之前的请求没有创建消息。请决定是否仍然需要这个操作，再用新的时间提交。（如果 DelayMesh 前面的网关返回 429，可以继续重试。）
+
+等待时间见 [API](api.zh-CN.md#何时重试请求)。`curl` 7.71 或更高版本可以自动重试，连接中断时也会重试：
 
 ```bash
-curl -fsS --retry 5 --retry-connrefused --max-time 15 "$DELAYMESH_URL/api/v1/messages" \
+curl -sS --retry 5 --retry-all-errors --max-time 15 "$DELAYMESH_URL/api/v1/messages" \
   -H "Authorization: Bearer $DELAYMESH_TOKEN" \
   -H 'Content-Type: application/json' \
   -H "Idempotency-Key: $key" \
   -d "$body" | jq .
 ```
+
+如果重试过，最后一个 JSON 对象才是结果。这里不要加 `-f`：它与 `--retry-all-errors` 一起使用时，`curl` 对 400 ~ 499 也会重试。
 
 如果就此放弃，消息仍有可能被投递。不希望这样时，用相同的 key 再提交一次，取得 `message_id` 后取消它。
 

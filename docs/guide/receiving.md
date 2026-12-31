@@ -42,7 +42,7 @@ The reliable way is a table in your database with the ID as its unique key:
 
 If the work fails, the ID disappears with the transaction, and the next delivery can succeed. If you wrote the ID before the work and outside of the transaction, a crash in between would lose the message.
 
-- Keep the IDs for longer than failed messages can be delivered again. With the default of 7 days for `DELAYMESH_STATUS_RETENTION`, 8 days are enough.
+- Keep the IDs for longer than failed messages can be delivered again. With the default of 7 days for `DELAYMESH_STATUS_RETENTION`, 8 days are enough if a failed message is delivered again at most once. Each time it fails again, another 7 days begin, so keep the IDs longer if this can happen repeatedly.
 - Also check whether the action is still wanted, for example whether the order is still unpaid.
 - Two submissions without an [`Idempotency-Key`](idempotency.md) are two messages with different IDs.
 
@@ -111,8 +111,14 @@ function handle(headers, body) {
     return 401;
   }
   if (!processed.has(id)) {
-    // Do the work here. If it fails, answer with 503, and do not remember the ID.
-    console.log(`processed ${id}`);
+    try {
+      // Do the work here.
+      console.log(`processed ${id}`);
+    } catch (error) {
+      // The ID is not remembered, so that the next delivery can succeed.
+      console.error(`failed ${id}`, error);
+      return 503;
+    }
     processed.add(id);
   }
   return 200;
@@ -137,6 +143,8 @@ createServer(async (request, response) => {
   response.writeHead(handle(request.headers, Buffer.concat(chunks))).end();
 }).listen(Number(PORT), () => console.log(`listening on port ${PORT}`));
 ```
+
+The check and the work must not be interrupted by a second delivery of the same message. This is the case here because the work has no `await`. If yours is asynchronous, a second request can arrive between `has` and `add`: use the table and the transaction from [above](#recognize-repetitions).
 
 Start it:
 

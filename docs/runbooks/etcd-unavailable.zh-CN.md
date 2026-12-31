@@ -25,8 +25,12 @@
 ## 怎样确认
 
 ```bash
-curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" \
-  "$DELAYMESH_ADMIN_URL/admin/v1/cluster" | jq -e '.connected == false'
+admin() {
+  curl -fsS --max-time 15 -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1$1"
+}
+result=$(admin /cluster | jq 'if .connected == null then empty else .connected == false end') || result=
+echo "${result:-unknown}"
+[ "$result" = true ]
 ```
 
 `true`：这个节点没有连接到 ETCD。请再检查其他节点：
@@ -40,6 +44,8 @@ etcdctl endpoint health
 etcdctl endpoint status --write-out=table
 etcdctl alarm list
 ```
+
+`unknown`：节点没有正常响应，这不能说明 ETCD 的状态。请检查地址和 Token，或换一个节点再试。
 
 ## 处理步骤
 
@@ -61,13 +67,15 @@ etcdctl alarm list
 **2. 等待节点重新连接。** 节点会在几秒内自动连接。以下命令最多等待 100 秒：
 
 ```bash
+admin() {
+  curl -fsS --max-time 15 -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1$1"
+}
 for _ in $(seq 50); do
-  connected=$(curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" \
-    "$DELAYMESH_ADMIN_URL/admin/v1/cluster" | jq '.connected')
+  connected=$(admin /cluster | jq '.connected') || connected=
   if [ "$connected" = true ]; then break; fi
   sleep 2
 done
-echo "connected: $connected"
+echo "connected: ${connected:-unknown}"
 ```
 
 **3. 检查是否缺少节点。** 所有节点约 10 秒内重新注册。之后，仍未出现的节点的时间轮由其他节点接管。
@@ -77,21 +85,37 @@ curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_UR
   jq -r '.nodes[] | "\(.node_id)  \(.status)  leads \(.leaders), follows \(.followers)"'
 ```
 
-**如果 ETCD 的数据已经丢失，或是从备份恢复的**，请停止**全部**节点，让 ETCD 运行起来，再启动全部节点。消息不会丢失：第一个启动的节点会根据 Redis 恢复时间轮。不能让节点一直运行，因为它们记住的状态比 ETCD 中的更新。节点停止期间不会投递消息。如果之前减少过时间轮，需要[再执行一次](scaling.zh-CN.md)。
+**4. 检查 ETCD 是否丢失了数据。** 如果在没有多数成员保有原来数据的情况下，用空的数据目录或备份启动了成员，就丢失了数据。Controller 的日志也能说明这一点：ETCD 中缺少的时间轮会带有以下文字，通常紧跟在事件 `controller.elected` 之后：
+
+```console
+grep 'missing in ETCD, but not in the storage' delaymesh.log
+```
+
+较早的备份可能包含全部时间轮，这时不会出现这段文字。**如果 ETCD 的数据已经丢失，或是从备份恢复的**，请停止**全部**节点，让 ETCD 运行起来，再启动全部节点。消息不会丢失：第一个启动的节点会根据 Redis 恢复时间轮。不能让节点一直运行，因为它们记住的状态比 ETCD 中的更新。节点停止期间不会投递消息。如果之前减少过时间轮，需要[再执行一次](scaling.zh-CN.md)。
 
 ## 怎样确认已经恢复
 
 ```bash
-cluster=$(curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1/cluster")
-wheels=$(curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1/timewheels")
-echo "$cluster" | jq -r '"connected: \(.connected), nodes: \(.nodes | length)"'
-echo "$wheels" | jq -r '"time wheels: \(.items | length), running: \([.items[] | select(.status == "running")] | length)"'
-jq -ne --argjson cluster "$cluster" --argjson wheels "$wheels" '
-  $cluster.connected and all($cluster.nodes[]; .status == "ready")
-  and ($wheels.items | length) > 0
-  and all($wheels.items[]; .status == "running" and .leader != null
-    and (.follower != null or ($cluster.nodes | length) == 1))'
+admin() {
+  curl -fsS --max-time 15 -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1$1"
+}
+cluster=$(admin /cluster) || cluster=
+wheels=$(admin /timewheels) || wheels=
+printf '%s' "$cluster" | jq -r '"connected: \(.connected), nodes: \(.nodes | length)"' || true
+printf '%s' "$wheels" | jq -r '"time wheels: \(.items | length), running: \([.items[] | select(.status == "running")] | length)"' || true
+result=
+if [ -n "$cluster" ] && [ -n "$wheels" ]; then
+  result=$(jq -n --argjson cluster "$cluster" --argjson wheels "$wheels" '
+    $cluster.connected and all($cluster.nodes[]; .status == "ready")
+    and ($wheels.items | length) > 0
+    and all($wheels.items[]; .status == "running" and .leader != null
+      and (.follower != null or ($cluster.nodes | length) == 1))') || result=
+fi
+echo "${result:-unknown}"
+[ "$result" = true ]
 ```
+
+`unknown`：**这不代表已经恢复。** 有请求失败。
 
 `true`：节点已连接到 ETCD，所有已注册的节点都已就绪，每个时间轮都有 Leader 和 Follower。**请核对节点数量是否与预期一致**：已经离开的节点不会出现在这里。刚恢复时结果为 `false` 是正常的，请在一两分钟内重复执行。
 

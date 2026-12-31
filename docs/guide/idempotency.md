@@ -68,15 +68,22 @@ curl -sS -w '\nstatus %{http_code}\n' "$DELAYMESH_URL/api/v1/messages" \
 
 This is the case if there is no answer, the connection is lost, or the answer is 500 or 503 with the code `STORAGE_UNAVAILABLE`.
 
-**With a key**: repeat the request with the same key and the same content until you get 200 or 201. The pauses are described in [API](api.md#when-to-repeat-a-request). `curl` can do it by itself:
+**With a key**: repeat the request with the same key and the same content until you get a clear answer:
+
+- 200 or 201: the message exists.
+- 400 to 499: stop, the same request will not succeed. With `deliver_at`, `INVALID_DELIVER_AT` can also mean that the time has passed meanwhile. The key is not registered then, so no message was created by the attempts before. Decide whether you still want the action, and submit it with a new time. (If a gateway in front of DelayMesh answers with 429, repeat it.)
+
+The pauses are described in [API](api.md#when-to-repeat-a-request). `curl` 7.71 or newer can do it by itself, also after a lost connection:
 
 ```bash
-curl -fsS --retry 5 --retry-connrefused --max-time 15 "$DELAYMESH_URL/api/v1/messages" \
+curl -sS --retry 5 --retry-all-errors --max-time 15 "$DELAYMESH_URL/api/v1/messages" \
   -H "Authorization: Bearer $DELAYMESH_TOKEN" \
   -H 'Content-Type: application/json' \
   -H "Idempotency-Key: $key" \
   -d "$body" | jq .
 ```
+
+If there were several attempts, the last object is the result. Do not add `-f` here: together with `--retry-all-errors`, `curl` would also repeat answers from 400 to 499.
 
 If you give up instead, the message may be delivered. If you do not want that, submit it once more with the same key to get its `message_id`, and cancel it.
 

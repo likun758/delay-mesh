@@ -145,10 +145,22 @@ install -d -m 755 /opt/delaymesh/plugins/example
 install -m 644 target/example-sink.jar /opt/delaymesh/plugins/example/
 ```
 
-Set the directory in `conf/application.yml` or in the environment. The user of the node must be allowed to write to it:
+Create the directory for the files. The user of the node must be allowed to write to it:
+
+```console
+install -d -o delaymesh -g delaymesh -m 750 /var/lib/delaymesh-example
+```
+
+Set it in `conf/application.yml` or in the environment:
 
 ```yaml
 DELAYMESH_SINK_EXAMPLE_DIRECTORY: "/var/lib/delaymesh-example"
+```
+
+With systemd as described in [Hosts](../deploy/host.md#run-with-systemd), the whole file system is read-only for the node. Allow this directory in `/etc/systemd/system/delaymesh.service`, below `[Service]`, and run `systemctl daemon-reload`:
+
+```text
+ReadWritePaths=/var/lib/delaymesh-example
 ```
 
 Then restart the nodes [one after the other](../deploy/operations.md). The log of a node contains `Available sinks` with the type `example`. If the node ends instead, the log names the plugin and the reason. For containers, see [Kubernetes](../deploy/kubernetes.md#add-a-plugin).

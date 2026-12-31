@@ -24,22 +24,32 @@ These changes are normal, and end after a few minutes: after the start or the en
 The `epoch` of a time wheel grows with every change of its Leader, and each node shows it. This watches it for up to 90 seconds, and ends with the first change:
 
 ```bash
-leaders() {
-  curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1/timewheels" |
-    jq -r '.items[] | "time wheel \(.tw_id): epoch \(.epoch), Leader \(.leader // "none")"' | sort
+admin() {
+  curl -fsS --max-time 15 -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1$1"
 }
-before=$(leaders)
+leaders() {
+  admin /timewheels | jq -r '.items[] | "time wheel \(.tw_id): epoch \(.epoch), Leader \(.leader // "none")"' | sort
+}
+before=$(leaders) || before=
 after=$before
-for _ in $(seq 18); do
+failed=
+deadline=$((SECONDS + 90))
+while [ -n "$before" ] && [ "$before" = "$after" ] && [ "$SECONDS" -lt "$deadline" ]; do
   sleep 5
-  after=$(leaders)
-  if [ "$before" != "$after" ]; then break; fi
+  now=$(leaders) || now=
+  if [ -z "$now" ]; then failed=yes; else after=$now; fi
 done
 diff <(echo "$before") <(echo "$after") || true
-jq -ne --arg before "$before" --arg after "$after" '$before != $after'
+if [ "$before" != "$after" ]; then result=true
+elif [ -z "$before" ] || [ -n "$failed" ]; then result=unknown
+else result=false; fi
+echo "$result"
+[ "$result" = true ]
 ```
 
 `true`: time wheels have a new Leader or a new `epoch`. The lines with `<` show the state before, those with `>` the state after. The node that disappears from them is the one to look at. If you see a change once, run it again after a few minutes to be sure that it goes on.
+
+`unknown`: no change was seen, but at least one request has failed. Check the address and the token, or ask another node.
 
 How often it happened, and why, is only counted by the Controller, one of the nodes. The log of the Controller also names both nodes and the reason for each change. In Prometheus, ask for all nodes:
 
@@ -88,25 +98,35 @@ curl -fsS "$DELAYMESH_ADMIN_URL/metrics" |
 This watches the cluster for 90 seconds, and ends earlier if something changes:
 
 ```bash
-leaders() {
-  curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1/timewheels" |
-    jq -r '.items[] | "time wheel \(.tw_id): epoch \(.epoch), Leader \(.leader // "none"), \(.status)"' | sort
+admin() {
+  curl -fsS --max-time 15 -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1$1"
 }
-before=$(leaders)
+leaders() {
+  admin /timewheels | jq -r '.items[] | "time wheel \(.tw_id): epoch \(.epoch), Leader \(.leader // "none"), \(.status)"' | sort
+}
+before=$(leaders) || before=
 after=$before
-for _ in $(seq 18); do
+failed=
+deadline=$((SECONDS + 90))
+while [ -n "$before" ] && [ "$before" = "$after" ] && [ "$SECONDS" -lt "$deadline" ]; do
   sleep 5
-  after=$(leaders)
-  if [ "$before" != "$after" ]; then break; fi
+  now=$(leaders) || now=
+  if [ -z "$now" ]; then failed=yes; break; else after=$now; fi
 done
 diff <(echo "$before") <(echo "$after") || true
-curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1/cluster" |
-  jq -e --arg before "$before" --arg after "$after" '
-    $before != "" and $before == $after and ($before | contains("Leader none") | not)
-    and .connected and all(.nodes[]; .status == "ready")'
+cluster=$(admin /cluster | jq '.connected and all(.nodes[]; .status == "ready")') || cluster=
+echo "connected, and all nodes ready: ${cluster:-unknown}"
+if [ "$before" != "$after" ] || [ "$cluster" = false ]; then result=false
+elif [ -z "$before" ] || [ -n "$failed" ] || [ -z "$cluster" ]; then result=unknown
+elif printf '%s' "$before" | grep -q 'Leader none'; then result=false
+else result=true; fi
+echo "$result"
+[ "$result" = true ]
 ```
 
 `true`: no Leader has changed, every time wheel has one, and all registered nodes are ready. Compare the number of nodes with the one you expect.
+
+`unknown`: **this is not a recovery.** A request has failed.
 
 When a node has come back, the cluster waits 30 seconds and then gives it time wheels again, two at a time. The result is `false` until this has ended, so repeat it for some minutes.
 

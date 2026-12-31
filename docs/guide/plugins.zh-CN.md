@@ -145,10 +145,22 @@ install -d -m 755 /opt/delaymesh/plugins/example
 install -m 644 target/example-sink.jar /opt/delaymesh/plugins/example/
 ```
 
-在 `conf/application.yml` 或环境变量中设置目录，运行节点的用户必须有写入权限：
+创建存放文件的目录，运行节点的用户必须有写入权限：
+
+```console
+install -d -o delaymesh -g delaymesh -m 750 /var/lib/delaymesh-example
+```
+
+在 `conf/application.yml` 或环境变量中设置这个目录：
 
 ```yaml
 DELAYMESH_SINK_EXAMPLE_DIRECTORY: "/var/lib/delaymesh-example"
+```
+
+按[主机部署](../deploy/host.zh-CN.md#用-systemd-运行)使用 systemd 时，整个文件系统对节点都是只读的。请在 `/etc/systemd/system/delaymesh.service` 的 `[Service]` 下允许写入这个目录，并执行 `systemctl daemon-reload`：
+
+```text
+ReadWritePaths=/var/lib/delaymesh-example
 ```
 
 然后[逐个重启节点](../deploy/operations.zh-CN.md)。节点的日志中有 `Available sinks`，其中应包含类型 `example`。如果节点退出，日志会说明是哪个插件、什么原因。容器环境见 [Kubernetes 部署](../deploy/kubernetes.zh-CN.md#添加插件)。

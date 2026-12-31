@@ -18,26 +18,42 @@
 
 ## 怎样确认
 
-以下命令统计最近 24 小时内到期的失败消息，最多 10,000 条，按 Sink、`business_tag` 和错误分组：
+以下命令统计最近 24 小时内到期的失败消息，按 Sink、`business_tag` 和错误分组。需要更早的消息时，调大 `hours`，最大 168，即 7 天。运行约 90 秒后，命令会停止。
 
 ```bash
+admin() {
+  curl -fsS --max-time 15 -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1$1"
+}
+hours=24
 to=$((($(date +%s) + 60) * 1000))
-failed=$(
-  cursor=
-  for _ in $(seq 100); do
-    page=$(curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" \
-      "$DELAYMESH_ADMIN_URL/admin/v1/messages?status=failed&from=$((to - 86400000))&to=$to&limit=100$cursor")
-    echo "$page" | jq -c '.items[]'
-    cursor=$(echo "$page" | jq -r 'if .has_more then "&cursor=" + (.next_cursor | @uri) else "" end')
-    if [ -z "$cursor" ]; then break; fi
-  done
-)
-echo "$failed" | jq -rs 'group_by([.sink_type, .business_tag, .last_error])[]
-  | "\(length)  \(.[0].sink_type)  \(.[0].business_tag // "-")  \(.[0].last_error)  for example \(.[0].message_id)"'
-echo "$failed" | jq -es 'length > 10'
+deadline=$((SECONDS + 90))
+failed=$(mktemp)
+cursor=
+result=
+while [ -z "$result" ] && [ "$cursor" != end ]; do
+  page=$(admin "/messages?status=failed&from=$((to - hours * 3600000))&to=$to&limit=100$cursor") || page=
+  cursor=$(printf '%s' "$page" | jq -r 'if .has_more then "&cursor=" + (.next_cursor | @uri)
+    elif .has_more == false then "end" else empty end') || cursor=
+  if [ -z "$cursor" ]; then result="a request has failed"; break; fi
+  printf '%s' "$page" | jq -c '.items[]' >> "$failed"
+  if [ "$SECONDS" -ge "$deadline" ] && [ "$cursor" != end ]; then result="stopped after 90 seconds"; fi
+done
+number=$(($(wc -l < "$failed")))
+jq -rs 'group_by([.sink_type, .business_tag, .last_error])[]
+  | "\(length)  \(.[0].sink_type)  \(.[0].business_tag // "-")  \(.[0].last_error)
+      due \(map(.deliver_at) | min / 1000 | floor | todate) to \(map(.deliver_at) | max / 1000 | floor | todate), for example \(.[0].message_id)"' "$failed"
+rm "$failed"
+echo "failed: $number${result:+, not complete: $result}"
+if [ "$number" -gt 10 ]; then result=true
+elif [ -z "$result" ]; then result=false
+else result=unknown; fi
+echo "$result"
+[ "$result" = true ]
 ```
 
-`true`：失败的消息超过 10 条。前面几行列出各种错误，并各给出一条消息的 ID。
+`true`：失败的消息超过 10 条。前面几行列出各种错误、这些消息的到期时间，以及其中一条的 ID。`-` 表示消息没有 `business_tag`。
+
+`unknown`：有请求失败，或者没有检查完全部消息，而找到的不超过 10 条。请检查地址和 Token，或调小 `hours`。
 
 ## 处理步骤
 
@@ -46,6 +62,7 @@ echo "$failed" | jq -es 'length > 10'
 - 原因消除之前，不要重新投递。消息会再次失败，目标还会收到更多请求。
 - 不要把它们作为新消息重新提交。新消息的 ID 不同，目标无法识别已经处理过的消息。
 - 不要拖得太久。7 天后，这些消息就不存在了。
+- 不要重新投递已经不需要的消息。**它们此时已经迟到几小时甚至几天**：提醒可能已经没有意义，订单也可能已经支付。如果目标自己不检查这一点，请先与业务负责人确认。不需要的消息保留不动即可，7 天后会删除。
 
 **1. 找到原因。** 错误以错误码开头：
 
@@ -62,25 +79,34 @@ echo "$failed" | jq -es 'length > 10'
 
 全部错误码见 [Sink](../guide/sinks.zh-CN.md#投递错误)。管理台显示每条消息的投递记录。
 
-**2. 收集消息。** 请在原因消除之后执行。只处理一部分时，把 `error` 设为错误的开头，例如 `HTTP_503`，或把 `tag` 设为消息的 `business_tag`。两者都留空时，选择最近 24 小时的全部失败消息。处理更早的消息时修改 `from`，最多比 `to` 早 7 天。时间范围的终点在一分钟之后，这样即使时钟略有偏差，也不会漏掉消息。
+**2. 收集消息。** 请在原因消除之后执行。**“怎样确认”列出了几行，就把第 2 ~ 4 步执行几遍，每遍只处理一行**，因为第 3 步只测试一条消息。把 `error` 设为这一行错误的开头，例如 `HTTP_503`；把 `tag` 设为这一行的 `business_tag`，没有时设为 `-`。只有**所有**行的原因都已消除，才能两者都留空，这时会选择最近 24 小时的全部失败消息。
+
+如果同一行的消息发往多个目标，这里无法区分它们，请确认这些目标都已恢复。
+
+处理更早的消息时修改 `from`，最多比 `to` 早 7 天。时间范围的终点在一分钟之后，这样即使时钟略有偏差，也不会漏掉消息。
 
 ```bash
+admin() {
+  curl -fsS --max-time 15 -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1$1"
+}
 error=
 tag=
 to=$((($(date +%s) + 60) * 1000))
 from=$((to - 86400000))
 ids=$(mktemp)
 cursor=
-while :; do
-  page=$(curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" \
-    "$DELAYMESH_ADMIN_URL/admin/v1/messages?status=failed&from=$from&to=$to&limit=100$cursor")
-  echo "$page" | jq -r --arg error "$error" --arg tag "$tag" '.items[]
-    | select((.last_error // "" | startswith($error)) and ($tag == "" or .business_tag == $tag))
-    | .message_id' >> "$ids"
-  cursor=$(echo "$page" | jq -r 'if .has_more then "&cursor=" + (.next_cursor | @uri) else "" end')
+while [ "$cursor" != end ]; do
+  page=$(admin "/messages?status=failed&from=$from&to=$to&limit=100$cursor") || page=
+  cursor=$(printf '%s' "$page" | jq -r 'if .has_more then "&cursor=" + (.next_cursor | @uri)
+    elif .has_more == false then "end" else empty end') || cursor=
   if [ -z "$cursor" ]; then break; fi
+  printf '%s' "$page" | jq -r --arg error "$error" --arg tag "$tag" '.items[]
+    | select((.last_error // "" | startswith($error)) and ($tag == "" or (.business_tag // "-") == $tag))
+    | .message_id' >> "$ids"
 done
+if [ -z "$cursor" ]; then echo 'A request has failed. Run this step again.'; fi
 echo "messages: $(($(wc -l < "$ids")))"
+[ "$cursor" = end ]
 ```
 
 如果数量为 0，说明没有需要重新投递的消息。
@@ -89,22 +115,30 @@ echo "messages: $(($(wc -l < "$ids")))"
 
 ```bash
 redeliver() {
-  curl -fsS "$DELAYMESH_ADMIN_URL/admin/v1/messages/redeliver" \
+  curl -fsS --max-time 35 "$DELAYMESH_ADMIN_URL/admin/v1/messages/redeliver" \
     -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" \
     -H 'Content-Type: application/json' -d "$1"
 }
 first=$(head -n 1 "$ids")
 redeliver "$(jq -nc --arg id "$first" '{message_ids: [$id]}')" | jq -c .
+result=
 for _ in $(seq 30); do
   sleep 2
-  message=$(curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" \
-    "$DELAYMESH_ADMIN_URL/admin/v1/messages/$first" | jq -c '.message')
-  if echo "$message" | jq -e '.status == "delivered" or .status == "failed"' > /dev/null; then break; fi
+  message=$(admin "/messages/$first") || message=
+  result=$(printf '%s' "$message" | jq -r '.message.status') || result=
+  if [ "$result" = delivered ] || [ "$result" = failed ]; then break; fi
 done
-echo "$message" | jq -e '{status, last_error}, .status == "delivered"'
+printf '%s' "$message" | jq -c '.message | {status, last_error}'
+case "$result" in
+  delivered) result=true ;;
+  failed) result=false ;;
+  *) result=unknown ;;
+esac
+echo "$result"
+[ "$result" = true ]
 ```
 
-**只有最后输出 `true` 时才继续。** 否则说明原因还没有消除，见 `last_error`。
+**只有最后输出 `true` 时才继续。** 输出 `false` 说明原因还没有消除，见 `last_error`。输出 `unknown` 说明消息在一分钟内没有结束，或者有请求失败，请在管理台中查看这条消息。
 
 **4. 重新投递其余的消息**，每次 100 条，间隔一秒。目标的处理能力较弱时，请加长间隔。
 
@@ -112,7 +146,9 @@ echo "$message" | jq -e '{status, last_error}, .status == "delivered"'
 tail -n +2 "$ids" |
   jq -Rnc '[inputs] as $all | range(0; $all | length; 100) | {message_ids: $all[. : . + 100]}' |
   while read -r batch; do
-    redeliver "$batch" | jq -c '.results | group_by([.result, .error_code])[]
+    answer=$(redeliver "$batch") || answer=
+    if [ -z "$answer" ]; then echo 'No answer for up to 100 messages. Repeat steps 2 to 4.'; fi
+    printf '%s' "$answer" | jq -c '.results | group_by([.result, .error_code])[]
       | {result: .[0].result, error_code: .[0].error_code, count: length}'
     sleep 1
   done
@@ -126,21 +162,36 @@ rm "$ids"
 ## 怎样确认已经恢复
 
 ```bash
+admin() {
+  curl -fsS --max-time 15 -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" "$DELAYMESH_ADMIN_URL/admin/v1$1"
+}
+hours=24
 to=$((($(date +%s) + 60) * 1000))
+deadline=$((SECONDS + 90))
+failed=$(mktemp)
 cursor=
-failed=0
-for _ in $(seq 100); do
-  page=$(curl -fsS -H "Authorization: Bearer $DELAYMESH_ADMIN_TOKEN" \
-    "$DELAYMESH_ADMIN_URL/admin/v1/messages?status=failed&from=$((to - 86400000))&to=$to&limit=100$cursor")
-  failed=$((failed + $(echo "$page" | jq '.items | length')))
-  cursor=$(echo "$page" | jq -r 'if .has_more then "&cursor=" + (.next_cursor | @uri) else "" end')
-  if [ -z "$cursor" ]; then break; fi
+result=
+while [ -z "$result" ] && [ "$cursor" != end ]; do
+  page=$(admin "/messages?status=failed&from=$((to - hours * 3600000))&to=$to&limit=100$cursor") || page=
+  cursor=$(printf '%s' "$page" | jq -r 'if .has_more then "&cursor=" + (.next_cursor | @uri)
+    elif .has_more == false then "end" else empty end') || cursor=
+  if [ -z "$cursor" ]; then result="a request has failed"; break; fi
+  printf '%s' "$page" | jq -c '.items[]' >> "$failed"
+  if [ "$SECONDS" -ge "$deadline" ] && [ "$cursor" != end ]; then result="stopped after 90 seconds"; fi
 done
-echo "failed: $failed"
-jq -ne --argjson failed "$failed" '$failed == 0'
+number=$(($(wc -l < "$failed")))
+rm "$failed"
+echo "failed: $number${result:+, not complete: $result}"
+if [ "$number" -gt 0 ]; then result=false
+elif [ -z "$result" ]; then result=true
+else result=unknown; fi
+echo "$result"
+[ "$result" = true ]
 ```
 
-`true`：最近 24 小时内没有失败的消息。如果有一些消息只能保留，结果会一直是 `false`，这时请确认数量不再增长。
+`true`：最近 24 小时内没有失败的消息。如果有一些消息只能保留，结果会一直是 `false`，这时请确认数量不再增长。如果故障开始得更早，请调大 `hours`。
+
+`unknown`：**这不代表已经恢复。** 有请求失败，或者没有检查完全部消息。
 
 重新投递的消息最长约 16 分钟后才会再次失败，请在此之后再检查一次。
 
