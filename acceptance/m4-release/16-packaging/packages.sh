@@ -74,9 +74,8 @@ node "$directory/check-packages.mjs" "$first" "$work/unpacked" "$version" "$firs
 release=9.8.7
 git -C "$second" ls-files -z '*pom.xml' | (cd "$second" && xargs -0 sed -i.bak "s/${version//./\\.}/$release/g")
 find "$second" -name 'pom.xml.bak' -not -path '*/node_modules/*' -delete
-if (cd "$second" && limited 900 ./build/package.sh) > "$work/dirty.log" 2>&1; then
-  fail 'A release is built although there are uncommitted changes'
-fi
+(cd "$second" && refused 900 ./build/package.sh) > "$work/dirty.log" 2>&1 ||
+  fail 'A release with uncommitted changes is not refused'
 (cd "$second" && [[ ! -e target/dist/SHA256SUMS || ! -e target/dist/delaymesh-server-$release.tgz ]]) ||
   fail 'The refused build has left packages that look complete'
 commit "$second" release

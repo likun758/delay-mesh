@@ -237,7 +237,7 @@ within 90 all_received || true
 # A delivery whose result has been lost is only repeated when its lease has expired and
 # reconciliation has found the message. Both can take a minute.
 ((SECONDS - deleted >= 140)) || sleep $((140 - SECONDS + deleted))
-in_receiver cat /tmp/received | sort > "$work/received"
+in_receiver cat /tmp/received | sort > "$work/received" || fail 'The receiver cannot be read'
 [[ -z $(uniq -d "$work/received") ]] || fail "$(uniq -d "$work/received" | wc -l) messages have been delivered twice"
 
 printf '==> two minutes without Redis\n'

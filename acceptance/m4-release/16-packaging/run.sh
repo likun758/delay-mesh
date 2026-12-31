@@ -74,9 +74,8 @@ cp "$copy/target/dist/SHA256SUMS" "$work/SHA256SUMS"
 # A checksum of another file, and a line that is not a checksum at all, which shasum only warns of.
 for change in '1s/^[0-9a-f]\{64\}/0000000000000000000000000000000000000000000000000000000000000000/' '1s/^./x/'; do
   sed "$change" "$work/SHA256SUMS" > "$copy/target/dist/SHA256SUMS"
-  if (cd "$copy" && limited 300 ./build/verify-dist.sh) > /dev/null 2>&1; then
-    die "$EXIT_FAILED" "build/verify-dist.sh accepts wrong checksums: $change"
-  fi
+  (cd "$copy" && refused 300 ./build/verify-dist.sh) > /dev/null 2>&1 ||
+    die "$EXIT_FAILED" "build/verify-dist.sh does not refuse wrong checksums: $change"
 done
 # A package with one more file, and with checksums that fit.
 mkdir "$work/more"
@@ -88,9 +87,8 @@ tar -xzf "$work/more/delaymesh-server-$version.tgz" -C "$work/more"
 echo 'local: settings' > "$work/more/delaymesh-server-$version/conf/local.yml"
 tar "${root_owns[@]}" -czf "$copy/target/dist/delaymesh-server-$version.tgz" -C "$work/more" "delaymesh-server-$version"
 (cd "$copy/target/dist" && shasum -a 256 ./*.tgz ./*.cdx.json | sed 's#\./##' > SHA256SUMS)
-if (cd "$copy" && limited 300 ./build/verify-dist.sh) > /dev/null 2>&1; then
-  die "$EXIT_FAILED" 'build/verify-dist.sh accepts a package with a file that does not belong there'
-fi
+(cd "$copy" && refused 300 ./build/verify-dist.sh) > /dev/null 2>&1 ||
+  die "$EXIT_FAILED" 'build/verify-dist.sh does not refuse a package with a file that does not belong there'
 cp "$work/more/delaymesh-server-$version.tgz" "$copy/target/dist/"
 cp "$work/SHA256SUMS" "$copy/target/dist/SHA256SUMS"
 "$directory/compose.sh" "$copy"

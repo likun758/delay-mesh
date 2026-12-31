@@ -9,3 +9,10 @@ limited() {
     $SIG{ALRM} = sub { print STDERR "Ended after $seconds seconds: @ARGV\n"; kill "TERM", -$pid; sleep 2; kill "KILL", -$pid; exit 124 };
     alarm $seconds; waitpid $pid, 0; my $status = $?; alarm 0; kill "TERM", -$pid; exit($status & 127 ? 1 : $status >> 8)' "$@"
 }
+
+# refused <seconds> <command>...: succeeds if the command fails by itself. One that hangs has not refused anything.
+refused() {
+  local status=0
+  limited "$@" || status=$?
+  ((status != 0 && status != 124))
+}
