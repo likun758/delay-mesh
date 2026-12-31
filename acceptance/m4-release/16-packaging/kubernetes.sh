@@ -207,9 +207,10 @@ printf '==> deleting a Pod while messages are submitted\n'
 cat > "$work/submit.sh" << 'END'
 end=$(($(date +%s) + $1))
 while [ "$(date +%s)" -lt "$end" ]; do
-  curl -s -m 5 -H "Authorization: Bearer $3" -H 'Content-Type: application/json' "http://$2.delaymesh.svc:8080/api/v1/messages" \
+  id=$(curl -s -m 5 -H "Authorization: Bearer $3" -H 'Content-Type: application/json' "http://$2.delaymesh.svc:8080/api/v1/messages" \
     -d '{"delay_seconds":5,"sink_type":"http","sink_config":{"url":"http://receiver.example.internal/"},"payload":"eA=="}' |
-    sed -n 's/.*"message_id":"\([^"]*\)".*/\1/p'
+    sed -n 's/.*"message_id":"\([^"]*\)".*/\1/p')
+  [ -z "$id" ] || echo "$id"
 done
 END
 in_receiver sh -s 60 "$business" "$(token DELAYMESH_API_TOKENS)" < "$work/submit.sh" > "$work/accepted" &

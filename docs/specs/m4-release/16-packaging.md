@@ -176,7 +176,7 @@ delaymesh-server-<version>/
 - 每篇的全部 `bash` 代码块按顺序在同一个 Shell 中执行，前一条失败时停止。`quick-start` 和 `kubernetes` 从仓库的根目录开始，`host` 从下载产物的目录开始；`quick-start` 最后清理全部容器和数据。
 - 示例地址使用 `redis.example.internal:6379` 和 `http://etcd.example.internal:2379`，验收环境提供这两个名称。
 - `host` 以 root 用户在只有 JRE 的 Linux 中执行，没有 `sudo` 和 `unzip`，文件名中直接写出版本号。它启动一个节点并显示状态。
-- `kubernetes` 创建命名空间 `delaymesh`，对它启用 `restricted` 级别；创建名为 `delaymesh` 的 Secret，其中 `DELAYMESH_API_TOKENS` 和 `DELAYMESH_ADMIN_TOKENS` 各有一个随机的 Token；最后在集群中投递一条消息。接收消息的服务部署在另一个命名空间，不申请 CPU。最后不清理，清理的命令标记为 `console`。
+- `kubernetes` 创建命名空间 `delaymesh`，对它启用 `restricted` 级别；创建名为 `delaymesh` 的 Secret，其中 `DELAYMESH_API_TOKENS` 和 `DELAYMESH_ADMIN_TOKENS` 各有一个随机的 Token；最后在集群中投递一条消息。接收消息的服务部署在另一个命名空间，不申请 CPU。Pod 就绪后，Service 的地址要稍后才生效，因此第一个请求在连接被拒绝时重试。最后不清理，清理的命令标记为 `console`。
 - `quick-start` 从启动开始，构建镜像的命令标记为 `console`。`quick-start` 和 `host` 各在 5 分钟内执行完，`kubernetes` 在 10 分钟内。
 - `quick-start` 和 `kubernetes` 显示消息的查询结果，其中包含 `"status":"delivered"`。
 - `configuration` 的表格第一列是名称，第二列是默认值。英文用 `empty`、`required` 和 `host name` 表示空、必填和主机名，敏感项的说明包含 `secret`。
