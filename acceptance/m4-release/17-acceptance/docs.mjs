@@ -146,6 +146,12 @@ for (const [folder, names] of Object.entries(documents)) {
       const where = `${folder}/${path}`;
       checkNames(where, text);
       check(!/^```\s*$[\s\S]*?^```$/m.test(text.replace(/^```\S+\n[\s\S]*?^```$/gm, '')), `${where} has code without a language`);
+      const languages = ['bash', 'console', 'java', 'js', 'json', 'properties', 'promql', 'text', 'xml', 'yaml'];
+      for (const { language } of blocks(text)) check(languages.includes(language), `${where} has a block with ${language}, not one of ${languages}`);
+      // Neither the comparison nor the execution would find it.
+      check(!/^[ \t>]+(```|~~~)|^~~~/m.test(text), `${where} has a block of code that is indented or not marked with \`\`\``);
+      check(!blocks(text).some((b) => b.language === 'bash' && /\b(docker|kubectl|systemctl)\b/.test(b.text)), `${where} has commands for one way to deploy that are marked with bash`);
+      if (n === 'README') check(!blocks(text).some((b) => b.language === 'bash'), `${where} has commands with bash, but nothing runs them`);
       check(!/^\$ /m.test(blocks(text).map((b) => b.text).join('\n')), `The commands in ${where} start with a prompt`);
       for (const link of links(text).filter((l) => !/^https?:/.test(l))) {
         const [file, anchor] = link.split('#');
@@ -157,6 +163,9 @@ for (const [folder, names] of Object.entries(documents)) {
         const wanted = titles[path.replace(n, '')];
         const actual = sections(text);
         check(actual.map((s) => s.title).join() === wanted.join(), `${where} has the headings ${actual.map((s) => s.title)}, not ${wanted}`);
+        actual.forEach((s, i) => check(n === 'scaling' || [2, 3, 4].includes(i) || !blocks(s.text).some((b) => b.language === 'bash'),
+          `Section ${i + 1} of ${where} has commands with bash, but nothing runs them`));
+        check(text.split(/^## /m)[0].match(/^```bash/m) === null, `${where} has commands with bash before its first section`);
         const needed = n === 'scaling' ? [] : [3, 4, 5];
         for (const i of needed) check(actual[i - 1] && blocks(actual[i - 1].text).some((b) => b.language === 'bash'), `Section ${i} of ${where} has no commands`);
       }

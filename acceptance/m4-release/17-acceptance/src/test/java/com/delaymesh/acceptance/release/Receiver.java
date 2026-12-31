@@ -58,7 +58,9 @@ final class Receiver implements AutoCloseable {
         if (exchange.getRequestURI().getPath().contains("slow")) {
             Waiting.sleep(20_000);
         }
-        boolean broken = exchange.getRequestURI().getPath().contains("broken") && !repaired;
+        String path = exchange.getRequestURI().getPath();
+        boolean broken =
+                path.contains("broken") && !repaired || path.contains("recovers") && attempt == 1;
         exchange.sendResponseHeaders(broken ? 503 : 200, -1);
         exchange.close();
     }

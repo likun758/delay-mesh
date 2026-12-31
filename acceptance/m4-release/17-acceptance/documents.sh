@@ -150,6 +150,8 @@ fails() {
 }
 wants() { [[ $selected == '  ' || $selected == *" $1 "* ]]; }
 
+# The steps begin when the node is ready again. Whether the cluster has recovered is for the runbook.
+repaired() { [[ $(code) == 200 ]]; }
 # runbook <name>: "begin" starts the failure, "proof" shows that it is there, "finish" ends it.
 runbook() {
   local name=$1
@@ -167,7 +169,7 @@ runbook() {
   until_true 60 commands "runbooks/$name" 3 || succeeds "runbooks/$name" 3
   fails "runbooks/$name" 5
   finish
-  until_true 60 repaired || fail "The cause of $name could not be removed"
+  until_true 60 repaired || die "$EXIT_ENVIRONMENT" "The cause of $name could not be removed"
   because='the cause has been removed'
   succeeds "runbooks/$name" 4
   until_true 120 commands "runbooks/$name" 5 || {
@@ -176,7 +178,6 @@ runbook() {
   }
   stop_background
 }
-repaired() { true; }
 code() { curl -s -m 5 -o /dev/null -w '%{http_code}' "$DELAYMESH_ADMIN_URL/ready" || true; }
 
 guides=(api idempotency receiving sinks plugins faq)
@@ -216,25 +217,28 @@ runbook delivery-backlog
 # time wheels again, which takes about a minute. The first node answers the commands.
 begin() {
   failovers=$(epochs)
-  (while :; do
+  touch "$work/goes-on"
+  (while [[ -e $work/goes-on ]]; do
     compose pause delaymesh-2 > /dev/null 2>&1
     sleep 12
     compose unpause delaymesh-2 > /dev/null 2>&1
-    until_true 120 leads delaymesh-2 || true
+    until_true 120 leads_or_ends || true
   done) &
   fault=$!
 }
+leads_or_ends() { [[ ! -e $work/goes-on ]] || leads delaymesh-2; }
 leads() { admin /cluster | jq -e --arg id "$1" 'any(.nodes[]; .node_id == $id and .leaders > 0)' > /dev/null 2>&1; }
 epochs() { admin /timewheels | jq '[.items[].epoch] | add'; }
 proof() { (($(epochs) > failovers + 3)); }
 finish() {
-  end "$fault"
+  # Killing it could leave a command behind that pauses the node later.
+  rm "$work/goes-on"
+  wait "$fault"
   fault=
-  compose unpause delaymesh-2 > /dev/null 2>&1 || true
 }
 repaired() { admin /cluster | jq -e '(.nodes | length) == 3 and all(.nodes[]; .status == "ready")' > /dev/null; }
 runbook leader-changes
-repaired() { true; }
+repaired() { [[ $(code) == 200 ]]; }
 
 failed() { admin '/messages?status=failed&limit=100' | jq '.items | length'; }
 begin() {

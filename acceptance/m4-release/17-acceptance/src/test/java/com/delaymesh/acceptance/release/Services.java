@@ -10,6 +10,7 @@ import java.net.ServerSocket;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
+import org.testcontainers.containers.Container.ExecResult;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 
@@ -32,6 +33,8 @@ final class Services {
 
     static {
         Stream.of(REDIS, ETCD).parallel().forEach(GenericContainer::start);
+        // Its log tells that it listens, not that it answers.
+        Waiting.until(60, () -> run(ETCD, "etcdctl", "endpoint", "health").getExitCode() == 0);
     }
 
     private Services() {}
@@ -47,42 +50,16 @@ final class Services {
     static String redis(String... arguments) {
         String[] command =
                 Stream.concat(Stream.of("redis-cli"), Stream.of(arguments)).toArray(String[]::new);
+        return run(REDIS, command).getStdout();
+    }
+
+    private static ExecResult run(GenericContainer<?> container, String... command) {
         try {
-            return REDIS.execInContainer(command).getStdout();
+            return container.execInContainer(command);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         } catch (InterruptedException e) {
             throw new IllegalStateException(e);
-        }
-    }
-
-    /** Turns on AOF, gives Redis a follower, and deletes everything. */
-    static void emptyRedisWithFollower() {
-        Follower.CONTAINER.isRunning();
-        redis("CONFIG", "SET", "appendonly", "yes");
-        redis("FLUSHALL");
-        Waiting.until(60, () -> redis("INFO", "replication").contains("state=online"));
-    }
-
-    /** Only started by the measurements. */
-    private static final class Follower {
-        private static final GenericContainer<?> CONTAINER =
-                new GenericContainer<>("redis:8.12.2")
-                        .withExposedPorts(6379)
-                        .withCommand("redis-server", "--replicaof", address(), "6379");
-
-        static {
-            CONTAINER.start();
-        }
-
-        private static String address() {
-            return REDIS.getContainerInfo()
-                    .getNetworkSettings()
-                    .getNetworks()
-                    .values()
-                    .iterator()
-                    .next()
-                    .getIpAddress();
         }
     }
 

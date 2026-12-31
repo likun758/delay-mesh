@@ -34,7 +34,6 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.stream.Stream;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -58,9 +57,6 @@ final class Node implements AutoCloseable {
     static final Queue<String> ANSWERS = new ConcurrentLinkedQueue<>();
 
     private static final AtomicInteger LONG = new AtomicInteger();
-
-    /** The measurements would only fill the memory with them. */
-    static volatile boolean keepsAnswers = true;
 
     private static final AtomicInteger CLUSTERS = new AtomicInteger();
 
@@ -115,11 +111,6 @@ final class Node implements AutoCloseable {
         } catch (URISyntaxException e) {
             throw new IllegalStateException(e);
         }
-    }
-
-    /** Where the nodes write their logs. */
-    static Path logs() {
-        return OUTPUT;
     }
 
     static String cluster() {
@@ -196,10 +187,6 @@ final class Node implements AutoCloseable {
         return send(HttpRequest.newBuilder(uri(managementPort, path)));
     }
 
-    URI managementUri(String path) {
-        return uri(managementPort, path);
-    }
-
     /** Sends a request to the admin API. The body may be null. */
     Reply admin(String method, String path, String body, String... headers) {
         HttpRequest.Builder request =
@@ -252,8 +239,7 @@ final class Node implements AutoCloseable {
         try {
             HttpResponse<String> answer = response.get(20, TimeUnit.SECONDS);
             // Lists are long, and there are tens of thousands of them.
-            if (keepsAnswers
-                    && (answer.body().length() < 5_000 || LONG.getAndIncrement() % 50 == 0)) {
+            if (answer.body().length() < 5_000 || LONG.getAndIncrement() % 50 == 0) {
                 ANSWERS.add(answer.headers().map() + answer.body());
             }
             return answer;
@@ -309,15 +295,6 @@ final class Node implements AutoCloseable {
     private String read(String file) {
         try {
             return Files.readString(directory.resolve(file));
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-    }
-
-    /** Returns whether the log contains a text. It may be too long to be read as a whole. */
-    boolean writes(String text) {
-        try (Stream<String> lines = Files.lines(directory.resolve("log"))) {
-            return lines.anyMatch(line -> line.contains(text));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

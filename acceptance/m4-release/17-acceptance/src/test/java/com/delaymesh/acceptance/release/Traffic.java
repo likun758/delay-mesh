@@ -6,15 +6,25 @@ package com.delaymesh.acceptance.release;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
-/** Submits about 20 messages per second that are due one second later. */
+/**
+ * Submits about 20 messages per second that are due one second later. They get into all time
+ * wheels, so one that stands still is not noticed by the gap between the deliveries, but by the
+ * delay of its messages.
+ */
 final class Traffic implements AutoCloseable {
     private final Cluster cluster;
     private final Supplier<Node> target;
-    private final Set<String> accepted = ConcurrentHashMap.newKeySet();
+
+    /** When each message was accepted at the latest. */
+    private final Map<String, Long> accepted = new ConcurrentHashMap<>();
+
+    private final AtomicInteger refused = new AtomicInteger();
     private final Thread thread;
     private volatile boolean stopped;
     private volatile Throwable error;
@@ -32,10 +42,11 @@ final class Traffic implements AutoCloseable {
         while (!stopped) {
             Node.Reply reply = target.get().submit(body);
             if (reply.status() == 201) {
-                accepted.add(reply.id());
+                accepted.put(reply.id(), System.currentTimeMillis());
             } else {
                 // Refused, or it is unknown whether it was accepted. No other answer is right.
                 assertEquals(503, reply.status(), () -> reply.body().toString());
+                refused.incrementAndGet();
             }
             Waiting.sleep(50);
         }
@@ -43,28 +54,29 @@ final class Traffic implements AutoCloseable {
 
     /** What has been accepted until now. */
     Set<String> accepted() {
-        return Set.copyOf(accepted);
+        return Set.copyOf(accepted.keySet());
     }
 
-    /** The longest time between two deliveries that followed each other. */
-    long longestGap() {
-        long[] times =
-                accepted.stream()
-                        .mapToLong(id -> cluster.receiver.of(id).getFirst().time())
-                        .sorted()
-                        .toArray();
-        long gap = 0;
-        for (int i = 1; i < times.length; i++) {
-            gap = Math.max(gap, times[i] - times[i - 1]);
-        }
-        return gap;
+    int refused() {
+        return refused.get();
+    }
+
+    /** How long after its due time the latest message was received for the first time. */
+    long longestDelay() {
+        return accepted.entrySet().stream()
+                .mapToLong(message ->
+                        cluster.receiver.of(message.getKey()).getFirst().time()
+                                - message.getValue()
+                                - 1_000)
+                .max()
+                .getAsLong();
     }
 
     /** Ends the traffic, and waits until everything that was accepted has been delivered. */
     void finish() {
         close();
         assertTrue(accepted.size() > 20, () -> "only " + accepted.size() + " messages");
-        cluster.receives(accepted, 60);
+        cluster.receives(accepted.keySet(), 60);
     }
 
     @Override

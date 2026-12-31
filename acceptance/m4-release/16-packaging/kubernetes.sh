@@ -202,7 +202,6 @@ token() { in_namespace get secret delaymesh -o "jsonpath={.data.$1}" | base64 -d
 business=delaymesh
 management=delaymesh-management
 kubectl label namespace dependencies delaymesh.com/management=true > /dev/null
-printf '==> deleting a Pod while messages are submitted\n'
 # Prints the ID of every message that has been accepted.
 cat > "$work/submit.sh" << 'END'
 end=$(($(date +%s) + $1))
@@ -213,32 +212,55 @@ while [ "$(date +%s)" -lt "$end" ]; do
   [ -z "$id" ] || echo "$id"
 done
 END
-in_receiver sh -s 60 "$business" "$(token DELAYMESH_API_TOKENS)" < "$work/submit.sh" > "$work/accepted" &
-submitter=$!
-sleep 10
-leader=$(in_receiver curl -fsS -m 10 -H "Authorization: Bearer $(token DELAYMESH_ADMIN_TOKENS)" "http://$management.delaymesh.svc:8081/admin/v1/cluster" |
-  node -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>console.log(JSON.parse(s).nodes.find((n)=>n.leaders>0).node_id))') || fail 'No node leads a time wheel'
-begin=$SECONDS
-deleted=$SECONDS
-in_namespace delete pod "$leader" > /dev/null
-((SECONDS - begin < 60)) || fail "The Pod needed $((SECONDS - begin)) seconds to end"
-wait "$submitter"
-in_namespace rollout status statefulset/delaymesh --timeout 120s > /dev/null || fail 'The Pod does not come back'
-sort "$work/accepted" > "$work/sorted"
 all_received() {
   in_receiver cat /tmp/received | sort > "$work/received"
   [[ -z $(comm -23 "$work/sorted" <(uniq "$work/received")) ]]
 }
-# Reconciliation finds a message that an index has missed only after more than a minute.
-within 90 all_received || true
-[[ $(wc -l < "$work/sorted") -gt 100 ]] || fail "Only $(wc -l < "$work/sorted") messages have been accepted"
-[[ -z $(comm -23 "$work/sorted" <(uniq "$work/received")) ]] ||
-  fail "$(comm -23 "$work/sorted" <(uniq "$work/received") | wc -l) messages have not been delivered"
-# A delivery whose result has been lost is only repeated when its lease has expired and
-# reconciliation has found the message. Both can take a minute.
-((SECONDS - deleted >= 140)) || sleep $((140 - SECONDS + deleted))
-in_receiver cat /tmp/received | sort > "$work/received" || fail 'The receiver cannot be read'
-[[ -z $(uniq -d "$work/received") ]] || fail "$(uniq -d "$work/received" | wc -l) messages have been delivered twice"
+# under_load <seconds> <command>...: disturbs the nodes while messages are submitted, for at least the given time. Everything has to arrive once.
+under_load() {
+  local seconds=$1 submitter disturbed
+  shift
+  in_receiver sh -s "$seconds" "$business" "$(token DELAYMESH_API_TOKENS)" < "$work/submit.sh" > "$work/accepted" &
+  submitter=$!
+  sleep 10
+  "$@"
+  disturbed=$SECONDS
+  kill -0 "$submitter" 2> /dev/null || fail "The disturbance took longer than the $seconds seconds with messages"
+  wait "$submitter"
+  in_namespace rollout status statefulset/delaymesh --timeout 120s > /dev/null || fail 'The nodes do not become ready again'
+  sort "$work/accepted" > "$work/sorted"
+  # Reconciliation finds a message that an index has missed only after more than a minute.
+  within 90 all_received || true
+  [[ $(wc -l < "$work/sorted") -gt 100 ]] || fail "Only $(wc -l < "$work/sorted") messages have been accepted"
+  [[ -z $(comm -23 "$work/sorted" <(uniq "$work/received")) ]] ||
+    fail "$(comm -23 "$work/sorted" <(uniq "$work/received") | wc -l) messages have not been delivered"
+  # A delivery whose result has been lost is only repeated when its lease has expired and
+  # reconciliation has found the message. Both can take a minute.
+  ((SECONDS - disturbed >= 140)) || sleep $((140 - SECONDS + disturbed))
+  in_receiver cat /tmp/received | sort > "$work/received" || fail 'The receiver cannot be read'
+  [[ -z $(uniq -d "$work/received") ]] || fail "$(uniq -d "$work/received" | wc -l) messages have been delivered twice"
+}
+
+printf '==> deleting a Pod while messages are submitted\n'
+delete_a_leader() {
+  local leader begin=$SECONDS
+  leader=$(in_receiver curl -fsS -m 10 -H "Authorization: Bearer $(token DELAYMESH_ADMIN_TOKENS)" "http://$management.delaymesh.svc:8081/admin/v1/cluster" |
+    node -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>console.log(JSON.parse(s).nodes.find((n)=>n.leaders>0).node_id))') || fail 'No node leads a time wheel'
+  in_namespace delete pod "$leader" > /dev/null
+  ((SECONDS - begin < 60)) || fail "The Pod needed $((SECONDS - begin)) seconds to end"
+}
+under_load 60 delete_a_leader
+
+printf '==> replacing all Pods while messages are submitted\n'
+uids() { in_namespace get "${nodes[@]}" -o jsonpath='{range .items[*]}{.metadata.uid}{"\n"}{end}' | sort; }
+replace_all() {
+  uids > "$work/uids"
+  in_namespace rollout restart statefulset/delaymesh > /dev/null
+  in_namespace rollout status statefulset/delaymesh --timeout 230s > /dev/null || fail 'The rolling update does not end'
+  uids > "$work/new-uids"
+  [[ $(wc -l < "$work/new-uids") -eq 3 && -z $(comm -12 "$work/uids" "$work/new-uids") ]] || fail 'The rolling update has not replaced all Pods'
+}
+under_load 240 replace_all
 
 printf '==> two minutes without Redis\n'
 restarts() { in_namespace get "${nodes[@]}" -o jsonpath='{range .items[*]}{.metadata.uid}:{.status.containerStatuses[0].restartCount} {end}'; }

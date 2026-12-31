@@ -22,6 +22,10 @@ final class Cluster implements AutoCloseable {
     static final int STABLE = 120;
 
     private final String name = Node.cluster();
+
+    /** The cluster creates time wheels until it has this many for each node. */
+    private static final int WHEELS_PER_NODE = 4;
+
     private final Map<String, String> settings;
     private final Map<String, Node> nodes = new HashMap<>();
     final Receiver receiver = new Receiver();
@@ -93,6 +97,13 @@ final class Cluster implements AutoCloseable {
         return wheels;
     }
 
+    static Set<String> lifecycles(Node from, Set<String> ids) {
+        Map<String, JsonNode> wheels = wheels(from);
+        return ids.stream()
+                .map(id -> Node.text(wheels.get(id), "lifecycle"))
+                .collect(Collectors.toSet());
+    }
+
     /** The Leader and the epoch of each time wheel. */
     static Map<String, String> leaders(Node from) {
         Map<String, String> leaders = new HashMap<>();
@@ -111,10 +122,16 @@ final class Cluster implements AutoCloseable {
                                 && registered.contains(Node.text(wheel, "leader")));
     }
 
-    /** Returns whether all nodes have the same number of Leaders, with a difference of one. */
+    /**
+     * Returns whether all nodes have the same number of Leaders, with a difference of one. The
+     * cluster first moves the time wheels that it has, and only then creates those that are
+     * missing.
+     */
     boolean balanced() {
         Node from = nodes.values().iterator().next();
-        if (registered(from).size() != nodes.size() || !allRunning(from)) {
+        if (registered(from).size() != nodes.size()
+                || wheels(from).size() < WHEELS_PER_NODE * nodes.size()
+                || !allRunning(from)) {
             return false;
         }
         List<Integer> counts = new ArrayList<>();

@@ -187,12 +187,15 @@ class ScenariosTest {
                 continue;
             }
             assertArrayEquals(message.payload(), bodies.getFirst());
-            JsonNode attempts = admin("/messages/" + message.id()).get("attempts");
-            long late = attempts.get(0).get("started_at").longValue() - due;
-            assertTrue(late >= 0 && late <= LATE, () -> message + " is late by " + late + " ms");
             if (message.sink().equals("http")) {
+                assertPunctual(message.id(), due);
                 String signature = receiver.of(message.id()).getFirst().signature();
                 assertTrue(signature.matches("v1=[0-9a-f]{64}"), signature);
+            } else {
+                // The records do not tell when they were received.
+                JsonNode attempts = admin("/messages/" + message.id()).get("attempts");
+                long late = attempts.get(0).get("started_at").longValue() - due;
+                assertTrue(late >= 0 && late <= LATE, () -> message + " is late by " + late);
             }
         }
         assertEquals(90, records.size(), "there are other records");
@@ -211,6 +214,17 @@ class ScenariosTest {
             }
             cursor = "&cursor=" + page.get("next_cursor").stringValue();
         }
+    }
+
+    @Test
+    void ac02ARetrySucceedsWhenTheTargetHasRecovered() {
+        String id = submitHttp(NODES.getFirst(), "/recovers", System.currentTimeMillis() + 2_000);
+        Waiting.until(60, () -> status(id).equals("delivered"));
+        List<Receiver.Request> requests = receiver.of(id);
+        assertEquals(List.of(1, 2), requests.stream().map(Receiver.Request::attempt).toList());
+        // 30 seconds with a random offset of 20 %, and the time for the delivery itself.
+        long pause = requests.get(1).time() - requests.get(0).time();
+        assertTrue(pause >= 24_000 && pause <= 36_000 + LATE, () -> "after " + pause + " ms");
     }
 
     /** Waiting for all retries would take a quarter of an hour, so four of them are left out. */
@@ -341,6 +355,8 @@ class ScenariosTest {
                                 .header("Authorization", "Bearer " + token);
                 assertEquals(401, Node.send(request).statusCode());
             }
+            assertEquals(401, Node.send(node.request("/api/v1/messages/1-1")).statusCode());
+            assertEquals(401, node.admin("GET", "/cluster", null).status());
             for (String token : List.of(BUSINESS, ADMIN + "x", "")) {
                 String[] wrong = {"Authorization", "Bearer " + token};
                 assertEquals(401, node.admin("GET", "/cluster", null, wrong).status());

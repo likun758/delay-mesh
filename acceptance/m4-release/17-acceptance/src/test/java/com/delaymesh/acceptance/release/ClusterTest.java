@@ -18,7 +18,6 @@ import java.util.TreeSet;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
-import tools.jackson.databind.JsonNode;
 
 /** The scenarios with failures. Each of them has to pass three times, with a new cluster. */
 @Execution(ExecutionMode.CONCURRENT)
@@ -26,6 +25,9 @@ class ClusterTest {
     private static final int TIMES = 3;
     private static final int TAKEOVER = 10_000;
     private static final int LATE = 1_000;
+
+    /** How long the messages of a time wheel may wait while it gets another Leader. */
+    private static final int PAUSE = 3_000;
 
     /** The status of a JVM that has ended after SIGTERM. */
     private static final int TERMINATED = 143;
@@ -86,6 +88,17 @@ class ClusterTest {
                 long first = cluster.receiver.of(id).getFirst().time();
                 // The time of the request itself is not a part of the delay.
                 assertTrue(first <= due + LATE + 5_000, () -> id + " was late");
+            }
+        }
+    }
+
+    /** Submits messages to the slow target until one is in a time wheel of the given node. */
+    private static String submitTo(Cluster cluster, Node node, String leader, List<String> all) {
+        while (true) {
+            String id = node.send(1, cluster.http("slow"));
+            all.add(id);
+            if (Node.text(Cluster.wheels(node).get(wheel(id)), "leader").equals(leader)) {
+                return id;
             }
         }
     }
@@ -187,12 +200,14 @@ class ClusterTest {
                 Waiting.sleep(60_000);
                 int during = traffic.accepted().size() - early.size();
                 assertTrue(during > 500, () -> "only " + during + " during the outage");
+                assertEquals(0, traffic.refused());
                 nodes.forEach(node -> assertEquals(200, node.management("/ready").statusCode()));
                 nodes.forEach(node -> node.etcd.refuse(false));
                 Waiting.until(20, () -> Cluster.registered(first).size() == 3);
                 Waiting.sleep(12_000);
                 traffic.finish();
-                assertTrue(traffic.longestGap() <= 2_000, () -> "gap " + traffic.longestGap());
+                assertTrue(
+                        traffic.longestDelay() <= PAUSE, () -> traffic.longestDelay() + " ms late");
             }
             Waiting.until(
                     20,
@@ -240,9 +255,9 @@ class ClusterTest {
                 assertEquals(200, reply.status(), () -> reply.body().toString());
                 reply.body().get("tw_ids").forEach(id -> retiring.add(id.stringValue()));
                 assertEquals(4, retiring.size());
-                Map<String, JsonNode> wheels = Cluster.wheels(node);
-                retiring.forEach(
-                        id -> assertEquals("retiring", Node.text(wheels.get(id), "lifecycle")));
+                // The Controller has changed them, and this node reads it from ETCD.
+                Waiting.until(
+                        5, () -> Cluster.lifecycles(node, retiring).equals(Set.of("retiring")));
                 // A message that is being created at this moment may still get there.
                 Waiting.sleep(2_000);
                 Set<String> before = traffic.accepted();
@@ -254,22 +269,26 @@ class ClusterTest {
 
                 List<String> all = new ArrayList<>(early);
                 all.addAll(keys.values());
-                String cancelled =
+                all.forEach(id -> assertEquals("pending", node.status(id), id));
+                // From before the node was added, and one that waits in a retiring time wheel.
+                String waiting =
                         all.stream()
                                 .filter(id -> retiring.contains(wheel(id)))
                                 .findFirst()
                                 .orElseThrow(() -> new AssertionError("nothing in " + retiring));
-                assertEquals("pending", node.status(cancelled));
-                node.cancel(cancelled);
-                assertEquals("cancelled", node.status(cancelled));
-                all.remove(cancelled);
+                Set<String> cancelled = Set.of(early.getFirst(), waiting);
+                for (String id : cancelled) {
+                    node.cancel(id);
+                    assertEquals("cancelled", node.status(id));
+                }
+                all.removeAll(cancelled);
 
                 traffic.finish();
                 cluster.receives(all, 300);
                 Waiting.sleep(2_000);
                 assertOnce(cluster, traffic.accepted());
                 assertOnce(cluster, all);
-                assertEquals(List.of(), cluster.receiver.of(cancelled));
+                cancelled.forEach(id -> assertEquals(List.of(), cluster.receiver.of(id)));
 
                 assertTrue(Cluster.wheels(node).keySet().containsAll(retiring));
                 cluster.forgetsIdempotencyKeys();
@@ -292,9 +311,12 @@ class ClusterTest {
                     for (int k = 0; k < 8; k++) {
                         slow.add(other.send(1, cluster.http("slow")));
                     }
-                    Waiting.sleep(3_000);
-                    assertEquals(TERMINATED, nodes.get(i).stop());
                     String id = nodes.get(i).id;
+                    // Otherwise, there would be nothing to wait for.
+                    String own = submitTo(cluster, other, id, slow);
+                    Waiting.sleep(3_000);
+                    assertEquals("delivering", status(other, own));
+                    assertEquals(TERMINATED, nodes.get(i).stop());
                     assertFalse(Cluster.registered(other).contains(id), "is still registered");
                     nodes.get(i).start().ready();
                 }
@@ -304,7 +326,8 @@ class ClusterTest {
                 slow.forEach(id -> Waiting.until(40, () -> status(node, id).equals("delivered")));
                 assertOnce(cluster, traffic.accepted());
                 assertOnce(cluster, slow);
-                assertTrue(traffic.longestGap() <= 2_000, () -> "gap " + traffic.longestGap());
+                assertTrue(
+                        traffic.longestDelay() <= PAUSE, () -> traffic.longestDelay() + " ms late");
             }
         }
     }

@@ -11,7 +11,8 @@
 - [3. 必须始终成立的规则](#3-必须始终成立的规则)
 - [4. 迭代间的接口](#4-迭代间的接口)
 - [5. 性能门槛](#5-性能门槛)
-- [6. 待验证的假设](#6-待验证的假设)
+- [6. 试用记录](#6-试用记录)
+- [7. 待验证的假设](#7-待验证的假设)
 
 ---
 
@@ -31,19 +32,25 @@
 
 顺序为：完成 16 → 发布 `1.0.0-beta.1` → 完成 17，同时收集并处理反馈 → 通过本节的验收 → 发布 1.0。17 的文档不必等待试用版本，试用者也需要这些文档。
 
-`acceptance/m4-release/e2e/run.sh <目录>` 验收目录中的**发布产物**，不重新构建：
+`./scripts/verify.sh --level release m4-release` 验收**发布产物**，不重新构建。通过环境变量指定：
+
+| 变量 | 内容 |
+|---|---|
+| `DELAYMESH_DIST` | 从 Release 下载的文件所在的目录 |
+| `DELAYMESH_IMAGE` | 同一版本的镜像。脚本检查其中的程序与 TGZ 相同 |
+| `DELAYMESH_RESULTS` | 包含 `performance.json`（§5）和 `trials.json`（§6）的目录 |
 
 | 编号 | 场景 | 通过标准 |
 |---|---|---|
 | E1 | 核对校验和，按部署文档在一台只有 JRE 的主机上安装 TGZ，并投递一条消息 | 文档中的命令原样执行成功 |
 | E2 | 按部署文档把镜像部署到 Kubernetes，投递一条消息 | 同上 |
 | E3 | 按快速开始启动 `docker-compose.yml`，投递一条消息 | 同上 |
-| E4 | 在 Kubernetes 中滚动更新全部节点，同时持续提交和投递 | AC-13 的标准 |
+| E4 | 在 Kubernetes 中滚动更新全部节点，同时持续提交和投递 | 全部 Pod 被替换；返回成功的消息全部送达，没有重复。慢下游由 E5 检查 |
 | E5 | 使用 TGZ 运行[迭代 17 §4.1](17-acceptance.md#41-验收项的来源) 的全部场景 | 全部通过 |
 | E6 | 检查性能测试的结果，见 §5 | AC-8 的全部基线达到，环境信息齐全，版本与产物一致 |
-| E7 | 检查试用记录：3 名未参与开发的人按文档操作三种部署形态 | AC-11：每种形态都不超过 30 分钟，版本与产物一致，遇到的问题都已处理 |
+| E7 | 检查试用记录：3 名未参与开发的人按文档操作三种部署形态 | AC-11：每种形态都不超过 30 分钟，试用的是同一版本或它的试用版本，遇到的问题都已处理 |
 
-E1 ~ E5 沿用 16 和 17 的验收脚本，只更换产物的来源。E6 和 E7 由维护者事先执行并提交结果，脚本检查内容。
+E1 ~ E5 沿用 16 和 17 的验收脚本，只更换产物的来源。E6 和 E7 由维护者事先执行，脚本检查结果文件的内容。
 
 ---
 
@@ -88,9 +95,44 @@ E1 ~ E5 沿用 16 和 17 的验收脚本，只更换产物的来源。E6 和 E7 
 - 先单独测量压测客户端和接收端的上限，至少为所需速率的 2 倍，否则结果无效。
 - 各主机的时钟偏差在测试前后各测量一次，超过 100 毫秒时结果无效。
 
+`performance.json` 的格式如下。`role` 为 `delaymesh`、`redis-leader`、`redis-follower`、`etcd`、`client` 或 `receiver`，每台主机一项；一台主机担任多个角色时写多项：
+
+```json
+{
+  "version": "1.0.0", "commit": "...", "date": "2027-01-31",
+  "hosts": [{"role": "delaymesh", "name": "host-1", "cpu": "...", "memory": "...", "disk": "...", "network": "...", "system": "..."}],
+  "versions": {"java": "...", "redis": "...", "etcd": "..."},
+  "results": {
+    "submissions": {"per_second_per_node": 1000, "seconds": 300, "p99_millis": 0},
+    "deliveries": {"per_second_per_node": 1000, "seconds": 300},
+    "precision": {"messages": 0, "p99_millis": 0},
+    "backlog": {"messages_per_node": 1000000, "hours": 4, "heap_stable": true, "heap_independent_of_later_messages": true}
+  },
+  "lost": 0,
+  "capacity": {"client_factor": 2.0, "receiver_factor": 2.0},
+  "clock_offset_millis": {"before": 0, "after": 0}
+}
+```
+
 ---
 
-## 6. 待验证的假设
+## 6. 试用记录
+
+`trials.json` 是一个列表，每名试用者一项。使用化名，不写邮箱：
+
+```json
+[{
+  "person": "tester-1", "involved_in_development": false, "version": "1.0.0-beta.1",
+  "minutes": {"compose": 10, "host": 20, "kubernetes": 25},
+  "problems": [{"description": "...", "resolution": "..."}]
+}]
+```
+
+计时从打开部署文档开始，到投递一条消息为止，不包括安装 Docker、Kubernetes、Redis 和 ETCD。
+
+---
+
+## 7. 待验证的假设
 
 | 假设 | 验证 |
 |---|---|

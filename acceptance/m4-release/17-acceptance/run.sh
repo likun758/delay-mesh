@@ -22,11 +22,20 @@ for tool in node npm curl jq perl; do
 done
 [[ -x ${JAVA_HOME:-}/bin/java ]] || die "$EXIT_ENVIRONMENT" 'JAVA_HOME must name a JDK 21'
 
+node -e 'const [a, b] = process.versions.node.split("."); process.exit(a > 22 || (a == 22 && b >= 12) ? 0 : 1)' ||
+  die "$EXIT_ENVIRONMENT" "Node.js 22.12 or newer is required, but this is $(node --version)"
+read -r cpus memory <<< "$(docker info --format '{{.NCPU}} {{.MemTotal}}')"
+# Docker Desktop reports less than what is set.
+((cpus >= 4 && memory >= 5 * 1024 * 1024 * 1024)) ||
+  die "$EXIT_ENVIRONMENT" "Docker needs 4 processors and 6 GiB of memory, but has $cpus and $((memory / 1024 / 1024)) MiB"
+
 work=$(mktemp -d "${TMPDIR:-/tmp}/delaymesh-release.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 yq -o json "$root/openapi/delaymesh-v1.yaml" > "$work/openapi.json"
 printf '==> documents\n'
 node "$directory/docs.mjs" check "$root" "$work/openapi.json" || die "$EXIT_FAILED" 'The documents are not as specified'
+# Iteration 17 may also change what iteration 16 has written.
+node "$directory/../16-packaging/docs.mjs" check "$root" || die "$EXIT_FAILED" 'docs/deploy is not as iteration 16 specifies'
 node "$directory/docs.mjs" files "$root" "$work/guide" || die "$EXIT_FAILED" 'The guide does not contain the receiver and the plugin'
 
 for image in redis:8.12.2 quay.io/coreos/etcd:v3.7.5 nginx:1.29.4-alpine apache/kafka:4.4.0 \
@@ -47,7 +56,7 @@ version=$(sed -n 's/^  <version>\(.*\)<\/version>/\1/p' "$copy/pom.xml" | head -
 dist=$copy/target/dist
 if [[ -n ${DELAYMESH_DIST:-} ]]; then
   mkdir -p "$dist"
-  cp "$DELAYMESH_DIST"/* "$dist/"
+  cp "$DELAYMESH_DIST"/*.tgz "$DELAYMESH_DIST"/*.cdx.json "$DELAYMESH_DIST/SHA256SUMS" "$dist/"
   (cd "$dist" && shasum -a 256 -c SHA256SUMS) || die "$EXIT_FAILED" "The checksums in $DELAYMESH_DIST are wrong"
   mkdir -p "$dist/admin-web"
   tar -xpzf "$dist/delaymesh-admin-web-$version.tgz" -C "$dist/admin-web" --strip-components 1
@@ -63,12 +72,11 @@ old=$(docker image inspect "delaymesh-server:$version" --format '{{.Id}}' 2> /de
 export DELAYMESH_IMAGE=delaymesh-server:acceptance-17-$$
 # shellcheck disable=SC2329 # used by the trap
 clean() {
-  docker rmi "$DELAYMESH_IMAGE" > /dev/null 2>&1 || true
-  if [[ -n $old ]]; then
-    docker tag "$old" "delaymesh-server:$version" || true
-  else
+  if [[ $old != "$(docker image inspect "delaymesh-server:$version" --format '{{.Id}}' 2> /dev/null)" ]]; then
     docker rmi "delaymesh-server:$version" > /dev/null 2>&1 || true
+    [[ -z $old ]] || docker tag "$old" "delaymesh-server:$version" || true
   fi
+  docker rmi "$DELAYMESH_IMAGE" > /dev/null 2>&1 || true
   rm -rf "$work"
 }
 trap clean EXIT
@@ -80,6 +88,10 @@ docker tag "delaymesh-server:$version" "$DELAYMESH_IMAGE"
 mkdir "$work/home"
 tar -xzf "$dist/delaymesh-server-$version.tgz" -C "$work/home" --strip-components 1
 
+# The packages may have been built in the copy, which has another commit.
+source=$(git -C "$root" rev-parse HEAD)
+[[ -z $(git -C "$root" status --porcelain) ]] || source="$source, with changes that are not committed"
+[[ -z ${DELAYMESH_DIST:-} ]] || source="$source, with packages that were built before"
 report=$root/target/verify/acceptance-1.0.md
 mkdir -p "$(dirname "$report")"
 results=$root/target/acceptance/acceptance-17-acceptance/surefire-reports
@@ -98,7 +110,7 @@ else
 fi
 # Also after a failure: a report must not only exist when everything is well. Earlier ones stay.
 [[ ! -e $report ]] || mv "$report" "${report%.md}-$(date -u +%Y%m%dT%H%M%SZ)-before.md"
-node "$directory/report.mjs" "$results" "$work/home/VERSION" "$documents" > "$report"
+node "$directory/report.mjs" "$results" "$work/home/VERSION" "$documents" "$source" > "$report"
 printf 'The report is in %s\n' "$report"
 ((status != 0)) || grep -q "^\*\*Everything has passed" "$report" || die "$EXIT_FAILED" "The report is not complete"
 

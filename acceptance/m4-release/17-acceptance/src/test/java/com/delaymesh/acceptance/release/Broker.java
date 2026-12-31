@@ -5,6 +5,7 @@ package com.delaymesh.acceptance.release;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,16 +14,15 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
-import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 
-/** A Kafka broker that can be stopped and started again. */
+/** A Kafka broker. */
 final class Broker {
     private static final class Kafka extends GenericContainer<Kafka> {
         Kafka(int port) {
             super("apache/kafka:4.4.0");
-            // Clients connect to the port that the broker tells them, also after a new start.
+            // Clients connect to the port that the broker tells them.
             addFixedExposedPort(port, 9092);
         }
     }
@@ -77,14 +77,6 @@ final class Broker {
         }
     }
 
-    static void stop() {
-        DockerClientFactory.lazyClient().stopContainerCmd(KAFKA.getContainerId()).exec();
-    }
-
-    static void startAgain() {
-        DockerClientFactory.lazyClient().startContainerCmd(KAFKA.getContainerId()).exec();
-    }
-
     /** All records of the only partition of a topic by the message they belong to. */
     static Map<String, List<byte[]>> records(String topic) {
         Properties settings = new Properties();
@@ -101,7 +93,7 @@ final class Broker {
                 for (ConsumerRecord<byte[], byte[]> record :
                         consumer.poll(Duration.ofMillis(200))) {
                     byte[] id = record.headers().lastHeader("delaymesh-message-id").value();
-                    found.computeIfAbsent(new String(id), any -> new java.util.ArrayList<>())
+                    found.computeIfAbsent(new String(id), any -> new ArrayList<>())
                             .add(record.value());
                 }
             }
