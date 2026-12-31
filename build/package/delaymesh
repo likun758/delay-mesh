@@ -43,10 +43,13 @@ find_home() {
 
 find_java() {
   local version
-  java=java
   if [[ -n ${JAVA_HOME:-} ]]; then
     java=$JAVA_HOME/bin/java
+  else
+    java=$(type -P java) || fail 'Java 21 or newer is required, but there is none. Set JAVA_HOME.'
   fi
+  # The node is started in another directory.
+  [[ $java == /* ]] || java=$PWD/$java
   # Without the options in these variables: one of them could open a port.
   version=$(unset JAVA_TOOL_OPTIONS JDK_JAVA_OPTIONS && "$java" -version 2>&1) || version=''
   [[ $version =~ version\ \"([0-9]+) ]] ||
@@ -96,6 +99,44 @@ find_node() {
   fi
 }
 
+# Lets only one "start" at a time go on. The lock is the link run/lock.<number> with the highest
+# number, and its target names the process that holds it. A new link with the next number takes over
+# the lock of a process that has ended, also if that was killed. Creating a link is atomic, and the
+# highest one is never removed, so nobody can remove or replace a lock that another process has just
+# taken.
+lock() {
+  local link number=0 owner
+  for link in "$home"/run/lock.*; do
+    link=${link##*.}
+    if [[ $link =~ ^[0-9]+$ ]] && ((link > number)); then
+      number=$link
+    fi
+  done
+  owner=$(readlink "$home/run/lock.$number") || owner=''
+  if [[ $owner =~ ^([0-9]+)\ (.+)$ && $(started_at "${BASH_REMATCH[1]}") == "${owner#* }" ]]; then
+    return 1
+  fi
+  lock_number=$((number + 1))
+  ln -s "$$ $(started_at $$)" "$home/run/lock.$lock_number" 2> /dev/null || return 1
+  # The link can have existed before. Then there is a higher one now, and this one has no effect.
+  for link in "$home"/run/lock.*; do
+    link=${link##*.}
+    if [[ $link =~ ^[0-9]+$ ]] && ((link > lock_number)); then
+      return 1
+    fi
+  done
+  for link in "$home"/run/lock.*; do
+    if ((${link##*.} < lock_number)); then
+      rm -f "$link"
+    fi
+  done
+}
+
+# While this process goes on. If it ends, its lock has no effect any more.
+unlock() {
+  ln -s released "$home/run/lock.$((lock_number + 1))"
+}
+
 # The first one of the environment, the file and the default, as the node itself does it.
 find_management_port() {
   local name=DELAYMESH_MANAGEMENT_PORT line value=''
@@ -138,30 +179,42 @@ show_log() {
 }
 
 start() {
-  local end start
+  local end gate=$home/run/gate node start
+  mkdir -p "$home/run" "$home/logs"
+  [[ -w $home/run ]] || fail "$home/run cannot be written"
+  lock || fail 'DelayMesh is already being started'
   find_node
   [[ -z $pid ]] || fail "DelayMesh is already running, process $pid"
   find_java
   find_management_port
   # Otherwise, the answers of another process would be taken for those of the node.
   ! port_is_open || fail "The management port $management_port is already in use"
-  mkdir -p "$home/run" "$home/logs"
-  rm -f "$pid_file"
   # Opened here, so that a file that cannot be written is reported before anything is started.
   exec 4>> "$log_file"
-  # The node has to survive the end of the terminal.
+  # The node waits at this pipe until the PID file has been written. If this process is killed
+  # before, the pipe is closed and the node ends, so there is never one that nobody knows.
+  rm -f "$gate"
+  mkfifo "$gate"
+  # Opening only one end would block.
+  exec 5<> "$gate" 6< "$gate" 7> "$gate" 5>&-
+  rm -f "$gate"
   (
+    # The node has to survive the end of the terminal.
     trap '' HUP
+    exec 7>&-
+    IFS= read -r <&6 || exit
+    exec 6<&-
     run_node
   ) < /dev/null >&4 2>&1 4>&- &
-  pid=$!
-  exec 4>&-
-  start=$(started_at "$pid")
-  # An existing file belongs to another "start" at the same time.
-  if ! (set -C && printf '%s\n%s\n' "$pid" "$start" > "$pid_file") 2> /dev/null; then
-    kill "$pid" 2> /dev/null || true
-    fail "$pid_file cannot be written, or DelayMesh is being started twice"
-  fi
+  node=$!
+  exec 4>&- 6<&-
+  start=$(started_at "$node")
+  # Renamed, so that nobody reads one half of it.
+  printf '%s\n%s\n' "$node" "$start" > "$pid_file.new"
+  mv -f "$pid_file.new" "$pid_file"
+  printf '\n' >&7
+  exec 7>&-
+  unlock
   end=$((SECONDS + START_SECONDS))
   while ((SECONDS < end)); do
     find_node
@@ -197,7 +250,6 @@ stop() {
     sleep 0.2
     find_node
   done
-  rm -f "$pid_file"
   printf 'Stopped, process %s\n' "$node"
 }
 
