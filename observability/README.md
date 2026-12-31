@@ -54,7 +54,7 @@ More than 5 % of the messages that were finished in the last 10 minutes have fai
 
 - Look for the event `delivery.failed`. Its field `error_code` contains the reason, and *Delivery results* shows the sink.
 - Check the targets, and `DELAYMESH_SINK_HTTP_ALLOWED_HOSTS` or `DELAYMESH_SINK_KAFKA_ALLOWED_BOOTSTRAP` if they are rejected.
-- Submit the messages again when the reason is solved.
+- When the reason is solved, deliver the failed messages again with the admin console or the admin API. Do not submit them again: they would get new IDs, and the target could not recognize duplicates. [Many failures](../docs/runbooks/many-failures.md) explains the steps.
 
 ### DelayMeshEtcdDisconnected
 
