@@ -1,0 +1,133 @@
+# Copyright The DelayMesh Authors
+# SPDX-License-Identifier: Apache-2.0
+
+# The settings of a DelayMesh node.
+#
+# All settings with their defaults. To change one, remove the "#" at the beginning of its line, or
+# set an environment variable with the same name, which takes precedence over this file. An empty
+# value counts as not set. A list is a single text with commas. Keep the quotation marks: without
+# them, YAML would change some values. Settings are only read when the node starts.
+#
+# A name that does not exist is ignored without a warning, so check the spelling. This file is
+# explained in docs/deploy/configuration.md of the source code. If you write passwords into it,
+# make sure that only the user of DelayMesh can read it.
+
+# ---- Cluster
+
+# 1 to 32 lowercase letters, digits or hyphens. It must be the same on all nodes, and must never
+# change after the first start: the messages that exist would not be found any more.
+# DELAYMESH_CLUSTER_NAME: "default"
+
+# Has to be unique in the cluster. By default, the name of the host.
+# DELAYMESH_NODE_ID: ""
+
+# The host name or address at which the other nodes reach this one. By default, the name of the host.
+# DELAYMESH_ADVERTISED_HOST: ""
+
+# ---- Ports
+
+# The business API.
+# DELAYMESH_HTTP_PORT: "8080"
+
+# The admin API, the metrics and the health checks. Only open it for administrators.
+# DELAYMESH_MANAGEMENT_PORT: "8081"
+
+# The connections between the nodes, which are not encrypted. Only open it for the other nodes.
+# DELAYMESH_GRPC_PORT: "9080"
+
+# ---- Access
+
+# Secret. The tokens of the business API, 16 to 256 visible ASCII characters each. If there are
+# none, everybody who reaches the port can use the API.
+# DELAYMESH_API_TOKENS: ""
+
+# Secret. The tokens of the admin API, with the same rules.
+# DELAYMESH_ADMIN_TOKENS: ""
+
+# The origins of web pages that may use the admin API from another address, such as
+# https://console.example.com.
+# DELAYMESH_ADMIN_CORS_ORIGINS: ""
+
+# ---- ETCD
+
+# Required. One or more http://host:port.
+# DELAYMESH_ETCD_ENDPOINTS: ""
+
+# Only together with the password.
+# DELAYMESH_ETCD_USERNAME: ""
+
+# Secret.
+# DELAYMESH_ETCD_PASSWORD: ""
+
+# ---- Redis
+
+# standalone, sentinel or cluster.
+# DELAYMESH_REDIS_MODE: "standalone"
+
+# Required. One or more host:port, exactly one with the mode standalone. With the mode sentinel,
+# these are the addresses of the Sentinels.
+# DELAYMESH_REDIS_NODES: ""
+
+# The name of the master with the mode sentinel.
+# DELAYMESH_REDIS_SENTINEL_MASTER: "mymaster"
+
+# DELAYMESH_REDIS_USERNAME: ""
+
+# Secret.
+# DELAYMESH_REDIS_PASSWORD: ""
+
+# ---- Time wheels and messages
+
+# How many time wheels there are for each node, at most 64. Use the same value on all nodes.
+# DELAYMESH_TIMEWHEELS_PER_NODE: "4"
+
+# How many messages a node keeps in memory. Those are due within the next one to two hours.
+# DELAYMESH_TIMEWHEEL_MAX_ENTRIES: "2000000"
+
+# How many messages may wait in one time wheel, including those that are not in memory yet. Further
+# ones are rejected.
+# DELAYMESH_TIMEWHEEL_MAX_PENDING: "500000"
+
+# How long delivered, failed and cancelled messages can be found, with the unit s, m, h or d and at
+# most 365 days. An Idempotency-Key is remembered for as long after its message is due.
+# DELAYMESH_STATUS_RETENTION: "7d"
+
+# ---- Delivery
+
+# How many deliveries of a node run at the same time.
+# DELAYMESH_DELIVERY_MAX_INFLIGHT: "1000"
+
+# The same for a single target.
+# DELAYMESH_DELIVERY_MAX_INFLIGHT_PER_DESTINATION: "200"
+
+# Where messages may be sent with HTTP: host names, *.example.com, addresses or networks such as
+# 192.0.2.0/24. Always set it in production: otherwise, messages can be sent to every host that the
+# node can reach.
+# DELAYMESH_SINK_HTTP_ALLOWED_HOSTS: ""
+
+# Whether HTTP requests may be sent to this computer itself. Only meant for development.
+# DELAYMESH_SINK_HTTP_ALLOW_LOOPBACK: "false"
+
+# Secret. If it is set, every HTTP request is signed with it.
+# DELAYMESH_SINK_SIGNING_KEY: ""
+
+# The Kafka servers that messages may be sent to, as host:port. Always set it in production.
+# DELAYMESH_SINK_KAFKA_ALLOWED_BOOTSTRAP: ""
+
+# The absolute path of a file with settings for the Kafka producer, for example to log in.
+# DELAYMESH_SINK_KAFKA_CLIENT_CONFIG: ""
+
+# The settings of other sinks begin with DELAYMESH_SINK_ and their type. See the documentation of
+# the plugin.
+
+# ---- Observability
+
+# TRACE, DEBUG, INFO, WARN or ERROR.
+# DELAYMESH_LOG_LEVEL: "INFO"
+
+# Where traces are sent with OTLP over HTTP, such as http://collector.example.internal:4318. If it
+# is empty, they are not exported.
+# OTEL_EXPORTER_OTLP_ENDPOINT: ""
+
+# The part of the new traces that is exported, from 0 to 1.
+# OTEL_TRACES_SAMPLER_ARG: "0.1"
