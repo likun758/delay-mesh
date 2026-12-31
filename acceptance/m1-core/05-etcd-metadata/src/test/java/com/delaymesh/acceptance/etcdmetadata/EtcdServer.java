@@ -21,7 +21,9 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 
@@ -29,6 +31,10 @@ import org.testcontainers.containers.wait.strategy.Wait;
 final class EtcdServer implements AutoCloseable {
     static final String OLDEST = "v3.4.45";
     static final String LATEST = "v3.7.5";
+
+    /** Below the ports that Linux and macOS use for outgoing connections. */
+    private static final AtomicInteger NEXT_PORT =
+            new AtomicInteger(ThreadLocalRandom.current().nextInt(10_000, 30_000));
 
     private final int port;
     private final GenericContainer<?> container;
@@ -66,11 +72,16 @@ final class EtcdServer implements AutoCloseable {
         return "test-" + UUID.randomUUID().toString().substring(0, 8);
     }
 
+    /** Returns a port that the system does not give to an outgoing connection before its use. */
     private static int freePort() {
-        try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
-            return socket.getLocalPort();
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
+        while (true) {
+            int port = NEXT_PORT.getAndIncrement();
+            try {
+                new ServerSocket(port, 1, InetAddress.getLoopbackAddress()).close();
+                return port;
+            } catch (IOException e) {
+                // Something else uses this port: try the next one.
+            }
         }
     }
 

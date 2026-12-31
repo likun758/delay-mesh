@@ -14,6 +14,7 @@ import com.delaymesh.cluster.etcd.EtcdMirror;
 import com.delaymesh.cluster.etcd.EtcdSnapshot;
 import com.delaymesh.cluster.etcd.EtcdStore;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -171,11 +172,14 @@ class MirrorTest {
             all.add("x/" + i);
         }
         server.delete(prefix + "x/0");
-        waitFor("x/49", "1");
+        // Not only their number: it is the same after the first 49 of them.
+        Map<String, String> remaining = new HashMap<>();
+        all.forEach(key -> remaining.put(key, "1"));
+        remaining.remove("x/0");
         for (RecordingListener listener : Set.of(broken, good)) {
             Waiting.until(
                     LIMIT,
-                    () -> values(listener.last().current()).size() == 49,
+                    () -> values(listener.last().current()).equals(remaining),
                     "the latest state");
             Set<String> changed = new HashSet<>();
             listener.updates.forEach(update -> changed.addAll(update.changedKeys()));
@@ -184,7 +188,8 @@ class MirrorTest {
 
         assertEquals(1, slow.updates.size());
         release.countDown();
-        Waiting.until(LIMIT, () -> values(slow.last().current()).size() == 49, "the latest state");
+        Waiting.until(
+                LIMIT, () -> values(slow.last().current()).equals(remaining), "the latest state");
         Set<String> changed = new HashSet<>();
         slow.updates.forEach(update -> changed.addAll(update.changedKeys()));
         assertEquals(all, changed);
