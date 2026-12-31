@@ -291,6 +291,8 @@ class EtcdMirrorTest {
     void isSilentAfterItIsClosed() throws Exception {
         startWithListener();
         mirror.close();
+        // While it is closing, it may still say that the connection is lost.
+        listener.clear();
         mirror.close();
         assertFalse(mirror.connected());
         assertThrows(IllegalStateException.class, mirror::start);

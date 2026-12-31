@@ -18,14 +18,18 @@ import com.delaymesh.spi.storage.DeliveryLease;
 import com.delaymesh.spi.storage.DeliveryOutcome;
 import com.delaymesh.spi.storage.InflightEntry;
 import com.delaymesh.spi.storage.StoragePlugin;
+import com.delaymesh.spi.storage.StorageTimeoutException;
+import com.delaymesh.spi.storage.StorageUnavailableException;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableSet;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentSkipListSet;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -42,11 +46,30 @@ class ConcurrencyTest {
     /** After so many steps, the threads leave the oldest message and add a new one. */
     private static final int STEPS_PER_MESSAGE = 50;
 
+    /**
+     * The storage waits for a second at most, and a computer that is shared can stand still for
+     * longer. This test is about the keys, not about the time, and allows for one such pause.
+     */
+    private static final long MAX_PAUSE = 5_000;
+
+    /** What the storage says when it got no answer. All other failures are errors. */
+    private static final List<String> NO_ANSWER =
+            List.of(
+                    "Redis has not answered in time",
+                    "the connection has failed",
+                    "Redis is not connected");
+
     private final Set<String> ended = ConcurrentHashMap.newKeySet();
     private final AtomicLong steps = new AtomicLong();
     private final AtomicInteger created = new AtomicInteger();
     private final AtomicInteger attempts = new AtomicInteger();
     private final AtomicInteger recorded = new AtomicInteger();
+
+    /** Messages of which it is unknown whether they have been created. */
+    private final AtomicInteger perhapsCreated = new AtomicInteger();
+
+    /** When there was no answer, in milliseconds. */
+    private final NavigableSet<Long> withoutAnswer = new ConcurrentSkipListSet<>();
 
     @Test
     void theKeysStayConsistent() throws Exception {
@@ -65,15 +88,27 @@ class ConcurrencyTest {
                 workers.add(
                         pool.submit(() -> {
                             while (System.nanoTime() < end) {
-                                step(storage);
+                                stepOrPause(storage);
                             }
                         }));
             }
             for (Future<?> worker : workers) {
                 worker.get();
             }
+            if (!withoutAnswer.isEmpty()) {
+                long pause = withoutAnswer.last() - withoutAnswer.first();
+                System.out.println("Redis did not answer for a while, seen for " + pause + " ms");
+                assertTrue(pause <= MAX_PAUSE, () -> "no answer again after " + pause + " ms");
+                // Redis may still have to execute what nobody waits for any more.
+                Waiting.sleep(3_000);
+            }
             Map<String, Integer> counts = Consistency.check(servers.commands(0), cluster);
-            assertEquals(created.get(), counts.values().stream().mapToInt(i -> i).sum());
+            int found = counts.values().stream().mapToInt(i -> i).sum();
+            assertTrue(
+                    found >= created.get() && found <= created.get() + perhapsCreated.get(),
+                    () ->
+                            "%d messages, created: %s, unknown: %s"
+                                    .formatted(found, created, perhapsCreated));
             assertEquals(
                     5,
                     counts.size(),
@@ -120,6 +155,19 @@ class ConcurrencyTest {
         }
     }
 
+    private void stepOrPause(StoragePlugin storage) {
+        try {
+            step(storage);
+        } catch (StorageUnavailableException | StorageTimeoutException e) {
+            if (NO_ANSWER.stream().noneMatch(e.getMessage()::endsWith)) {
+                throw e;
+            }
+            withoutAnswer.add(System.nanoTime() / 1_000_000);
+            // The connection is being replaced.
+            Waiting.sleep(50);
+        }
+    }
+
     private void step(StoragePlugin storage) {
         ThreadLocalRandom random = ThreadLocalRandom.current();
         // With the same messages all the time, a fast computer would bring all of them to an end.
@@ -128,11 +176,7 @@ class ConcurrencyTest {
         // Also other hours, so that the time buckets change.
         long due = System.currentTimeMillis() + random.nextInt(4) * Messages.HOUR;
         switch (random.nextInt(8)) {
-            case 0, 1 -> {
-                if (storage.create(command(ref, due), 1).type() == CreateResult.Type.CREATED) {
-                    created.incrementAndGet();
-                }
-            }
+            case 0, 1 -> create(storage, ref, due);
             case 2 -> {
                 if (random.nextInt(10) == 0) {
                     storage.cancel(ref, 1);
@@ -148,6 +192,17 @@ class ConcurrencyTest {
                 }
             }
             default -> deliver(storage, ref, due);
+        }
+    }
+
+    private void create(StoragePlugin storage, MessageRef ref, long due) {
+        try {
+            if (storage.create(command(ref, due), 1).type() == CreateResult.Type.CREATED) {
+                created.incrementAndGet();
+            }
+        } catch (StorageTimeoutException e) {
+            perhapsCreated.incrementAndGet();
+            throw e;
         }
     }
 

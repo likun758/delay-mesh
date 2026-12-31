@@ -41,6 +41,11 @@ class RecordingListener implements MirrorListener {
         return update;
     }
 
+    /** Forgets all notifications so far. */
+    void clear() {
+        updates.clear();
+    }
+
     boolean isEmpty() {
         return updates.isEmpty();
     }
