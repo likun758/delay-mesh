@@ -171,7 +171,7 @@ delaymesh-server-<version>/
 | `operations` | 升级、扩容和缩容 |
 | `security` | Token、投递目标的名单、签名、网络隔离 |
 
-需要执行的命令写在标记为 `bash` 的代码块中，验收脚本直接从文档提取 `quick-start`、`host` 和 `kubernetes` 的命令并执行。只作说明、不应执行的命令使用标记 `console`。
+需要执行的命令写在标记为 `bash` 的代码块中，验收脚本直接从文档提取 `quick-start`、`host` 和 `kubernetes` 的命令并执行。只作说明、不应执行的命令使用标记 `console`。`host` 中提交消息的 `console` 代码块是例外：它以一行包含 `<message_id>` 的 `curl` 结束，验收填入真实的 ID 后执行，直到消息送达。
 
 - 每篇的全部 `bash` 代码块按顺序在同一个 Shell 中执行，前一条失败时停止。`quick-start` 和 `kubernetes` 从仓库的根目录开始，`host` 从下载产物的目录开始；`quick-start` 最后清理全部容器和数据。
 - 示例地址使用 `redis.example.internal:6379` 和 `http://etcd.example.internal:2379`，验收环境提供这两个名称。

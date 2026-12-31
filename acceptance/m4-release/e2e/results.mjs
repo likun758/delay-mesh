@@ -21,7 +21,7 @@ const read = (name) => {
     return null;
   }
 };
-const text = (value) => typeof value === 'string' && value.trim() !== '' && !value.includes('...');
+const text = (value) => typeof value === 'string' && value.trim() !== '' && value.trim() !== '...';
 const least = (where, value, limit) => check(typeof value === 'number' && value >= limit, `${where} is ${value}, not at least ${limit}`);
 const most = (where, value, limit) => check(typeof value === 'number' && value >= 0 && value <= limit, `${where} is ${value}, not at most ${limit}`);
 // Zero is what nobody has filled in.

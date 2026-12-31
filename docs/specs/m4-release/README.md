@@ -95,7 +95,7 @@ E1 ~ E5 沿用 16 和 17 的验收脚本，只更换产物的来源。`verify.sh
 - 先单独测量压测客户端和接收端的上限，至少为所需速率的 2 倍，否则结果无效。
 - 各主机的时钟偏差在测试前后各测量一次，超过 100 毫秒时结果无效。
 
-`performance.json` 的格式如下，数值为示意，`...` 和 0 毫秒不会被接受。`clock_offset_millis` 为各主机偏差的绝对值的最大值。`role` 为 `delaymesh`、`redis-leader`、`redis-follower`、`etcd`、`client` 或 `receiver`，每台主机一项；一台主机担任多个角色时写多项：
+`performance.json` 的格式如下，数值为示意，`...` 和 0 毫秒不会被接受。`clock_offset_millis` 为各主机偏差的绝对值的最大值。`role` 为 `delaymesh`、`redis-leader`、`redis-follower`、`etcd`、`client` 或 `receiver`，每台主机一项；一台主机担任多个角色时写多项。`name` 使用 `host-1` 这样的代号，因为结果会公布：
 
 ```json
 {
