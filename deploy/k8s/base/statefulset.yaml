@@ -1,0 +1,111 @@
+# Copyright The DelayMesh Authors
+# SPDX-License-Identifier: Apache-2.0
+
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: delaymesh
+  labels:
+    app.kubernetes.io/name: delaymesh
+spec:
+  replicas: 3
+  serviceName: delaymesh-nodes
+  # The nodes do not depend on an order when they start.
+  podManagementPolicy: Parallel
+  # During an update, the time wheels get time to return to a node before the next one stops.
+  minReadySeconds: 10
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: delaymesh
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: delaymesh
+    spec:
+      serviceAccountName: delaymesh
+      automountServiceAccountToken: false
+      # Otherwise, a Service could set a variable with the name of a setting: DELAYMESH_HTTP_PORT
+      # would come from one that is called delaymesh-http.
+      enableServiceLinks: false
+      # A node hands over its time wheels and finishes its deliveries before it ends.
+      terminationGracePeriodSeconds: 60
+      affinity:
+        podAntiAffinity:
+          # Only a preference, so that DelayMesh can also run on a single computer.
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: delaymesh
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: delaymesh
+          image: delaymesh-server
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: management
+              containerPort: 8081
+            - name: grpc
+              containerPort: 9080
+          envFrom:
+            - configMapRef:
+                name: delaymesh
+            - secretRef:
+                name: delaymesh
+          env:
+            - name: DELAYMESH_NODE_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: DELAYMESH_ADVERTISED_HOST
+              value: $(DELAYMESH_NODE_ID).delaymesh-nodes.$(POD_NAMESPACE).svc
+          resources:
+            requests:
+              cpu: "1"
+              memory: 2Gi
+            limits:
+              memory: 2Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          startupProbe:
+            httpGet:
+              path: /health
+              port: management
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: management
+            periodSeconds: 2
+            failureThreshold: 2
+          # Not /ready: an outage of Redis would restart all nodes again and again.
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: management
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

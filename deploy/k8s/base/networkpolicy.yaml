@@ -1,0 +1,34 @@
+# Copyright The DelayMesh Authors
+# SPDX-License-Identifier: Apache-2.0
+
+# Only has an effect if the network plugin of the cluster supports network policies.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: delaymesh
+  labels:
+    app.kubernetes.io/name: delaymesh
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: delaymesh
+  policyTypes:
+    - Ingress
+  ingress:
+    # The business API: everybody.
+    - ports:
+        - port: http
+    # The admin API and the metrics: namespaces with this label.
+    - ports:
+        - port: management
+      from:
+        - namespaceSelector:
+            matchLabels:
+              delaymesh.com/management: "true"
+    # The connections between the nodes, which are not encrypted: only the nodes.
+    - ports:
+        - port: grpc
+      from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: delaymesh
