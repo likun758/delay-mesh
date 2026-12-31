@@ -244,8 +244,14 @@ class ClusterTest {
                 assertTrue(
                         Cluster.leaders(node).values().stream().anyMatch(l -> l.startsWith("n4")));
                 Map<String, String> keys = new HashMap<>();
-                for (int i = 0; i < 40; i++) {
-                    keys.put("key-" + i, submitWithKey(cluster, node, "key-" + i, 201));
+                // Until each time wheel has a message that waits: an unused one is deleted at once
+                // instead of retiring, and a new one may not have got any message yet.
+                Set<String> unused = new HashSet<>(Cluster.wheels(node).keySet());
+                for (int i = 0; i < 40 || !unused.isEmpty(); i++) {
+                    assertTrue(i < 1_000, () -> "no message gets into " + unused);
+                    String id = submitWithKey(cluster, node, "key-" + i, 201);
+                    keys.put("key-" + i, id);
+                    unused.remove(wheel(id));
                 }
                 assertEquals(TERMINATED, cluster.node("n4").stop());
                 Waiting.until(
