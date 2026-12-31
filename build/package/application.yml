@@ -45,7 +45,7 @@
 # DELAYMESH_ADMIN_TOKENS: ""
 
 # The origins of web pages that may use the admin API from another address, such as
-# https://console.example.com.
+# https://console.example.com. Separate several ones with commas.
 # DELAYMESH_ADMIN_CORS_ORIGINS: ""
 
 # ---- ETCD
@@ -105,7 +105,8 @@
 # node can reach.
 # DELAYMESH_SINK_HTTP_ALLOWED_HOSTS: ""
 
-# Whether HTTP requests may be sent to this computer itself. Only meant for development.
+# Whether HTTP requests may be sent to loopback addresses such as 127.0.0.1. Only meant for
+# development. Other addresses of the nodes are not blocked, so the list above must not contain them.
 # DELAYMESH_SINK_HTTP_ALLOW_LOOPBACK: "false"
 
 # Secret. If it is set, every HTTP request is signed with it.

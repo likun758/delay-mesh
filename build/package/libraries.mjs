@@ -24,11 +24,18 @@ function allowedLicenses() {
   return new Set(list[2].split(",").map((license) => license.trim()));
 }
 
-/** Returns the licenses of a component, of which the user can choose one. */
+/**
+ * Returns the licenses of a component, of which the user can choose one. Of the SPDX expressions,
+ * only a list with OR is such a choice. All others have to be read by a person.
+ */
 function licensesOf(component) {
-  return (component.licenses ?? []).flatMap((choice) => {
-    if (choice.expression) return choice.expression.replace(/^\((.*)\)$/, "$1").split(" OR ");
-    return [choice.license.id ?? choice.license.name];
+  return (component.licenses ?? []).flatMap(({ expression, license }) => {
+    if (!expression) return [license.id ?? license.name];
+    const choices = expression.replace(/^\((.*)\)$/, "$1").split(" OR ");
+    if (!choices.every((choice) => /^[\w.+-]+( WITH [\w.-]+)?$/.test(choice))) {
+      fail(`${component.name} has licenses that are not only a list with OR: ${expression}`);
+    }
+    return choices;
   });
 }
 

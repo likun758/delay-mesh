@@ -85,6 +85,8 @@ node build/package/libraries.mjs web "$built/licenses.txt" "$version" \
 pack "$web"
 
 mkdir -p "$DIST/admin-web"
+# Nginx reads it as another user, whatever the umask is.
+chmod 755 "$DIST/admin-web"
 tar -xpzf "$work/$web.tgz" -C "$DIST/admin-web" --strip-components 1
 files=("$web.cdx.json" "$web.tgz" "$server.cdx.json" "$server.tgz")
 (cd "$work" && checksums "${files[@]}" > SHA256SUMS)

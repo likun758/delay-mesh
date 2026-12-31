@@ -33,6 +33,8 @@ node build/package/check-dist.mjs target/dist "$version" ||
 readonly CONTENT=target/image
 rm -rf "$CONTENT"
 mkdir -p "$CONTENT"
+# The node reads it as another user, whatever the umask is.
+chmod 755 "$CONTENT"
 trap 'rm -rf "$CONTENT"' EXIT
 tar -xpzf "target/dist/delaymesh-server-$version.tgz" -C "$CONTENT" --strip-components 1
 revision=$(sed -n 's/^commit: //p' "$CONTENT/VERSION")
