@@ -98,6 +98,6 @@ DelayMesh 没有自动扩缩容：节点是否不再恢复需要人工判断，�
 
 ## 监控
 
-Prometheus 从管理端口的 `/metrics` 采集指标。[`observability/`](../../observability/README.md) 提供告警、每条告警的处理方法和 Grafana 面板。还应对 Redis 的内存和 ETCD 设置告警。
+Prometheus 从管理端口的 `/metrics` 采集指标。[`observability/`](../../observability/README.md) 提供告警、每条告警的处理方法和 Grafana 面板。还应对 Redis 的内存和 ETCD 设置告警。各种故障的处理步骤见[运维手册](../runbooks/README.zh-CN.md)。
 
 日志每行是一个 JSON 对象，输出到标准输出。

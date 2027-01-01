@@ -65,7 +65,7 @@ v1=<HMAC-SHA256 of "<message ID>.<timestamp>.<body>" in lowercase hexadecimal>
 - 拒绝时间戳过旧的请求，例如超过 5 分钟，以限制他人重放看到的请求。
 - 每次投递都重新签名，因此重试时的时间戳不同。用消息 ID 识别已经收到过的消息。
 
-测试接收方的实现时，以下命令的结果应为 `a7793944a9d2f21aa4d79d14ca8540ef31daaa6eeae48e0bdf7982333a0e26b9`：
+完整的接收程序见[接收消息](../guide/receiving.zh-CN.md)。测试自己的实现时，以下命令的结果应为 `a7793944a9d2f21aa4d79d14ca8540ef31daaa6eeae48e0bdf7982333a0e26b9`：
 
 ```console
 printf '%s' '3-7.1750000000000.{"order":1}' | openssl dgst -sha256 -hmac 'example-signing-key'

@@ -5,7 +5,7 @@
 DelayMesh 是一个可私有部署的开源延时投递服务。提交一条消息，指定到期时间和投递目标，DelayMesh 的设计目标是可靠地保存它，并在到期后投递。
 
 > [!WARNING]
-> **DelayMesh 正在开发中，尚不能用于生产。** 目前集群可以保存消息，到期时通过 HTTP 和 Kafka 投递，并提供管理台。安装包和镜像还在开发，尚未发布任何版本。
+> **DelayMesh 正在开发中，尚不能用于生产。** 目前集群可以保存消息，到期时通过 HTTP 和 Kafka 投递，并提供管理台。安装包和镜像需要自行构建，尚未发布任何版本。
 
 ## 当前状态
 
@@ -36,6 +36,15 @@ cd delay-mesh
 ```
 
 ## 文档
+
+| 文档 | 内容 |
+|---|---|
+| [快速开始](docs/deploy/quick-start.zh-CN.md) | 用 Docker Compose 在一台电脑上试用 DelayMesh |
+| [使用文档](docs/guide/README.zh-CN.md) | 提交、取消和接收消息，编写插件 |
+| [部署文档](docs/deploy/README.zh-CN.md) | 主机和 Kubernetes 部署、运行要求、配置、安全和运维 |
+| [运维手册](docs/runbooks/README.zh-CN.md) | 出现故障时怎么处理 |
+
+设计文档：
 
 | 文档 | 内容 |
 |---|---|

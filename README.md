@@ -5,7 +5,7 @@ English | [简体中文](README.zh-CN.md)
 DelayMesh is an open-source, self-hosted delayed delivery service. Submit a message with a due time and a target, and DelayMesh is designed to store it durably and deliver it when it is due.
 
 > [!WARNING]
-> **DelayMesh is under development and not ready for production.** A cluster stores messages, delivers them over HTTP and Kafka when they are due, and has an admin console. Packages and images are still being worked on, and nothing has been released.
+> **DelayMesh is under development and not ready for production.** A cluster stores messages, delivers them over HTTP and Kafka when they are due, and has an admin console. You can build packages and images yourself. Nothing has been released yet.
 
 ## Current status
 
@@ -23,7 +23,7 @@ The [requirements](docs/init/02-requirements.md) describe what 1.0 will and will
 
 DelayMesh is meant for one-off actions at a later time: closing an unpaid order after 30 minutes, sending a reminder, retrying a callback.
 
-It is not a message queue, a cron scheduler or a workflow engine. Delivery will be at least once, so receivers must handle duplicates.
+It is not a message queue, a cron scheduler or a workflow engine. Delivery is at least once, so receivers must handle duplicates.
 
 ## Build
 
@@ -37,7 +37,14 @@ cd delay-mesh
 
 ## Documentation
 
-The design documents are in Chinese. User and deployment guides will be available in English as well.
+| Document | Content |
+|---|---|
+| [Quick start](docs/deploy/quick-start.md) | Try DelayMesh on one computer with Docker Compose |
+| [Guide](docs/guide/README.md) | Submit, cancel and receive messages, and write plugins |
+| [Deployment](docs/deploy/README.md) | Hosts and Kubernetes, requirements, configuration, security, operations |
+| [Runbooks](docs/runbooks/README.md) | What to do when something fails |
+
+The design documents are in Chinese:
 
 | Document | Content |
 |---|---|

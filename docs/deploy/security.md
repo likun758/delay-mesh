@@ -65,7 +65,7 @@ v1=<HMAC-SHA256 of "<message ID>.<timestamp>.<body>" in lowercase hexadecimal>
 - Reject requests whose timestamp is too old, for example more than 5 minutes. This limits how long somebody can repeat a request that they have seen.
 - Every delivery is signed again, so a retry has another timestamp. Recognize messages that you have received before by their ID.
 
-To test your receiver: this has to print `a7793944a9d2f21aa4d79d14ca8540ef31daaa6eeae48e0bdf7982333a0e26b9`.
+A complete receiver is in [Receive messages](../guide/receiving.md). To test your own: this has to print `a7793944a9d2f21aa4d79d14ca8540ef31daaa6eeae48e0bdf7982333a0e26b9`.
 
 ```console
 printf '%s' '3-7.1750000000000.{"order":1}' | openssl dgst -sha256 -hmac 'example-signing-key'

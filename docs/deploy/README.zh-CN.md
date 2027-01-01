@@ -22,8 +22,9 @@ DelayMesh 可靠地保存消息，到期时投递到 HTTP 或 Kafka 目标。投
 2. [安全](security.zh-CN.md)：Token、投递目标的名单、签名和网络隔离。**不配置 Token 和名单时，一切都是开放的。**
 3. [配置](configuration.zh-CN.md)：全部配置项。
 4. [运维](operations.zh-CN.md)：升级、扩容和缩容。
+5. [运维手册](../runbooks/README.zh-CN.md)：出现故障时怎么处理。请在需要之前先读一遍。
 
-Prometheus 告警和 Grafana 面板在 [`observability/`](../../observability/README.md) 中。
+Prometheus 告警和 Grafana 面板在 [`observability/`](../../observability/README.md) 中。应用怎样使用 DelayMesh，见[使用文档](../guide/README.zh-CN.md)。
 
 ## 发布内容
 

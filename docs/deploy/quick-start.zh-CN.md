@@ -4,6 +4,8 @@
 
 用 Docker Compose 启动 DelayMesh，投递一条消息并查看结果，需要几分钟。
 
+投递语义是**至少一次**：目标可能多次收到同一条消息，需要用消息 ID 识别重复，见[接收消息](../guide/receiving.zh-CN.md)。
+
 > **只用于试用和开发。** 这里没有密码、没有 Token，也没有副本。其他用途见[其他部署方式](README.zh-CN.md)。
 
 ## 准备
@@ -88,7 +90,7 @@ docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh \
   --bootstrap-server kafka:9092 --topic orders --from-beginning --max-messages 1
 ```
 
-其他目标会被拒绝，因为 `docker-compose.yml` 只允许 `echo` 和 `kafka:9092`。HTTP API 的说明见 [`openapi/delaymesh-v1.yaml`](../../openapi/delaymesh-v1.yaml)。
+其他目标会被拒绝，因为 `docker-compose.yml` 只允许 `echo` 和 `kafka:9092`。接下来请阅读[使用文档](../guide/README.zh-CN.md)：API、幂等提交、接收消息和插件。
 
 ## 停止
 

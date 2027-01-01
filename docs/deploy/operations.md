@@ -98,6 +98,6 @@ Nodes read their settings when they start. Change them on all nodes, and restart
 
 ## Watch it
 
-Prometheus gets the metrics from `/metrics` on the management port. [`observability/`](../../observability/README.md) contains alerts, what to do about each of them, and a dashboard. Also set alerts for the memory of Redis and for ETCD.
+Prometheus gets the metrics from `/metrics` on the management port. [`observability/`](../../observability/README.md) contains alerts, what to do about each of them, and a dashboard. Also set alerts for the memory of Redis and for ETCD. The [runbooks](../runbooks/README.md) lead through each kind of failure step by step.
 
 The log has one JSON object in each line and goes to the standard output.
