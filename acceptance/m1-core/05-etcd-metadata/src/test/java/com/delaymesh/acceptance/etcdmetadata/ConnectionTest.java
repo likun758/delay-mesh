@@ -53,6 +53,8 @@ class ConnectionTest {
         }
         mirror.start();
         mirror.addListener(listener);
+        // Otherwise the first update, which names all keys, can be combined with the next one.
+        Waiting.until(LIMIT, () -> !listener.updates.isEmpty(), "the first update");
     }
 
     @AfterEach
