@@ -35,6 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- The number of pending messages of a time wheel could be wrong for up to a day, if messages were submitted or delivered while they were counted. A surplus time wheel could then be deleted a day late.
 - Stopping a node no longer logs the error `Socket accept failed`.
 
 [Unreleased]: https://github.com/likun758/delay-mesh/commits/main

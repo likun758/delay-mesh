@@ -185,12 +185,16 @@ Lettuce 的 `ClientOptions.replayFilter` 可以在保留自动重连的同时不
 | `redeliver` | `msg`、`st`、`att`、`failed`、新的 `bkt`、`stat` |
 | `forget` | `inflight`、`st` |
 | `takeOver` | — |
-| `recount` | `stat` |
+| `recount` | `stat`、范围内的全部 `bkt`（只读） |
 | `saveTimeWheel` | `meta` |
 
 `claim` 发现 `st` 或 `msg` 已经过期时，从时间桶中移除该成员、减少 `pending` 并返回空，插件记录告警，包含 `message_id`。`st` 已经过期时，不再知道 `next_attempt_at`，但时间桶可以推算出来：`st` 在 `next_attempt_at` + 7 天时过期，时间桶在该小时结束 + 7 天时过期，因此只可能是"当前时间 - 7 天"所在的小时。
 
-`recount` 先检查任期，再用 `ZCARD` 读取从"当前时间 - 7 天"到"`latest_state_expiry` - 7 天"所在小时的全部时间桶，最后写入总数。范围之外不可能有未完成的消息，不需要用 `SCAN` 查找。
+`recount` 在一个脚本中检查任期，用 `ZCARD` 读取从"当前时间 - 7 天"到"`latest_state_expiry` - 7 天"所在小时的全部时间桶，并写入总数。范围之外不可能有未完成的消息，不需要用 `SCAN` 查找。
+
+- **读取和写入不能分开**：两者之间创建或取得的消息已经改变了 `pending`，再写入旧的总数，`pending` 就会一直偏差到下一次 `recount`，即一天后或更换 Leader 时。偏大时，退役的时间轮会推迟删除。
+- 脚本使用的 key 必须事先给出，因此插件先读取 `latest_state_expiry` 来确定范围。脚本发现它已经超出这个范围时不写入，插件重新确定范围再执行，最多 5 次，之后抛出 `StorageUnavailableException`。
+- 脚本执行期间 Redis 不处理其他命令。key 最多约 (30 + 状态保留天数) × 384 个：默认保留 7 天时约 1.4 万个，实测约 4 毫秒；保留 365 天时约 15 万个，实测约 50 毫秒。它只在接管后、每天和删除时间轮前对每个时间轮执行一次，因此可以接受。
 
 ### 6.3 数值
 

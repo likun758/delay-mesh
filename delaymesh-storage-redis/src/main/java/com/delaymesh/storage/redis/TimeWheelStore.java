@@ -5,6 +5,7 @@ package com.delaymesh.storage.redis;
 
 import com.delaymesh.spi.storage.ClusterMeta;
 import com.delaymesh.spi.storage.StaleEpochException;
+import com.delaymesh.spi.storage.StorageUnavailableException;
 import com.delaymesh.spi.storage.TimeWheelMeta;
 import com.delaymesh.spi.storage.TimeWheelStat;
 import java.util.ArrayList;
@@ -18,8 +19,8 @@ final class TimeWheelStore {
     /** The field of the metadata that is not a time wheel. */
     private static final String NEXT_TW_ID = "next_tw_id";
 
-    /** How many hours are counted in one round trip. */
-    private static final int HOURS_PER_BATCH = 24;
+    /** How often counting begins again because messages that are due later have been added. */
+    private static final int MAX_ATTEMPTS = 5;
 
     private final RedisLink link;
     private final RedisKeys keys;
@@ -69,33 +70,34 @@ final class TimeWheelStore {
         if (epoch < current) {
             throw new StaleEpochException(twId, epoch, current);
         }
-        long pending = countPending(wheel);
-        link.run(
-                        RedisScript.RECOUNT,
-                        List.of(wheel.epoch(), wheel.stat()),
-                        List.of(Long.toString(epoch), Long.toString(pending)))
-                .requireCurrentEpoch(twId, epoch);
-        return pending;
-    }
-
-    /** Counts the hours in which there can be a pending message that has not expired. */
-    private long countPending(RedisKeys.Wheel wheel) {
-        long latestExpiry =
-                number(link.read(RedisRequest.hget(wheel.stat(), "latest_state_expiry")));
-        long lastDueTime = latestExpiry - Expiry.UNFINISHED;
-        long hour = RedisKeys.startOfHour(expiry.dueTimeOfExpired());
-        long pending = 0;
-        while (hour <= lastDueTime) {
-            List<RedisRequest<Long>> requests = new ArrayList<>();
-            for (int i = 0; i < HOURS_PER_BATCH && hour <= lastDueTime; i++) {
-                wheel.buckets(hour).forEach(bucket -> requests.add(RedisRequest.zcard(bucket)));
-                hour += RedisKeys.HOUR;
-            }
-            for (long count : link.scan(requests)) {
-                pending += count;
+        for (int i = 0; i < MAX_ATTEMPTS; i++) {
+            ScriptReply reply = count(wheel, epoch);
+            reply.requireCurrentEpoch(twId, epoch);
+            if (reply.is("CORRECTED")) {
+                return Long.parseLong(reply.text(1));
             }
         }
-        return pending;
+        throw new StorageUnavailableException(
+                "recount: messages that are due later are being added all the time", null);
+    }
+
+    /**
+     * Counts the hours in which there can be a pending message that has not expired. One script
+     * counts and writes: a message that is created or claimed in between would make the result
+     * wrong until the next time.
+     */
+    private ScriptReply count(RedisKeys.Wheel wheel, long epoch) {
+        long latestExpiry =
+                number(link.read(RedisRequest.hget(wheel.stat(), "latest_state_expiry")));
+        List<String> scriptKeys = new ArrayList<>(List.of(wheel.epoch(), wheel.stat()));
+        long hour = RedisKeys.startOfHour(expiry.dueTimeOfExpired());
+        while (hour + Expiry.UNFINISHED <= latestExpiry) {
+            scriptKeys.addAll(wheel.buckets(hour));
+            hour += RedisKeys.HOUR;
+        }
+        List<String> values =
+                List.of(Long.toString(epoch), Long.toString(hour + Expiry.UNFINISHED));
+        return link.runScan(RedisScript.RECOUNT, new RedisLink.ScriptCall(scriptKeys, values));
     }
 
     ClusterMeta loadMeta() {

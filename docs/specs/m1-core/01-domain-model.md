@@ -307,7 +307,7 @@ public interface StoragePlugin extends AutoCloseable {
 | `scanPending` | 返回 `next_attempt_at` 在范围内的 `pending` 消息。按小时从早到晚，同一小时内不保证顺序；扫描期间新增的消息不保证返回 |
 | `findInterrupted` | 返回租约在 `now` 已过期，或 `attempt_epoch` 小于 `epochBefore` 的投递；`epochBefore` 传 0 时只按租约判断 |
 | `stat` | 读取当前计数，允许有偏差 |
-| `recount` | 根据索引重新统计待投递数并校正，返回新值 |
+| `recount` | 根据索引重新统计待投递数并校正，返回新值；统计期间创建或取得的消息不能使校正后的数值出错 |
 | `loadMeta` | 没有任何时间轮时，返回空列表和编号 1 |
 | `saveTimeWheel` | 重复调用没有影响；已存在的 `hashTag` 不会被覆盖，下一个编号只增不减 |
 | `deleteTimeWheel` | 删除元数据；不存在时忽略 |
