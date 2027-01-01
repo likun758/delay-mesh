@@ -381,6 +381,7 @@ expect_output "iteration 04 is 'done'"
 printf '9. Workflows\n'
 guard=.github/workflows/pr-guard.yml
 ci=.github/workflows/ci.yml
+release=.github/workflows/release.yml
 
 # workflow <description> <file> <yq expression that is true>
 workflow() {
@@ -388,8 +389,11 @@ workflow() {
 }
 # shellcheck disable=SC2016 # These are expressions of GitHub, not of the shell.
 for file in .github/workflows/*.yml; do
+  # Only the job that publishes a release can write. What it may do is checked below.
+  jobs='.jobs[]'
+  [[ $file != "$release" ]] || jobs='.jobs | del(.publish) | .[]'
   workflow 'gives read-only permissions' "$file" \
-    '[.permissions, (.jobs[].permissions | select(. != null))] |
+    '[.permissions, ('"$jobs"' | .permissions | select(. != null))] |
       all_c(tag == "!!map" and (to_entries | all_c(.value == "read" or .value == "none")))'
   workflow 'pins every action to a commit' "$file" \
     '[.jobs[] | (.uses, .steps[].uses) | select(. != null) |
@@ -421,6 +425,26 @@ workflow 'runs only pr-guard.sh' "$guard" \
     "./scripts/pr-guard.sh scope,./scripts/pr-guard.sh metadata"'
 workflow 'runs for pull requests and main' "$ci" '.on | keys | join(",") == "pull_request,push"'
 workflow 'has the jobs check, build and acceptance' "$ci" '.jobs | keys | join(",") == "check,build,acceptance"'
+workflow 'runs only for version tags' "$release" \
+  '(.on | keys | join(",") == "push") and (.on.push | keys | join(",") == "tags") and
+    (.on.push.tags | join(",") == "v*")'
+workflow 'can write only the release and the image' "$release" \
+  '.jobs.publish.permissions | to_entries | map(.key + "=" + .value) | sort | join(",") ==
+    "contents=write,packages=write"'
+workflow 'uses only one action where it can write' "$release" \
+  '[.jobs.publish.steps[] | select(has("uses")) | .uses | sub("@.*"; "")] | join(",") ==
+    "actions/download-artifact"'
+workflow 'has no other shell or container where it can write' "$release" \
+  '([.jobs.publish | keys | .[] |
+      select(test("^(needs|runs-on|timeout-minutes|permissions|env|steps)$") | not)] | length == 0) and
+    ([.jobs.publish.steps[] | keys | .[] | select(test("^(name|uses|with|run)$") | not)] | length == 0) and
+    (.defaults.run | keys | join(",") == "shell") and (.defaults.run.shell == "bash")'
+# A list of known commands that get the repository, or start a file or an image. It finds mistakes,
+# not every way around it, so changes of this workflow have to be reviewed.
+workflow 'has no command that runs something from the repository where it can write' "$release" \
+  '[.jobs.publish.steps[] | select(has("run")) | .run |
+    select(test("(^|[^a-z-])(git|gh repo|gh release download|docker (container )?run|docker (start|compose)|bash|sh|source|eval|curl|wget|python3?|node) |\./|archive|tarball|zipball"))] |
+    length == 0'
 
 # A gh that answers from files instead of calling GitHub.
 mkdir -p "$WORK/github"
