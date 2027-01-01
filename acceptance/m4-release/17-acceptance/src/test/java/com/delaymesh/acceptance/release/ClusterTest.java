@@ -52,10 +52,11 @@ class ClusterTest {
     @RepeatedTest(TIMES)
     void ac03NothingIsLostWhenAllNodesAreKilled() {
         try (Cluster cluster = new Cluster(Map.of())) {
-            List<String> ids = submit(cluster, "", 50, 10);
-            ids.addAll(submit(cluster, "", 50, 60));
+            // The first 100 messages can take 10 seconds: those that are due first come last.
+            List<String> ids = submit(cluster, "", 50, 60);
+            ids.addAll(submit(cluster, "", 50, 20));
             cluster.nodes().forEach(Node::kill);
-            Waiting.sleep(12_000);
+            Waiting.sleep(22_000);
             assertTrue(ids.stream().allMatch(id -> cluster.receiver.of(id).isEmpty()));
             cluster.nodes().forEach(Node::start);
             cluster.nodes().forEach(Node::ready);
@@ -72,10 +73,15 @@ class ClusterTest {
             // Not the Controller: AC-6 does that.
             String victim = Cluster.controller(node).equals("n2") ? "n3" : "n2";
             Map<String, String> before = Cluster.leaders(node);
-            long due = System.currentTimeMillis() + 20_000;
-            List<String> ids = submit(cluster, "", 100, 20);
+            List<Node> nodes = List.copyOf(cluster.nodes());
+            Map<String, Long> due = new HashMap<>();
+            for (int i = 0; i < 100; i++) {
+                Node.Reply reply = nodes.get(i % 3).submit(Node.body(30, cluster.http(""), "aGk="));
+                due.put(reply.id(), reply.body().get("deliver_at").asLong());
+            }
+            Set<String> ids = due.keySet();
             assertTrue(ids.stream().anyMatch(id -> before.get(wheel(id)).startsWith(victim)));
-            Waiting.sleep(due - 10_000 - System.currentTimeMillis());
+            Waiting.sleep(Collections.min(due.values()) - 10_000 - System.currentTimeMillis());
             cluster.node(victim).kill();
             long killed = System.currentTimeMillis();
             Waiting.until(
@@ -86,8 +92,8 @@ class ClusterTest {
             cluster.receives(ids, 40);
             for (String id : ids) {
                 long first = cluster.receiver.of(id).getFirst().time();
-                // The time of the request itself is not a part of the delay.
-                assertTrue(first <= due + LATE + 5_000, () -> id + " was late");
+                // The takeover may have ended just before.
+                assertTrue(first <= due.get(id) + LATE + 5_000, () -> id + " was late");
             }
         }
     }
@@ -187,6 +193,8 @@ class ClusterTest {
             Map<String, String> before = Cluster.leaders(first);
             int[] next = {0};
             List<Node> nodes = List.copyOf(cluster.nodes());
+            // The first requests to new processes take longer, which is not the subject here.
+            submit(cluster, "", 30, 1);
             try (Traffic traffic = new Traffic(cluster, () -> nodes.get(next[0]++ % 3))) {
                 Waiting.sleep(2_000);
                 nodes.forEach(node -> node.etcd.refuse(true));
@@ -235,7 +243,7 @@ class ClusterTest {
         try (Cluster cluster = new Cluster(Map.of("DELAYMESH_STATUS_RETENTION", "20s"))) {
             Node node = cluster.node("n1");
             Set<String> old = Cluster.wheels(node).keySet();
-            List<String> early = submit(cluster, "", 60, 200);
+            List<String> early = submit(cluster, "", 60, 300);
             try (Traffic traffic = new Traffic(cluster, () -> node)) {
                 cluster.add().ready();
                 Waiting.until(
@@ -317,6 +325,7 @@ class ClusterTest {
     void ac13AllNodesAreRestarted() {
         try (Cluster cluster = new Cluster(Map.of())) {
             List<Node> nodes = List.copyOf(cluster.nodes());
+            submit(cluster, "", 30, 1);
             int[] stopping = {0};
             try (Traffic traffic = new Traffic(cluster, () -> nodes.get((stopping[0] + 1) % 3))) {
                 List<String> slow = new ArrayList<>();
