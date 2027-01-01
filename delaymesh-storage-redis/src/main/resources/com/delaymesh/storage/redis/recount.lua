@@ -1,11 +1,11 @@
 -- Copyright The DelayMesh Authors
 -- SPDX-License-Identifier: Apache-2.0
 
--- Corrects the number of pending messages.
+-- Counts the pending messages, and corrects their number.
 --
--- KEYS: 1 epoch, 2 stat
--- ARGV: 1 epoch, 2 number of pending messages
--- Returns {'CORRECTED'} or {'STALE_EPOCH', current epoch}
+-- KEYS: 1 epoch, 2 stat, 3 and the following: every bkt in which there can be a pending message
+-- ARGV: 1 epoch, 2 the latest_state_expiry from which on there can be further ones
+-- Returns {'CORRECTED', number}, {'STALE_EPOCH', current epoch}, or {'MORE'} if KEYS lacks some
 
 local current = redis.call('GET', KEYS[1]) or '0'
 if tonumber(ARGV[1]) < tonumber(current) then
@@ -16,5 +16,13 @@ if tonumber(ARGV[1]) > tonumber(current) then
   redis.call('SET', KEYS[1], ARGV[1])
 end
 
-redis.call('HSET', KEYS[2], 'pending', ARGV[2])
-return {'CORRECTED'}
+if tonumber(redis.call('HGET', KEYS[2], 'latest_state_expiry') or '0') >= tonumber(ARGV[2]) then
+  return {'MORE'}
+end
+local pending = 0
+for i = 3, #KEYS do
+  pending = pending + redis.call('ZCARD', KEYS[i])
+end
+pending = string.format('%.0f', pending)
+redis.call('HSET', KEYS[2], 'pending', pending)
+return {'CORRECTED', pending}

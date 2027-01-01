@@ -793,6 +793,29 @@ public abstract class StoragePluginContract {
         assertEquals(1, storage.stat(WHEEL).pending());
     }
 
+    @Test
+    void recountDoesNotMissWhatHappensMeanwhile() throws Exception {
+        try (ExecutorService pool = Executors.newFixedThreadPool(3)) {
+            for (int round = 1; round <= 1_000; round++) {
+                MessageRef claimed = createPending(2 * round);
+                MessageRef created = ref(2 * round + 1);
+                // Every now and then, later than all messages before.
+                long dueTime = now() + Duration.ofHours(round / 10).toMillis();
+                callTogether(
+                        pool,
+                        3,
+                        caller ->
+                                switch (caller) {
+                                    case 0 -> claim(claimed, "a", 1);
+                                    case 1 -> storage.create(command(created, dueTime, null), 1);
+                                    default -> storage.recount(WHEEL, 1);
+                                });
+                assertEquals(1, storage.stat(WHEEL).pending(), "round " + round);
+                storage.cancel(created, 1);
+            }
+        }
+    }
+
     /** Sets the clock to the start, and returns the end of the lifetime. */
     private Instant startExpiryTest(long lifetime) {
         clock.set(expiryTestStart(Duration.ofMillis(lifetime)));

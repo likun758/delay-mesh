@@ -160,28 +160,45 @@ final class RedisLink {
      */
     List<ScriptReply> runQueries(RedisScript script, List<ScriptCall> calls, boolean readOnly) {
         RedisSession current = session();
+        return runMany(current, current.queries(), script, calls, readOnly);
+    }
+
+    /**
+     * Runs a script that takes longer than others, without holding up their connection. If this
+     * fails, it may have been executed.
+     */
+    ScriptReply runScan(RedisScript script, ScriptCall call) {
+        RedisSession current = session();
+        return runMany(current, current.scan(), script, List.of(call), false).getFirst();
+    }
+
+    private List<ScriptReply> runMany(
+            RedisSession current,
+            StatefulConnection<String, String> connection,
+            RedisScript script,
+            List<ScriptCall> calls,
+            boolean readOnly) {
         List<RedisRequest<List<Object>>> requests =
                 calls.stream()
                         .map(call -> RedisRequest.evalsha(script, call.keys(), call.values()))
                         .toList();
-        dispatch(current.queries(), requests);
+        dispatch(connection, requests);
         long deadline = deadline();
         List<ScriptReply> replies = new ArrayList<>(calls.size());
         for (int i = 0; i < calls.size(); i++) {
             RedisRequest<List<Object>> request = requests.get(i);
             try {
-                replies.add(
-                        awaitOrLoad(current.queries(), script, calls.get(i), request, deadline));
+                replies.add(awaitOrLoad(connection, script, calls.get(i), request, deadline));
             } catch (InterruptedException | ExecutionException | TimeoutException e) {
                 requests.forEach(RedisRequest::cancel);
                 if (e instanceof TimeoutException) {
-                    resetter.onTimeout(current.queries(), request, SCAN_TIMEOUTS);
+                    resetter.onTimeout(connection, request, SCAN_TIMEOUTS);
                 }
                 throw failure(current, request, e, readOnly);
             }
         }
         if (!requests.isEmpty()) {
-            resetter.onAnswer(current.queries(), requests.getFirst());
+            resetter.onAnswer(connection, requests.getFirst());
         }
         return replies;
     }
