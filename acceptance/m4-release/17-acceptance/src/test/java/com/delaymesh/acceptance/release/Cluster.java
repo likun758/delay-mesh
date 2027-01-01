@@ -141,12 +141,29 @@ final class Cluster implements AutoCloseable {
                 <= 1;
     }
 
+    /** The time wheels as a node sees them, and what the storage counts, to explain a failure. */
+    String describe(Node from) {
+        StringBuilder text =
+                new StringBuilder("cluster " + name + " at " + System.currentTimeMillis());
+        wheels(from).values().forEach(wheel -> text.append('\n').append(wheel));
+        for (String key : counters()) {
+            String fields = Services.redis("HGETALL", key).replace('\n', ' ');
+            text.append('\n').append(key).append(' ').append(fields);
+        }
+        return text.toString();
+    }
+
+    /** The key of the counters of each time wheel. */
+    private List<String> counters() {
+        return Services.redis("--scan", "--pattern", "delaymesh:" + name + ":{*}:stat")
+                .lines()
+                .toList();
+    }
+
     /** Lets the time pass after which no key can be used again: at least seven days. */
     void forgetsIdempotencyKeys() {
         String now = Long.toString(System.currentTimeMillis());
-        Services.redis("--scan", "--pattern", "delaymesh:" + name + ":{*}:stat")
-                .lines()
-                .forEach(key -> Services.redis("HSET", key, "latest_state_expiry", now));
+        counters().forEach(key -> Services.redis("HSET", key, "latest_state_expiry", now));
     }
 
     /** Waits until all messages have been received. */
