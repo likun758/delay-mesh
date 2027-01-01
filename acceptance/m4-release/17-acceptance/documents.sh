@@ -156,6 +156,23 @@ fails() {
 }
 wants() { [[ $selected == '  ' || $selected == *" $1 "* ]]; }
 
+# unknown <document>: whoever pastes a check into a terminal sees its verdict, even if a command
+# before it has failed. Without an answer of a node, it must not say that all is well or that not.
+# Other commands may follow the verdict, so it need not be the last line.
+unknown() {
+  local part verdict
+  for part in 3 5; do
+    node "$directory/docs.mjs" commands "$copy" "$1" "$part" > "$work/commands.sh"
+    (cd "$copy" && DELAYMESH_URL=http://127.0.0.1:1 DELAYMESH_ADMIN_URL=http://127.0.0.1:1 \
+      limited 120 bash "$work/commands.sh" < /dev/null) > "$work/commands.log" 2>&1 || true
+    verdict=$(grep -xE 'true|false|unknown' "$work/commands.log" || true)
+    [[ $verdict == unknown ]] || {
+      tail -n 30 "$work/commands.log"
+      fail "The commands of docs/$1.md, section $part, say \"$verdict\" instead of \"unknown\" although no node can be reached"
+    }
+  done
+}
+
 # The steps begin when the node is ready again. Whether the cluster has recovered is for the runbook.
 repaired() { [[ $(code) == 200 ]]; }
 # runbook <name>: "begin" starts the failure, "proof" shows that it is there, "finish" ends it.
@@ -163,6 +180,7 @@ runbook() {
   local name=$1
   wants "$name" || return 0
   printf '==> %s\n' "$name"
+  unknown "runbooks/$name"
   start
   start_traffic
   # With some deliveries, but before the failure.

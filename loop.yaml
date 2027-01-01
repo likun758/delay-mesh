@@ -254,7 +254,7 @@ iterations:
   - id: "17"
     name: acceptance
     milestone: m4-release
-    status: ready
+    status: done
     execution: loop
     spec: docs/specs/m4-release/17-acceptance.md
     depends_on: ["16"]
