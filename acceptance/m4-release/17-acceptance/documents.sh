@@ -78,7 +78,13 @@ answer() {
   # The file itself must stay the same, because the container sees that one.
   cat "$work/target.conf" > "$work/conf/default.conf"
   chmod 644 "$work/conf/default.conf"
-  [[ ${2:-} == quiet ]] || compose exec -T target nginx -s reload > /dev/null 2>&1
+  [[ ${2:-} != quiet ]] || return 0
+  # "nginx -s reload" returns before the old processes have stopped answering.
+  compose restart --timeout 5 target > /dev/null 2>&1
+  until_true 30 answers "$1" || fail "The target does not answer with $1"
+}
+answers() {
+  [[ $(compose exec -T target curl -s -m 5 -o /dev/null -w '%{http_code}' http://127.0.0.1/ 2> /dev/null) == "$1" ]]
 }
 answer 200 quiet
 
