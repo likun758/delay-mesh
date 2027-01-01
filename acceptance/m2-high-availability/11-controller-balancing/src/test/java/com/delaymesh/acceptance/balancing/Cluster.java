@@ -177,15 +177,27 @@ final class Cluster implements AutoCloseable {
     void check() {
         Map<String, TimeWheelRecord> wheels = wheels();
         assertEquals(in(TimeWheelLifecycle.ACTIVE), new TreeSet<>(ring().twIds()));
-        Map<String, String> tags = new TreeMap<>();
-        storage.loadMeta().timeWheels().forEach(meta -> tags.put(meta.twId(), meta.hashTag()));
         Map<String, String> expected = new TreeMap<>();
         wheels.forEach((id, wheel) -> expected.put(id, wheel.hashTag()));
-        assertEquals(expected, tags);
+        Map<String, String> stored = storedHashTags();
+        assertTrue(
+                stored.entrySet().containsAll(expected.entrySet()),
+                () -> "expected " + expected + ", but the storage has only " + stored);
+        // A time wheel is deleted from ETCD first, and from the storage afterwards.
+        Waiting.until(
+                LIMIT,
+                () -> expected.equals(storedHashTags()),
+                () -> "expected " + expected + ", but the storage has " + storedHashTags());
         wheels.forEach((id, wheel) -> {
             assertTrue(Long.parseLong(id) < nextNumber(), id);
             assertTrue(wheel.leader() == null || !wheel.leader().equals(wheel.follower()), id);
         });
+    }
+
+    private Map<String, String> storedHashTags() {
+        Map<String, String> tags = new TreeMap<>();
+        storage.loadMeta().timeWheels().forEach(meta -> tags.put(meta.twId(), meta.hashTag()));
+        return tags;
     }
 
     /** Creates a message like the time wheel does, with the current epoch. */
