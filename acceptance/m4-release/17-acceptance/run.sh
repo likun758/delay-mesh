@@ -99,6 +99,11 @@ rm -rf "$results"
 status=0
 DELAYMESH_ACCEPTANCE_HOME=$work/home DELAYMESH_ACCEPTANCE_GUIDE=$work/guide \
   "$directory/../../run-java.sh" "$directory" || status=$?
+((status == 0)) || {
+  # The logs of all nodes, because a failure by chance cannot be explained without them.
+  (cd "$(dirname "$results")" && tar -czf "$(dirname "$report")/acceptance-17-nodes.tgz" node*) ||
+    printf 'The logs of the nodes cannot be kept\n'
+}
 documents=passed
 if ((status == 0)); then
   "$directory/documents.sh" "$copy" || {

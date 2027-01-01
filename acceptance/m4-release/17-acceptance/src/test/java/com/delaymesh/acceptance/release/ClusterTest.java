@@ -266,7 +266,9 @@ class ClusterTest {
                 assertEquals(4, retiring.size());
                 // The Controller has changed them, and this node reads it from ETCD.
                 Waiting.until(
-                        5, () -> Cluster.lifecycles(node, retiring).equals(Set.of("retiring")));
+                        5,
+                        () -> Cluster.lifecycles(node, retiring).equals(Set.of("retiring")),
+                        () -> retiring + " " + cluster.describe(node));
                 // A message that is being created at this moment may still get there.
                 Waiting.sleep(2_000);
                 Set<String> before = traffic.accepted();
@@ -302,7 +304,10 @@ class ClusterTest {
 
                 assertTrue(Cluster.wheels(node).keySet().containsAll(retiring));
                 cluster.forgetsIdempotencyKeys();
-                Waiting.until(200, () -> Cluster.wheels(node).size() == 12);
+                Waiting.until(
+                        200,
+                        () -> Cluster.wheels(node).size() == 12,
+                        () -> retiring + " " + cluster.describe(node));
                 assertTrue(Collections.disjoint(retiring, Cluster.wheels(node).keySet()));
             }
         }
