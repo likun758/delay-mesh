@@ -179,7 +179,7 @@ public interface StoragePlugin extends AutoCloseable {
 
     /**
      * Counts the pending messages again and corrects {@link #stat}, for example after messages have
-     * expired.
+     * expired. The count is right afterwards even if messages are created or claimed meanwhile.
      *
      * @return the new number of pending messages
      */
