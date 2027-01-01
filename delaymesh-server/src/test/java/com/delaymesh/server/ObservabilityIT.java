@@ -213,7 +213,9 @@ class ObservabilityIT {
     @Order(4)
     void balancingIsLogged() {
         await(() -> logs.of("controller.balanced").size() >= 2);
-        await(() -> logs.of("timewheel.acquired").size() >= 2);
+        // Not only the events of the first Leader, which took over all time wheels in epoch 1.
+        await(() -> timeWheels("timewheel.lost", 1).size() >= 2);
+        await(() -> timeWheels("timewheel.acquired", 2).size() >= 2);
 
         Set<Object> balanced = timeWheels("controller.balanced", 2);
         assertEquals(2, balanced.size());
