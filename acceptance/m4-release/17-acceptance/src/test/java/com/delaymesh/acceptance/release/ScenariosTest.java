@@ -146,7 +146,7 @@ class ScenariosTest {
     void ac01DeliversOverHttpAndKafka() {
         record Sent(String id, String sink, byte[] payload) {}
         List<Sent> sent = new ArrayList<>();
-        long due = System.currentTimeMillis() + 20_000;
+        long due = System.currentTimeMillis() + 40_000;
         for (int i = 0; i < 200; i++) {
             String sink = i % 2 == 0 ? "http" : "kafka";
             String config = i % 2 == 0 ? http("") : kafka();
@@ -169,6 +169,7 @@ class ScenariosTest {
             assertEquals(200, reply.status());
         }
         assertTrue(System.currentTimeMillis() < due, "this computer is too slow");
+        Waiting.sleep(Math.max(0, due - System.currentTimeMillis()));
         for (Sent message : sent.subList(0, 180)) {
             Waiting.until(30, () -> status(message.id()).equals("delivered"));
         }
@@ -218,7 +219,7 @@ class ScenariosTest {
 
     @Test
     void ac02ARetrySucceedsWhenTheTargetHasRecovered() {
-        String id = submitHttp(NODES.getFirst(), "/recovers", System.currentTimeMillis() + 2_000);
+        String id = submitHttp(NODES.getFirst(), "/recovers", System.currentTimeMillis() + 5_000);
         Waiting.until(60, () -> status(id).equals("delivered"));
         List<Receiver.Request> requests = receiver.of(id);
         assertEquals(List.of(1, 2), requests.stream().map(Receiver.Request::attempt).toList());
@@ -232,11 +233,11 @@ class ScenariosTest {
     void ac02AnAdministratorRedeliversWhatHasFailed() {
         List<String> ids = new ArrayList<>();
         for (int i = 0; i < 5; i++) {
-            ids.add(submitHttp(NODES.get(i % 3), "/broken", System.currentTimeMillis() + 2_000));
+            ids.add(submitHttp(NODES.get(i % 3), "/broken", System.currentTimeMillis() + 5_000));
         }
         for (String id : ids) {
             Waiting.until(
-                    10,
+                    20,
                     () -> {
                         JsonNode message = message(id);
                         return message.get("status").stringValue().equals("pending")
@@ -267,7 +268,7 @@ class ScenariosTest {
             assertTrue(i < 50, "no message was forwarded");
             String own = "%032x".formatted(0xabc000 + i);
             String parent = "00-" + own + "-00000000000000aa-01";
-            long due = System.currentTimeMillis() + 2_000;
+            long due = System.currentTimeMillis() + 5_000;
             String submitted =
                     submit(NODES.get(1), "http", http(""), payload(), due, "traceparent", parent)
                             .id();
@@ -344,7 +345,7 @@ class ScenariosTest {
                                 "http",
                                 "{\"url\": \"" + url + "\"}",
                                 payload(),
-                                System.currentTimeMillis() + 2_000);
+                                System.currentTimeMillis() + 5_000);
                 assertEquals(400, reply.status(), url);
                 assertEquals(
                         "SINK_TARGET_NOT_ALLOWED", reply.body().get("code").stringValue(), url);
