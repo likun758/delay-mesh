@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 476" width="1160" height="476" role="img" aria-labelledby="t d" font-family="-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei','Noto Sans CJK SC',Helvetica,Arial,sans-serif">
+<title id="t">How DelayMesh works</title>
+<desc id="d">Architecture of DelayMesh: applications submit messages to any node of the cluster. Messages are stored in Redis, coordinated with ETCD, and delivered to HTTP endpoints, Kafka topics or plugins when they are due.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#55627A"/></marker></defs>
+<rect width="1160" height="476" rx="8" fill="#FFFFFF"/>
+<g transform="translate(0,-28)">
+<rect x="24" y="92" width="190" height="216" rx="10" fill="#F3EFFC" stroke="#7E5BC8" stroke-width="1.5"/>
+<text x="119" y="120" font-size="16" fill="#462C86" font-weight="600" text-anchor="middle" dominant-baseline="middle">Your applications</text>
+<text x="119" y="146" font-size="12" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">Any language, over HTTP</text>
+<rect x="52" y="170" width="134" height="32" rx="6" fill="#fff" stroke="#7E5BC8" stroke-width="1.2"/>
+<text x="119" y="186" font-size="14" fill="#462C86" font-weight="400" text-anchor="middle" dominant-baseline="middle">submit</text>
+<rect x="52" y="212" width="134" height="32" rx="6" fill="#fff" stroke="#7E5BC8" stroke-width="1.2"/>
+<text x="119" y="228" font-size="14" fill="#462C86" font-weight="400" text-anchor="middle" dominant-baseline="middle">find</text>
+<rect x="52" y="254" width="134" height="32" rx="6" fill="#fff" stroke="#7E5BC8" stroke-width="1.2"/>
+<text x="119" y="270" font-size="14" fill="#462C86" font-weight="400" text-anchor="middle" dominant-baseline="middle">cancel</text>
+<rect x="330" y="62" width="500" height="276" rx="10" fill="#F6F9FE" stroke="#4A7BD0" stroke-width="1.5"/>
+<text x="580" y="88" font-size="16" fill="#1F3B6E" font-weight="600" text-anchor="middle" dominant-baseline="middle">DelayMesh cluster: all nodes are equal</text>
+<rect x="350" y="112" width="146" height="206" rx="8" fill="#fff" stroke="#4A7BD0" stroke-width="1.5"/>
+<text x="423" y="136" font-size="15" fill="#1F3B6E" font-weight="600" text-anchor="middle" dominant-baseline="middle">Node 1</text>
+<text x="423" y="157" font-size="12" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">also the Controller</text>
+<rect x="363" y="174" width="120" height="56" rx="6" fill="#EEF3FC" stroke="#4A7BD0" stroke-width="1.2"/>
+<text x="423" y="202" font-size="13" fill="#1F3B6E" font-weight="400" text-anchor="middle" dominant-baseline="middle">Time wheels</text>
+<rect x="363" y="242" width="120" height="56" rx="6" fill="#EEF3FC" stroke="#4A7BD0" stroke-width="1.2"/>
+<text x="423" y="270" font-size="12" fill="#1F3B6E" font-weight="400" text-anchor="middle" dominant-baseline="middle">Delivery and retries</text>
+<rect x="507" y="112" width="146" height="206" rx="8" fill="#fff" stroke="#4A7BD0" stroke-width="1.5"/>
+<text x="580" y="136" font-size="15" fill="#1F3B6E" font-weight="600" text-anchor="middle" dominant-baseline="middle">Node 2</text>
+<rect x="520" y="174" width="120" height="56" rx="6" fill="#EEF3FC" stroke="#4A7BD0" stroke-width="1.2"/>
+<text x="580" y="202" font-size="13" fill="#1F3B6E" font-weight="400" text-anchor="middle" dominant-baseline="middle">Time wheels</text>
+<rect x="520" y="242" width="120" height="56" rx="6" fill="#EEF3FC" stroke="#4A7BD0" stroke-width="1.2"/>
+<text x="580" y="270" font-size="12" fill="#1F3B6E" font-weight="400" text-anchor="middle" dominant-baseline="middle">Delivery and retries</text>
+<rect x="664" y="112" width="146" height="206" rx="8" fill="#fff" stroke="#4A7BD0" stroke-width="1.5"/>
+<text x="737" y="136" font-size="15" fill="#1F3B6E" font-weight="600" text-anchor="middle" dominant-baseline="middle">Node 3</text>
+<rect x="677" y="174" width="120" height="56" rx="6" fill="#EEF3FC" stroke="#4A7BD0" stroke-width="1.2"/>
+<text x="737" y="202" font-size="13" fill="#1F3B6E" font-weight="400" text-anchor="middle" dominant-baseline="middle">Time wheels</text>
+<rect x="677" y="242" width="120" height="56" rx="6" fill="#EEF3FC" stroke="#4A7BD0" stroke-width="1.2"/>
+<text x="737" y="270" font-size="12" fill="#1F3B6E" font-weight="400" text-anchor="middle" dominant-baseline="middle">Delivery and retries</text>
+<rect x="946" y="92" width="190" height="216" rx="10" fill="#EEF7EF" stroke="#4E9A5B" stroke-width="1.5"/>
+<text x="1041" y="120" font-size="16" fill="#245C30" font-weight="600" text-anchor="middle" dominant-baseline="middle">Targets</text>
+<rect x="966" y="148" width="150" height="38" rx="6" fill="#fff" stroke="#4E9A5B" stroke-width="1.2"/>
+<text x="1041" y="167" font-size="14" fill="#245C30" font-weight="400" text-anchor="middle" dominant-baseline="middle">HTTP endpoints</text>
+<rect x="966" y="198" width="150" height="38" rx="6" fill="#fff" stroke="#4E9A5B" stroke-width="1.2"/>
+<text x="1041" y="217" font-size="14" fill="#245C30" font-weight="400" text-anchor="middle" dominant-baseline="middle">Kafka topics</text>
+<rect x="966" y="248" width="150" height="38" rx="6" fill="#fff" stroke="#4E9A5B" stroke-width="1.2"/>
+<text x="1041" y="267" font-size="14" fill="#245C30" font-weight="400" text-anchor="middle" dominant-baseline="middle">Your own plugin</text>
+<line x1="214" y1="200" x2="326" y2="200" stroke="#55627A" stroke-width="2" marker-end="url(#a)"/>
+<text x="270" y="182" font-size="13" fill="#1F2A44" font-weight="600" text-anchor="middle" dominant-baseline="middle">1  Submit</text>
+<line x1="830" y1="200" x2="942" y2="200" stroke="#55627A" stroke-width="2" marker-end="url(#a)"/>
+<text x="886" y="164" font-size="13" fill="#1F2A44" font-weight="600" text-anchor="middle" dominant-baseline="middle">3  Deliver</text>
+<text x="886" y="182" font-size="13" fill="#1F2A44" font-weight="600" text-anchor="middle" dominant-baseline="middle">when due</text>
+<rect x="350" y="420" width="220" height="64" rx="10" fill="#FCEEEE" stroke="#D0544E" stroke-width="1.5"/>
+<text x="460" y="441" font-size="16" fill="#7D2320" font-weight="600" text-anchor="middle" dominant-baseline="middle">Redis</text>
+<text x="460" y="464" font-size="12" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">All messages and their status</text>
+<rect x="590" y="420" width="220" height="64" rx="10" fill="#EBF7F7" stroke="#2E9A9A" stroke-width="1.5"/>
+<text x="700" y="441" font-size="16" fill="#18595A" font-weight="600" text-anchor="middle" dominant-baseline="middle">ETCD</text>
+<text x="700" y="464" font-size="12" fill="#5B6680" font-weight="400" text-anchor="middle" dominant-baseline="middle">Nodes, elections, assignments</text>
+<line x1="460" y1="338" x2="460" y2="416" stroke="#55627A" stroke-width="2" marker-end="url(#a)"/>
+<text x="450" y="378" font-size="13" fill="#1F2A44" font-weight="600" text-anchor="end" dominant-baseline="middle">2  Store, then confirm</text>
+<line x1="700" y1="338" x2="700" y2="416" stroke="#55627A" stroke-width="2" marker-end="url(#a)"/>
+<text x="710" y="378" font-size="13" fill="#1F2A44" font-weight="600" text-anchor="start" dominant-baseline="middle">Who leads which time wheel</text>
+</g>
+</svg>
