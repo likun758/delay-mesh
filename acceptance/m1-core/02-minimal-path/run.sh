@@ -8,4 +8,3 @@ set -euo pipefail
 
 directory=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 exec "$directory/../../run-java.sh" "$directory"
-exit 1 # This shows that a failed part blocks the merge.
