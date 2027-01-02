@@ -368,6 +368,57 @@ expect 2 'Docker is not running, and an integration test needs it' \
   env "PATH=$WORK/bin:$PATH" "$repository/scripts/verify.sh"
 rm -r "$repository/delaymesh-x"
 
+# Only documents: acceptance 00 checks them. An iteration with this number has to exist here.
+sed 's/"01", name: every-pr/"00", name: every-pr/; s/01-every-pr/00-every-pr/g' "$repository/loop.yaml" \
+  >"$WORK/documents.yaml"
+git -C "$repository" mv acceptance/m0-first/01-every-pr acceptance/m0-first/00-every-pr
+git -C "$repository" mv docs/specs/m0-first/01-every-pr.md docs/specs/m0-first/00-every-pr.md
+cp "$WORK/documents.yaml" "$repository/loop.yaml"
+echo code >"$repository/code"
+git -C "$repository" add code
+git -C "$repository" commit -qam 'fixture for documents'
+git -C "$repository" tag documents
+expect 0 'nothing has changed' verify --since documents
+expect_ran build 01
+mkdir -p "$repository/docs/guide"
+echo new >"$repository/docs/guide/new.md"
+echo new >"$repository/README.md"
+git -C "$repository" add docs/guide/new.md
+expect 0 'only documents have changed' verify --since documents --level release
+expect_ran 01
+expect_result '.documentsOnly and .exitCode == 0'
+git -C "$repository" add -A
+git -C "$repository" commit -qm 'documents'
+expect 0 'only documents have changed: the build' verify --since documents --part build:1/2
+expect_ran
+expect 0 'only documents have changed: the first acceptances' \
+  verify --since documents --level release --part acceptance:1/2
+expect_ran 01
+expect 0 'only documents have changed: the other acceptances' \
+  verify --since documents --level release --part acceptance:2/2
+expect_ran
+expect 0 'a milestone is always verified completely' verify --since documents m0-first
+expect_ran build 01 m0-first
+expect 2 'an unknown commit' verify --since unknown
+expect_ran
+for file in module/A.java module/README.md docs.sh loop.yaml AGENTS.md; do
+  mkdir -p "$repository/module"
+  echo '# new' >>"$repository/$file"
+  expect 0 "documents and $file have changed" verify --since documents
+  expect_ran build 01
+  git -C "$repository" reset -q --hard
+  git -C "$repository" clean -qfd
+done
+git -C "$repository" mv code docs/guide/code
+expect 0 'a file moved to the documents' verify --since documents
+expect_ran build 01
+git -C "$repository" reset -q --hard
+git -C "$repository" update-index --add --cacheinfo "160000,$(git -C "$repository" rev-parse HEAD),sub"
+git -C "$repository" commit -qm 'a submodule that is not checked out'
+expect 0 'a submodule was added' verify --since documents
+expect_ran build 01
+git -C "$repository" reset -q --hard origin/main
+
 expect 2 'an iteration is verified on main' verify 04
 git -C "$repository" switch -qc iter/04-current
 mkdir "$repository/module"
@@ -464,13 +515,13 @@ workflow 'uses the default shell' "$ci" '[.. | select(tag == "!!map") | keys | .
   select(. == "shell" or . == "defaults")] | length == 0'
 for job in build acceptance; do
   # shellcheck disable=SC2016
-  expected='./scripts/verify.sh --part "$PART"'
+  expected='./scripts/verify.sh --part "$PART" ${SINCE:+--since "$SINCE"}'
   if [[ $job == acceptance ]]; then
     # shellcheck disable=SC2016
     expected='if [[ $GITHUB_HEAD_REF =~ ^iter/([0-9][0-9])- ]]; then
   ./scripts/verify.sh --part "$PART" "${BASH_REMATCH[1]}"
 else
-  ./scripts/verify.sh --part "$PART"
+  ./scripts/verify.sh --part "$PART" ${SINCE:+--since "$SINCE"}
 fi'
   fi
   actual=$(JOB=$job-part yq '.jobs[strenv(JOB)].steps[] | select((.run // "") | contains("verify.sh")) | .run' "$ci")
@@ -484,7 +535,10 @@ fi'
   # shellcheck disable=SC2016
   workflow "passes the number of parts of $job to verify.sh" "$ci" \
     '[.jobs.'"$job"'-part.steps[] | select((.run // "") | contains("verify.sh"))] | [
-      (length == 1), (.[0].env.PART == "'"$job"':${{ matrix.part }}/${{ strategy.job-total }}")] | all'
+      (length == 1), (.[0].env | length == 2),
+      (.[0].env.PART == "'"$job"':${{ matrix.part }}/${{ strategy.job-total }}"),
+      (.[0].env.SINCE ==
+        "${{ github.event_name == '"'pull_request' && 'origin/main' || ''"' }}")] | all'
   # shellcheck disable=SC2016
   workflow "fails $job unless every part has passed" "$ci" \
     '.jobs.'"$job"' | [

@@ -24,6 +24,8 @@ Usage: ./scripts/verify.sh [--level pr|daily|release] [--part <part>] [<iteratio
   --part build:1/3       only the first third of the modules, with their tests
   --part acceptance:2/5  only the second fifth of the acceptances, without the build
                     The CI runs all parts at the same time. Together they are the whole run.
+  --since <commit>  if only documents have changed since then, runs no build and only the
+                    acceptances that check documents. For pull requests in the CI
 
 Exit code:
   0  everything passed
@@ -37,6 +39,7 @@ USAGE
 
 level='pr'
 part=''
+since=''
 target=''
 while [[ $# -gt 0 ]]; do
   case $1 in
@@ -54,6 +57,11 @@ while [[ $# -gt 0 ]]; do
       [[ $part =~ ^(build|acceptance):([1-9][0-9]?)/([1-9][0-9]?)$ ]] &&
         [[ ${BASH_REMATCH[2]} -le ${BASH_REMATCH[3]} ]] ||
         die "$EXIT_ENVIRONMENT" "Not a part: $part (see --help)"
+      shift 2
+      ;;
+    --since)
+      since=${2:-}
+      [[ -n $since ]] || die "$EXIT_ENVIRONMENT" 'A commit is missing after --since'
       shift 2
       ;;
     -*) die "$EXIT_ENVIRONMENT" "Unknown option: $1 (see --help)" ;;
@@ -78,7 +86,15 @@ if [[ -n $part ]]; then
   part_number=${part_number%/*}
 fi
 
+# Files that neither the build nor the acceptance of an iteration reads, except those named below.
+# Everything else counts as code, also the documents next to the code, such as observability/README.md, which a test reads.
+readonly DOCUMENTS=('docs/**' 'README.md' 'README.zh-CN.md' 'CONTRIBUTING.md' 'GOVERNANCE.md'
+  'SECURITY.md' 'CHANGELOG.md')
+# The iterations whose acceptance checks documents.
+readonly DOCUMENT_ACCEPTANCES=' 00 16 17 '
+
 steps=''
+documents_only=false
 started=$SECONDS
 
 write_result() {
@@ -94,6 +110,7 @@ write_result() {
   "target": "$target",
   "level": "$level",
   "part": "$part",
+  "documentsOnly": $documents_only,
   "commit": "$commit",
   "uncommittedChanges": $dirty,
   "exitCode": $code,
@@ -144,6 +161,15 @@ check_environment() {
   fi
 }
 
+# list_changes <commit>: committed, staged, unstaged and untracked changes since then, each ending
+# with a zero byte. Without rename detection, a renamed file is listed with both of its paths.
+list_changes() {
+  git diff -z --name-only --no-renames "$1" HEAD &&
+    git diff -z --name-only --no-renames --cached "$1" &&
+    git diff -z --name-only --no-renames "$1" &&
+    git ls-files -z --others --exclude-standard
+}
+
 check_scope() {
   # GitHub checks out a detached commit, and passes the branch of the pull request separately.
   local branch=${GITHUB_HEAD_REF:-} base work=$REPORT_DIR
@@ -157,14 +183,7 @@ check_scope() {
     die "$EXIT_ENVIRONMENT" 'No common commit with origin/main. Run git fetch origin first.'
   git show origin/main:loop.yaml >"$work/loop.yaml" ||
     die "$EXIT_ENVIRONMENT" 'origin/main has no loop.yaml'
-  # Committed, staged, unstaged and untracked changes. Without rename detection, a renamed file
-  # is listed with both of its paths.
-  {
-    git diff -z --name-only --no-renames "$base" HEAD &&
-      git diff -z --name-only --no-renames --cached "$base" &&
-      git diff -z --name-only --no-renames "$base" &&
-      git ls-files -z --others --exclude-standard
-  } >"$work/changes" || die "$EXIT_ENVIRONMENT" 'The changes cannot be determined'
+  list_changes "$base" >"$work/changes" || die "$EXIT_ENVIRONMENT" 'The changes cannot be determined'
   sort -zu "$work/changes" | scripts/check-scope.sh "$branch" "$work/loop.yaml"
 }
 
@@ -182,6 +201,19 @@ architecture_tests_ran() {
     [[ -f $reports/TEST-com.delaymesh.server.architecture.$test.xml ]] ||
       die "$EXIT_FAILED" "$test did not run"
   done
+}
+
+# only_documents_since <commit>: also false if nothing has changed, because that is unexpected.
+only_documents_since() {
+  local base file count=0 changes=$REPORT_DIR/changes
+  base=$(git merge-base "$1" HEAD) ||
+    die "$EXIT_ENVIRONMENT" "No common commit with $1"
+  list_changes "$base" >"$changes" || die "$EXIT_ENVIRONMENT" 'The changes cannot be determined'
+  while IFS= read -r -d '' file; do
+    matches_any "$file" "${DOCUMENTS[@]}" || return 1
+    count=$((count + 1))
+  done <"$changes"
+  [[ $count -gt 0 ]]
 }
 
 # in_part <index>: whether this run is responsible for the item, counted from 0. Every item belongs
@@ -256,6 +288,14 @@ if [[ -n $target && -z $target_acceptance ]]; then
   die "$EXIT_ENVIRONMENT" "Not in loop.yaml: $target"
 fi
 
+# An iteration or a milestone is always verified completely.
+if [[ -n $since && -z $target ]] && only_documents_since "$since"; then
+  documents_only=true
+  printf 'Only documents have changed since %s.\n' "$since"
+  [[ $part_of != build ]] || exit 0
+  part_of=acceptance
+fi
+
 case $part_of in
   '') run_step build build ;;
   build)
@@ -278,7 +318,8 @@ finished=$(LEVELS=$levels yq '.iterations[] |
 index=0
 while read -r id script; do
   if [[ -n $id ]]; then
-    if in_part "$index"; then
+    if in_part "$index" &&
+      [[ $documents_only == false || $DOCUMENT_ACCEPTANCES == *" $id "* ]]; then
       run_step "acceptance-$id" acceptance "$script"
     fi
     index=$((index + 1))

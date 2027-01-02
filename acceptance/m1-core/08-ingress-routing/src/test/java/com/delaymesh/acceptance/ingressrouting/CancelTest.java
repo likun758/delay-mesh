@@ -16,7 +16,11 @@ import com.delaymesh.spi.storage.CancelResult;
 import com.delaymesh.testsupport.InMemoryStoragePlugin.Fault;
 import com.delaymesh.testsupport.InMemoryStoragePlugin.Operation;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
@@ -170,18 +174,33 @@ class CancelTest {
     }
 
     @Test
-    void forgetsTheOldestOfTooManyMessages() {
+    void forgetsTheOldestOfTooManyMessages() throws Exception {
         f.remote(1);
         f.clients.onCreate =
                 (node, command) -> {
                     throw Rejections.noAnswer();
                 };
         long start = System.nanoTime();
-        for (int i = 0; i < 10_001; i++) {
-            // There are not enough snowflakes in a single millisecond.
-            f.clock.advance(Duration.ofMillis(1));
-            Fixture.fails(ErrorCode.STORAGE_UNAVAILABLE, f::submit);
+        Runnable submit =
+                () -> {
+                    // There are not enough snowflakes in a single millisecond.
+                    f.clock.advance(Duration.ofMillis(1));
+                    Fixture.fails(ErrorCode.STORAGE_UNAVAILABLE, f::submit);
+                };
+        // Only the first two and the last one need an order. The others are submitted at the same
+        // time: all of them have to be there before the last attempt for the first one.
+        submit.run();
+        submit.run();
+        try (ExecutorService pool = Executors.newFixedThreadPool(8)) {
+            List<Future<?>> others = new ArrayList<>();
+            for (int i = 0; i < 9_998; i++) {
+                others.add(pool.submit(submit));
+            }
+            for (Future<?> other : others) {
+                other.get();
+            }
         }
+        submit.run();
         String first = f.clients.creates.getFirst().messageId();
         String second = f.clients.creates.get(1).messageId();
         String last = f.clients.creates.getLast().messageId();
