@@ -6,5 +6,8 @@
 
 set -euo pipefail
 
+printf "This shows that a failed part blocks the merge.\n"
+exit 1
+
 directory=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 exec "$directory/../../run-java.sh" "$directory"
