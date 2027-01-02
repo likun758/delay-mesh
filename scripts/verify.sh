@@ -170,6 +170,18 @@ check_scope() {
 
 build() {
   ./mvnw -B -ntp verify || return "$(maven_failure_code "$REPORT_DIR/build.log")"
+  if [[ -d delaymesh-server ]]; then
+    architecture_tests_ran
+  fi
+}
+
+# A changed filter of the tests must not silently leave out the rules for the modules.
+architecture_tests_ran() {
+  local test reports=delaymesh-server/target/surefire-reports
+  for test in ArchitectureTest ModuleRulesTest; do
+    [[ -f $reports/TEST-com.delaymesh.server.architecture.$test.xml ]] ||
+      die "$EXIT_FAILED" "$test did not run"
+  done
 }
 
 # in_part <index>: whether this run is responsible for the item, counted from 0. Every item belongs
@@ -198,6 +210,9 @@ build_part() {
     -Dspotless.check.skip=true &&
     "${maven[@]}" -pl "$modules" verify; } ||
     return "$(maven_failure_code "$REPORT_DIR/build.log")"
+  if [[ ,$modules, == *,delaymesh-server,* ]]; then
+    architecture_tests_ran
+  fi
 }
 
 # acceptance <script>

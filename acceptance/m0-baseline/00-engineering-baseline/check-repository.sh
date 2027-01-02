@@ -340,6 +340,9 @@ expect_ran install
 echo 'Could not transfer artifact a:b:1 from/to central' >"$repository/build-output"
 expect 2 'a download fails' verify
 rm "$repository/build-output"
+mkdir "$repository/delaymesh-server"
+expect 1 'the build does not run the architecture tests' verify
+rm -r "$repository/delaymesh-server"
 for code in 1 2 7; do
   echo "$code" >"$repository/acceptance-code"
   expect $((code == 2 ? 2 : 1)) "an acceptance exits with $code" verify
@@ -456,7 +459,22 @@ workflow 'has the jobs check, build and acceptance' "$ci" \
   '.jobs | keys | join(",") == "check,build-part,build,acceptance-part,acceptance"'
 # build and acceptance are required for merging. Without always(), a failed part would skip them,
 # and GitHub accepts a skipped job.
+# Another shell, or anything around the command, could hide its exit code.
+workflow 'uses the default shell' "$ci" '[.. | select(tag == "!!map") | keys | .[] |
+  select(. == "shell" or . == "defaults")] | length == 0'
 for job in build acceptance; do
+  # shellcheck disable=SC2016
+  expected='./scripts/verify.sh --part "$PART"'
+  if [[ $job == acceptance ]]; then
+    # shellcheck disable=SC2016
+    expected='if [[ $GITHUB_HEAD_REF =~ ^iter/([0-9][0-9])- ]]; then
+  ./scripts/verify.sh --part "$PART" "${BASH_REMATCH[1]}"
+else
+  ./scripts/verify.sh --part "$PART"
+fi'
+  fi
+  actual=$(JOB=$job-part yq '.jobs[strenv(JOB)].steps[] | select((.run // "") | contains("verify.sh")) | .run' "$ci")
+  expect 0 "$ci runs only verify.sh in every part of $job" test "$actual" = "$expected"
   workflow "runs every part of $job" "$ci" \
     '.jobs.'"$job"'-part | [
       ((.strategy | keys | join(",")) == "fail-fast,matrix"), (.strategy.fail-fast == false),
@@ -466,8 +484,7 @@ for job in build acceptance; do
   # shellcheck disable=SC2016
   workflow "passes the number of parts of $job to verify.sh" "$ci" \
     '[.jobs.'"$job"'-part.steps[] | select((.run // "") | contains("verify.sh"))] | [
-      (length == 1), (.[0].env.PART == "'"$job"':${{ matrix.part }}/${{ strategy.job-total }}"),
-      (.[0].run | contains("--part \"$PART\""))] | all'
+      (length == 1), (.[0].env.PART == "'"$job"':${{ matrix.part }}/${{ strategy.job-total }}")] | all'
   # shellcheck disable=SC2016
   workflow "fails $job unless every part has passed" "$ci" \
     '.jobs.'"$job"' | [
