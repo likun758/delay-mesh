@@ -28,7 +28,8 @@ violation com.delaymesh.router com.delaymesh.timewheel
 violation com.delaymesh.server com.delaymesh.testsupport
 violation com.delaymesh.unknown com.delaymesh.unknown
 expect 1 'the build rejects forbidden dependencies' \
-  "$copy/mvnw" -B -ntp -f "$copy/pom.xml" -pl delaymesh-server -am test
+  "$copy/mvnw" -B -ntp -f "$copy/pom.xml" -pl delaymesh-server -am test \
+  '-Dtest=ModuleRulesTest,ArchitectureTest' -Dsurefire.failIfNoSpecifiedTests=false
 for module in spi observability common router server; do
   expect_output "'$module should only depend on modules"
 done

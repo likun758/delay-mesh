@@ -69,8 +69,10 @@ example uncompilable 'class ExampleTest {
     com.delaymesh.common.DoesNotExist missing;
 }'
 
+# verify.sh runs the tests in its own build, so they are only compiled here.
 expect 0 'a clean copy builds, although an acceptance in it does not compile' \
-  "$copy/mvnw" -B -ntp -f "$copy/pom.xml" verify
+  "$copy/mvnw" -B -ntp -f "$copy/pom.xml" verify \
+  -DskipTests -Djacoco.skip -Ddelaymesh.coverage.skip=true
 
 printf '8. Java acceptances\n'
 export DELAYMESH_REUSE_JARS=true

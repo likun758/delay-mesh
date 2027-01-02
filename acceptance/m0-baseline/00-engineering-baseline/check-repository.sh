@@ -223,7 +223,11 @@ mkdir -p "$repository/scripts" "$WORK/bin"
 cp scripts/*.sh "$repository/scripts/"
 cat >"$repository/mvnw" <<'SH'
 #!/usr/bin/env bash
-echo build >>ran
+case " $* " in
+  *' -pl '*) echo "test:$(sed 's/.* -pl \([^ ]*\) .*/\1/' <<<" $* ")" >>ran ;;
+  *' install '*) echo install >>ran ;;
+  *) echo build >>ran ;;
+esac
 [[ ! -f build-output ]] || cat build-output
 [[ ! -f build-output ]]
 SH
@@ -256,6 +260,8 @@ printf 'target/\nran\nbuild-output\nacceptance-code\n' >"$repository/.gitignore"
 ITERATIONS
 } >"$repository/loop.yaml"
 touch "$repository/spec.md"
+printf '<project><modules><module>a</module><module>b</module><module>c</module></modules></project>\n' \
+  >"$repository/pom.xml"
 for milestone in m0-first m1-second; do
   mkdir -p "$repository/acceptance/$milestone/e2e"
   printf 'echo %s >>ran\n' "$milestone" >"$repository/acceptance/$milestone/e2e/run.sh"
@@ -305,13 +311,38 @@ expect 2 'a milestone with unfinished iterations' verify m1-second
 expect 2 'an unknown iteration' verify 42
 expect 2 'an unknown level' verify --level weekly
 
+# All parts together run everything once.
+expect 0 'the first part of the build' verify --part build:1/2
+expect_ran install test:.,b
+expect_result '.exitCode == 0 and .part == "build:1/2" and .steps[-1].name == "build"'
+expect 0 'the second part of the build' verify --part build:2/2
+expect_ran install test:a,c
+expect 0 'the first part of the acceptances' verify --level release --part acceptance:1/2
+expect_ran 01 03
+expect 0 'the second part of the acceptances' verify --level release --part acceptance:2/2
+expect_ran 02
+expect 0 'a part with the acceptance of a milestone' verify --part acceptance:2/2 m0-first
+expect_ran m0-first
+expect 0 'a part without the acceptance of a milestone' verify --part acceptance:1/2 m0-first
+expect_ran 01
+for part in build build:0/2 build:3/2 build:1 other:1/2 ''; do
+  expect 2 "the part '$part' does not exist" verify --part "$part"
+  expect_ran
+done
+expect 2 'more parts than modules' verify --part build:5/5
+
 echo 'BUILD FAILURE' >"$repository/build-output"
 expect 1 'the build fails' verify
 expect_ran build
 expect_result '.exitCode == 1 and .steps[-1].name == "build" and .steps[-1].exitCode == 1'
+expect 1 'a part of the build fails' verify --part build:1/2
+expect_ran install
 echo 'Could not transfer artifact a:b:1 from/to central' >"$repository/build-output"
 expect 2 'a download fails' verify
 rm "$repository/build-output"
+mkdir "$repository/delaymesh-server"
+expect 1 'the build does not run the architecture tests' verify
+rm -r "$repository/delaymesh-server"
 for code in 1 2 7; do
   echo "$code" >"$repository/acceptance-code"
   expect $((code == 2 ? 2 : 1)) "an acceptance exits with $code" verify
@@ -424,7 +455,44 @@ workflow 'runs only pr-guard.sh' "$guard" \
   '[.jobs[].steps[] | select(has("run")) | .run] | join(",") ==
     "./scripts/pr-guard.sh scope,./scripts/pr-guard.sh metadata"'
 workflow 'runs for pull requests and main' "$ci" '.on | keys | join(",") == "pull_request,push"'
-workflow 'has the jobs check, build and acceptance' "$ci" '.jobs | keys | join(",") == "check,build,acceptance"'
+workflow 'has the jobs check, build and acceptance' "$ci" \
+  '.jobs | keys | join(",") == "check,build-part,build,acceptance-part,acceptance"'
+# build and acceptance are required for merging. Without always(), a failed part would skip them,
+# and GitHub accepts a skipped job.
+# Another shell, or anything around the command, could hide its exit code.
+workflow 'uses the default shell' "$ci" '[.. | select(tag == "!!map") | keys | .[] |
+  select(. == "shell" or . == "defaults")] | length == 0'
+for job in build acceptance; do
+  # shellcheck disable=SC2016
+  expected='./scripts/verify.sh --part "$PART"'
+  if [[ $job == acceptance ]]; then
+    # shellcheck disable=SC2016
+    expected='if [[ $GITHUB_HEAD_REF =~ ^iter/([0-9][0-9])- ]]; then
+  ./scripts/verify.sh --part "$PART" "${BASH_REMATCH[1]}"
+else
+  ./scripts/verify.sh --part "$PART"
+fi'
+  fi
+  actual=$(JOB=$job-part yq '.jobs[strenv(JOB)].steps[] | select((.run // "") | contains("verify.sh")) | .run' "$ci")
+  expect 0 "$ci runs only verify.sh in every part of $job" test "$actual" = "$expected"
+  workflow "runs every part of $job" "$ci" \
+    '.jobs.'"$job"'-part | [
+      ((.strategy | keys | join(",")) == "fail-fast,matrix"), (.strategy.fail-fast == false),
+      ((.strategy.matrix | keys | join(",")) == "part"), ((.strategy.matrix.part | length) > 1),
+      (.strategy.matrix.part | to_entries | all_c(.value == .key + 1)),
+      (has("if") | not), ([.steps[] | select(has("run") and has("if"))] | length == 0)] | all'
+  # shellcheck disable=SC2016
+  workflow "passes the number of parts of $job to verify.sh" "$ci" \
+    '[.jobs.'"$job"'-part.steps[] | select((.run // "") | contains("verify.sh"))] | [
+      (length == 1), (.[0].env.PART == "'"$job"':${{ matrix.part }}/${{ strategy.job-total }}")] | all'
+  # shellcheck disable=SC2016
+  workflow "fails $job unless every part has passed" "$ci" \
+    '.jobs.'"$job"' | [
+      (.needs == "'"$job"'-part"), (.if == "always()"), (.steps | length == 1),
+      ((.steps[0] | keys | join(",")) == "name,env,run"),
+      (.steps[0].env.RESULT == "${{ needs.'"$job"'-part.result }}"),
+      (.steps[0].run == "[[ $RESULT == success ]]")] | all'
+done
 workflow 'runs only for version tags' "$release" \
   '(.on | keys | join(",") == "push") and (.on.push | keys | join(",") == "tags") and
     (.on.push.tags | join(",") == "v*")'

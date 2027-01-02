@@ -18,6 +18,8 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
+# Each job has a cache of its own: a shared one would only have the libraries of the job that
+# finishes first, and the others would download theirs every time.
 jobs:
   check:
     runs-on: ubuntu-24.04
@@ -33,7 +35,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
+      - name: Restore the libraries
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: maven-check-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: maven-check-
       - name: Check format and license headers
         run: ./mvnw -B -ntp spotless:check
       - name: Check module dependencies
@@ -66,9 +75,14 @@ jobs:
             pkg:maven/org.apache.maven.plugins/maven-site-plugin,
             pkg:maven/org.junit.jupiter/junit-jupiter
 
-  build:
+  # Builds all modules. Each part tests some of them and checks their coverage.
+  build-part:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -79,13 +93,51 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
-      - name: Build, test and check the coverage
-        run: ./mvnw -B -ntp verify
+      - name: Restore the libraries
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: maven-build-${{ matrix.part }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: maven-build-${{ matrix.part }}-
+      - name: Run this part of the verification
+        env:
+          PART: build:${{ matrix.part }}/${{ strategy.job-total }}
+        run: |
+          ./scripts/verify.sh --part "$PART"
+      - name: Keep the libraries for the next run
+        run: |
+          rm -rf target/acceptance/repository/com/delaymesh
+          mkdir -p ~/.m2/repository
+          cp -R target/acceptance/repository/. ~/.m2/repository/
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-${{ matrix.part }}
+          path: target/verify
+          retention-days: 7
 
-  acceptance:
+  build:
+    needs: build-part
+    if: always() # A skipped job would count as passed.
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 5
+    steps:
+      - name: Every part has passed
+        env:
+          RESULT: ${{ needs.build-part.result }}
+        run: '[[ $RESULT == success ]]'
+
+  # Runs the acceptances. Together with build, this is the same verification as locally.
+  acceptance-part:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5]
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -97,18 +149,43 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
-      - name: Run the same verification as locally
+      - name: Restore the libraries
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: maven-acceptance-${{ matrix.part }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: maven-acceptance-${{ matrix.part }}-
+      - name: Run this part of the verification
+        env:
+          PART: acceptance:${{ matrix.part }}/${{ strategy.job-total }}
         run: |
           if [[ $GITHUB_HEAD_REF =~ ^iter/([0-9][0-9])- ]]; then
-            ./scripts/verify.sh "${BASH_REMATCH[1]}"
+            ./scripts/verify.sh --part "$PART" "${BASH_REMATCH[1]}"
           else
-            ./scripts/verify.sh
+            ./scripts/verify.sh --part "$PART"
           fi
+      - name: Keep the libraries for the next run
+        run: |
+          rm -rf target/acceptance/repository/com/delaymesh
+          mkdir -p ~/.m2/repository
+          cp -R target/acceptance/repository/. ~/.m2/repository/
       - name: Keep the logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: verify
+          name: acceptance-${{ matrix.part }}
           path: target/verify
           retention-days: 7
+
+  acceptance:
+    needs: acceptance-part
+    if: always() # A skipped job would count as passed.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every part has passed
+        env:
+          RESULT: ${{ needs.acceptance-part.result }}
+        run: '[[ $RESULT == success ]]'
