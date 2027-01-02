@@ -1,4 +1,4 @@
-# Contributing to DelayMesh
+# Contributing to DelayMesh (trial)
 
 Thank you for your interest. Issues and pull requests are welcome in English or Chinese; code, comments and commit messages are in English.
 
